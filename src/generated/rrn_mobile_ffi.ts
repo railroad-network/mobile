@@ -695,6 +695,48 @@ export function respondToRecovery(
   );
 }
 
+export function signedRecordOpen(
+  kind: string,
+  body: ArrayBuffer,
+  signer: ArrayBuffer,
+  signature: ArrayBuffer,
+  expectedId: ArrayBuffer,
+): VerifiedRecord /*throws*/ {
+  return ((__rb: Uint8Array) => {
+    try {
+      return FfiConverterTypeVerifiedRecord.lift(__rb);
+    } finally {
+      nativeModule().rustbuffer_free(__rb);
+    }
+  })(
+    uniffiCaller.rustCallWithError(
+      /*liftError:*/ FfiConverterTypeRecordError.lift.bind(
+        FfiConverterTypeRecordError,
+      ),
+      /*caller:*/ callStatus => {
+        return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_func_signed_record_open(
+          FfiConverterString.lower(kind, nativeModule().rustbuffer_alloc),
+          FfiConverterArrayBuffer.lower(body, nativeModule().rustbuffer_alloc),
+          FfiConverterArrayBuffer.lower(
+            signer,
+            nativeModule().rustbuffer_alloc,
+          ),
+          FfiConverterArrayBuffer.lower(
+            signature,
+            nativeModule().rustbuffer_alloc,
+          ),
+          FfiConverterArrayBuffer.lower(
+            expectedId,
+            nativeModule().rustbuffer_alloc,
+          ),
+          callStatus,
+        );
+      },
+      /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+    ),
+  );
+}
+
 // Hermes (React Native ≥ 0.74) ships TextEncoder and encodeInto, but not
 // TextDecoder. For single-string decode (bytesToString), we polyfill via the
 // C++ string_from_buffer helper using a duck-typed object matching the
@@ -2480,6 +2522,215 @@ const FfiConverterTypePayloadError = (() => {
   return new FfiConverter();
 })();
 
+// Flat error type: RecordError
+export enum RecordError_Tags {
+  UnknownKind = 'UnknownKind',
+  IdMismatch = 'IdMismatch',
+  Malformed = 'Malformed',
+  BadSignature = 'BadSignature',
+  SignerNotSender = 'SignerNotSender',
+  SignerNotAuthor = 'SignerNotAuthor',
+}
+export const RecordError = (() => {
+  class UnknownKind extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'RecordError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 1;
+
+    readonly tag = RecordError_Tags.UnknownKind;
+
+    constructor(message: string) {
+      super('RecordError', 'UnknownKind', message);
+    }
+
+    static instanceOf(e: any): e is UnknownKind {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 1;
+    }
+  }
+  class IdMismatch extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'RecordError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 2;
+
+    readonly tag = RecordError_Tags.IdMismatch;
+
+    constructor(message: string) {
+      super('RecordError', 'IdMismatch', message);
+    }
+
+    static instanceOf(e: any): e is IdMismatch {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 2;
+    }
+  }
+  class Malformed extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'RecordError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 3;
+
+    readonly tag = RecordError_Tags.Malformed;
+
+    constructor(message: string) {
+      super('RecordError', 'Malformed', message);
+    }
+
+    static instanceOf(e: any): e is Malformed {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 3;
+    }
+  }
+  class BadSignature extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'RecordError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 4;
+
+    readonly tag = RecordError_Tags.BadSignature;
+
+    constructor(message: string) {
+      super('RecordError', 'BadSignature', message);
+    }
+
+    static instanceOf(e: any): e is BadSignature {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 4;
+    }
+  }
+  class SignerNotSender extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'RecordError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 5;
+
+    readonly tag = RecordError_Tags.SignerNotSender;
+
+    constructor(message: string) {
+      super('RecordError', 'SignerNotSender', message);
+    }
+
+    static instanceOf(e: any): e is SignerNotSender {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 5;
+    }
+  }
+  class SignerNotAuthor extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'RecordError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 6;
+
+    readonly tag = RecordError_Tags.SignerNotAuthor;
+
+    constructor(message: string) {
+      super('RecordError', 'SignerNotAuthor', message);
+    }
+
+    static instanceOf(e: any): e is SignerNotAuthor {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 6;
+    }
+  }
+
+  // Utility function which does not rely on instanceof.
+  function instanceOf(e: any): e is RecordError {
+    return (e as any)[uniffiTypeNameSymbol] === 'RecordError';
+  }
+  return {
+    UnknownKind,
+    IdMismatch,
+    Malformed,
+    BadSignature,
+    SignerNotSender,
+    SignerNotAuthor,
+    instanceOf,
+  };
+})();
+
+// Union type for RecordError error type.
+export type RecordError = InstanceType<
+  (typeof RecordError)[
+    | 'UnknownKind'
+    | 'IdMismatch'
+    | 'Malformed'
+    | 'BadSignature'
+    | 'SignerNotSender'
+    | 'SignerNotAuthor']
+>;
+
+const FfiConverterTypeRecordError = (() => {
+  const intConverter = FfiConverterInt32;
+  type TypeName = RecordError;
+  class FfiConverter extends AbstractFfiConverterByteArray<TypeName> {
+    read(from: RustBuffer): TypeName {
+      switch (intConverter.read(from)) {
+        case 1:
+          return new RecordError.UnknownKind(FfiConverterString.read(from));
+
+        case 2:
+          return new RecordError.IdMismatch(FfiConverterString.read(from));
+
+        case 3:
+          return new RecordError.Malformed(FfiConverterString.read(from));
+
+        case 4:
+          return new RecordError.BadSignature(FfiConverterString.read(from));
+
+        case 5:
+          return new RecordError.SignerNotSender(FfiConverterString.read(from));
+
+        case 6:
+          return new RecordError.SignerNotAuthor(FfiConverterString.read(from));
+
+        default:
+          throw new UniffiInternalError.UnexpectedEnumCase();
+      }
+    }
+    write(value: TypeName, into: RustBuffer): void {
+      const obj = value as any;
+      const index = obj[variantOrdinalSymbol] as number;
+      intConverter.write(index, into);
+    }
+    allocationSize(value: TypeName): number {
+      return intConverter.allocationSize(0);
+    }
+  }
+  return new FfiConverter();
+})();
+
 // Flat error type: RecoveryError
 export enum RecoveryError_Tags {
   TooManyHolders = 'TooManyHolders',
@@ -2783,6 +3034,281 @@ const FfiConverterTypeRecoveryError = (() => {
     }
   }
   return new FfiConverter();
+})();
+
+// Enum: VerifiedRecord
+export enum VerifiedRecord_Tags {
+  TransactionProposal = 'TransactionProposal',
+  GovernanceProposal = 'GovernanceProposal',
+}
+export const VerifiedRecord = (() => {
+  type TransactionProposal__interface = {
+    tag: VerifiedRecord_Tags.TransactionProposal;
+    inner: Readonly<{
+      id: string;
+      sender: string;
+      receiver: string;
+      amountCenti: bigint;
+      memo?: string;
+      listingId?: string;
+      certId?: string;
+      effectiveTier: number;
+      nonce: bigint;
+      proposedAt: bigint;
+      expiresAt: bigint;
+    }>;
+  };
+  class TransactionProposal_
+    extends UniffiEnum
+    implements TransactionProposal__interface
+  {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'VerifiedRecord';
+    readonly tag = VerifiedRecord_Tags.TransactionProposal;
+    readonly inner: Readonly<{
+      id: string;
+      sender: string;
+      receiver: string;
+      amountCenti: bigint;
+      memo?: string;
+      listingId?: string;
+      certId?: string;
+      effectiveTier: number;
+      nonce: bigint;
+      proposedAt: bigint;
+      expiresAt: bigint;
+    }>;
+    constructor(inner: {
+      id: string;
+      sender: string;
+      receiver: string;
+      amountCenti: bigint;
+      memo?: string;
+      listingId?: string;
+      certId?: string;
+      effectiveTier: number;
+      nonce: bigint;
+      proposedAt: bigint;
+      expiresAt: bigint;
+    }) {
+      super('VerifiedRecord', 'TransactionProposal');
+
+      this.inner = Object.freeze(inner);
+    }
+    static new(inner: {
+      id: string;
+      sender: string;
+      receiver: string;
+      amountCenti: bigint;
+      memo?: string;
+      listingId?: string;
+      certId?: string;
+      effectiveTier: number;
+      nonce: bigint;
+      proposedAt: bigint;
+      expiresAt: bigint;
+    }): TransactionProposal_ {
+      return new TransactionProposal_(inner);
+    }
+
+    static instanceOf(obj: any): obj is TransactionProposal_ {
+      return obj.tag === VerifiedRecord_Tags.TransactionProposal;
+    }
+  }
+
+  type GovernanceProposal__interface = {
+    tag: VerifiedRecord_Tags.GovernanceProposal;
+    inner: Readonly<{
+      id: string;
+      author: string;
+      title: string;
+      body: string;
+      kind: string;
+      scope?: string;
+      emergencyExpiresAt?: bigint;
+      createdAt: bigint;
+    }>;
+  };
+  class GovernanceProposal_
+    extends UniffiEnum
+    implements GovernanceProposal__interface
+  {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'VerifiedRecord';
+    readonly tag = VerifiedRecord_Tags.GovernanceProposal;
+    readonly inner: Readonly<{
+      id: string;
+      author: string;
+      title: string;
+      body: string;
+      kind: string;
+      scope?: string;
+      emergencyExpiresAt?: bigint;
+      createdAt: bigint;
+    }>;
+    constructor(inner: {
+      id: string;
+      author: string;
+      title: string;
+      body: string;
+      kind: string;
+      scope?: string;
+      emergencyExpiresAt?: bigint;
+      createdAt: bigint;
+    }) {
+      super('VerifiedRecord', 'GovernanceProposal');
+
+      this.inner = Object.freeze(inner);
+    }
+    static new(inner: {
+      id: string;
+      author: string;
+      title: string;
+      body: string;
+      kind: string;
+      scope?: string;
+      emergencyExpiresAt?: bigint;
+      createdAt: bigint;
+    }): GovernanceProposal_ {
+      return new GovernanceProposal_(inner);
+    }
+
+    static instanceOf(obj: any): obj is GovernanceProposal_ {
+      return obj.tag === VerifiedRecord_Tags.GovernanceProposal;
+    }
+  }
+
+  function instanceOf(obj: any): obj is VerifiedRecord {
+    return obj[uniffiTypeNameSymbol] === 'VerifiedRecord';
+  }
+
+  return Object.freeze({
+    instanceOf,
+    TransactionProposal: TransactionProposal_,
+    GovernanceProposal: GovernanceProposal_,
+  });
+})();
+export type VerifiedRecord = InstanceType<
+  (typeof VerifiedRecord)['TransactionProposal' | 'GovernanceProposal']
+>;
+
+// FfiConverter for enum VerifiedRecord
+const FfiConverterTypeVerifiedRecord = (() => {
+  const ordinalConverter = FfiConverterInt32;
+  type TypeName = VerifiedRecord;
+  class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+    read(from: RustBuffer): TypeName {
+      switch (ordinalConverter.read(from)) {
+        case 1:
+          return new VerifiedRecord.TransactionProposal({
+            id: FfiConverterString.read(from),
+            sender: FfiConverterString.read(from),
+            receiver: FfiConverterString.read(from),
+            amountCenti: FfiConverterInt64.read(from),
+            memo: FfiConverterOptionalString.read(from),
+            listingId: FfiConverterOptionalString.read(from),
+            certId: FfiConverterOptionalString.read(from),
+            effectiveTier: FfiConverterUInt8.read(from),
+            nonce: FfiConverterUInt64.read(from),
+            proposedAt: FfiConverterInt64.read(from),
+            expiresAt: FfiConverterInt64.read(from),
+          });
+        case 2:
+          return new VerifiedRecord.GovernanceProposal({
+            id: FfiConverterString.read(from),
+            author: FfiConverterString.read(from),
+            title: FfiConverterString.read(from),
+            body: FfiConverterString.read(from),
+            kind: FfiConverterString.read(from),
+            scope: FfiConverterOptionalString.read(from),
+            emergencyExpiresAt: FfiConverterOptionalInt64.read(from),
+            createdAt: FfiConverterInt64.read(from),
+          });
+        default:
+          throw new UniffiInternalError.UnexpectedEnumCase();
+      }
+    }
+    write(value: TypeName, into: RustBuffer): void {
+      switch (value.tag) {
+        case VerifiedRecord_Tags.TransactionProposal: {
+          ordinalConverter.write(1, into);
+          const inner = value.inner;
+          FfiConverterString.write(inner.id, into);
+          FfiConverterString.write(inner.sender, into);
+          FfiConverterString.write(inner.receiver, into);
+          FfiConverterInt64.write(inner.amountCenti, into);
+          FfiConverterOptionalString.write(inner.memo, into);
+          FfiConverterOptionalString.write(inner.listingId, into);
+          FfiConverterOptionalString.write(inner.certId, into);
+          FfiConverterUInt8.write(inner.effectiveTier, into);
+          FfiConverterUInt64.write(inner.nonce, into);
+          FfiConverterInt64.write(inner.proposedAt, into);
+          FfiConverterInt64.write(inner.expiresAt, into);
+          return;
+        }
+        case VerifiedRecord_Tags.GovernanceProposal: {
+          ordinalConverter.write(2, into);
+          const inner = value.inner;
+          FfiConverterString.write(inner.id, into);
+          FfiConverterString.write(inner.author, into);
+          FfiConverterString.write(inner.title, into);
+          FfiConverterString.write(inner.body, into);
+          FfiConverterString.write(inner.kind, into);
+          FfiConverterOptionalString.write(inner.scope, into);
+          FfiConverterOptionalInt64.write(inner.emergencyExpiresAt, into);
+          FfiConverterInt64.write(inner.createdAt, into);
+          return;
+        }
+        default:
+          // Throwing from here means that VerifiedRecord_Tags hasn't matched an ordinal.
+          throw new UniffiInternalError.UnexpectedEnumCase();
+      }
+    }
+    allocationSize(value: TypeName): number {
+      switch (value.tag) {
+        case VerifiedRecord_Tags.TransactionProposal: {
+          const inner = value.inner;
+          let size = ordinalConverter.allocationSize(1);
+          size += FfiConverterString.allocationSize(inner.id);
+          size += FfiConverterString.allocationSize(inner.sender);
+          size += FfiConverterString.allocationSize(inner.receiver);
+          size += FfiConverterInt64.allocationSize(inner.amountCenti);
+          size += FfiConverterOptionalString.allocationSize(inner.memo);
+          size += FfiConverterOptionalString.allocationSize(inner.listingId);
+          size += FfiConverterOptionalString.allocationSize(inner.certId);
+          size += FfiConverterUInt8.allocationSize(inner.effectiveTier);
+          size += FfiConverterUInt64.allocationSize(inner.nonce);
+          size += FfiConverterInt64.allocationSize(inner.proposedAt);
+          size += FfiConverterInt64.allocationSize(inner.expiresAt);
+          return size;
+        }
+        case VerifiedRecord_Tags.GovernanceProposal: {
+          const inner = value.inner;
+          let size = ordinalConverter.allocationSize(2);
+          size += FfiConverterString.allocationSize(inner.id);
+          size += FfiConverterString.allocationSize(inner.author);
+          size += FfiConverterString.allocationSize(inner.title);
+          size += FfiConverterString.allocationSize(inner.body);
+          size += FfiConverterString.allocationSize(inner.kind);
+          size += FfiConverterOptionalString.allocationSize(inner.scope);
+          size += FfiConverterOptionalInt64.allocationSize(
+            inner.emergencyExpiresAt,
+          );
+          size += FfiConverterInt64.allocationSize(inner.createdAt);
+          return size;
+        }
+        default:
+          throw new UniffiInternalError.UnexpectedEnumCase();
+      }
+    }
+  }
+  return new FFIConverter();
 })();
 
 // Flat error type: WalletError
@@ -4476,6 +5002,9 @@ const FfiConverterOptionalUInt64 = new FfiConverterOptional(FfiConverterUInt64);
 // FfiConverter for string | undefined
 const FfiConverterOptionalString = new FfiConverterOptional(FfiConverterString);
 
+// FfiConverter for bigint | undefined
+const FfiConverterOptionalInt64 = new FfiConverterOptional(FfiConverterInt64);
+
 // FfiConverter for Map<string, string>
 const FfiConverterMapStringString = new FfiConverterMap(
   FfiConverterString,
@@ -4672,6 +5201,14 @@ function uniffiEnsureInitialized() {
   ) {
     throw new UniffiInternalError.ApiChecksumMismatch(
       'uniffi_rrn_mobile_ffi_checksum_func_respond_to_recovery',
+    );
+  }
+  if (
+    nativeModule().ubrn_uniffi_rrn_mobile_ffi_checksum_func_signed_record_open() !==
+    55606
+  ) {
+    throw new UniffiInternalError.ApiChecksumMismatch(
+      'uniffi_rrn_mobile_ffi_checksum_func_signed_record_open',
     );
   }
   if (
@@ -4980,12 +5517,14 @@ export default Object.freeze({
     FfiConverterTypePayloadError,
     FfiConverterTypePublicKey,
     FfiConverterTypeReceiptOutcome,
+    FfiConverterTypeRecordError,
     FfiConverterTypeRecoveryError,
     FfiConverterTypeRecoveryPackage,
     FfiConverterTypeRecoveryRequestInfo,
     FfiConverterTypeRecoverySession,
     FfiConverterTypeShardInfo,
     FfiConverterTypeSignature,
+    FfiConverterTypeVerifiedRecord,
     FfiConverterTypeWalletContents,
     FfiConverterTypeWalletError,
   },

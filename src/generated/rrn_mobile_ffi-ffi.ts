@@ -339,6 +339,14 @@ interface NativeModuleInterface {
     requestPayload: Uint8Array,
     uniffi_out_err: UniffiRustCallStatus,
   ): Uint8Array;
+  ubrn_uniffi_rrn_mobile_ffi_fn_func_signed_record_open(
+    kind: Uint8Array,
+    body: Uint8Array,
+    signer: Uint8Array,
+    signature: Uint8Array,
+    expectedId: Uint8Array,
+    uniffi_out_err: UniffiRustCallStatus,
+  ): Uint8Array;
   ubrn_uniffi_rrn_mobile_ffi_fn_constructor_encryptedwallet_encrypt(
     contents: bigint,
     passphrase: Uint8Array,
@@ -512,6 +520,7 @@ interface NativeModuleInterface {
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_proposal_sign_with_certificate(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_receipt_parse(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_respond_to_recovery(): number;
+  ubrn_uniffi_rrn_mobile_ffi_checksum_func_signed_record_open(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_constructor_encryptedwallet_encrypt(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_constructor_encryptedwallet_from_bytes(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_method_encryptedwallet_decrypt(): number;
