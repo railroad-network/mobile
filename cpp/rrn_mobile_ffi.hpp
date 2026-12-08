@@ -93,6 +93,7 @@ class NativeRrnMobileFfi : public jsi::HostObject {
     jsi::Value cpp_uniffi_rrn_mobile_ffi_fn_func_proposal_sign_with_certificate(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_rrn_mobile_ffi_fn_func_receipt_parse(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_rrn_mobile_ffi_fn_func_respond_to_recovery(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
+    jsi::Value cpp_uniffi_rrn_mobile_ffi_fn_func_signed_record_open(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_rrn_mobile_ffi_checksum_func_bundle_assemble(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_rrn_mobile_ffi_checksum_func_bundle_parse(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_rrn_mobile_ffi_checksum_func_canonical_bytes(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
@@ -112,6 +113,7 @@ class NativeRrnMobileFfi : public jsi::HostObject {
     jsi::Value cpp_uniffi_rrn_mobile_ffi_checksum_func_proposal_sign_with_certificate(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_rrn_mobile_ffi_checksum_func_receipt_parse(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_rrn_mobile_ffi_checksum_func_respond_to_recovery(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
+    jsi::Value cpp_uniffi_rrn_mobile_ffi_checksum_func_signed_record_open(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_rrn_mobile_ffi_checksum_method_encryptedwallet_decrypt(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_rrn_mobile_ffi_checksum_method_encryptedwallet_to_bytes(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
     jsi::Value cpp_uniffi_rrn_mobile_ffi_checksum_method_hash_to_bytes(jsi::Runtime& rt, const jsi::Value& thisVal, const jsi::Value* args, size_t count);
