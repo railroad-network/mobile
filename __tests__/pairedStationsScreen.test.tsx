@@ -309,7 +309,7 @@ describe('Paired stations screen', () => {
     ).toHaveLength(0);
   });
 
-  it('an unpair that fails after saving the list still re-reads, and says so', async () => {
+  it('an unpair that saved the list but not the choice re-reads and reports no failure', async () => {
     mockLoad.mockResolvedValue([evening, forest]);
     activeAddress = 'rrn1evening';
     mockRemove.mockImplementation(async () => {
@@ -324,13 +324,28 @@ describe('Paired stations screen', () => {
     await flush();
 
     const text = textOf(tree);
-    expect(text).toContain('Couldn’t unpair the station. Please try again.');
+    expect(text).not.toContain('Couldn’t unpair');
     expect(text).not.toContain('Railroad Station — Evening Ridge');
     expect(seen[seen.length - 1]).toEqual({
       station: 'rrn1forest',
       balance: 'balance of rrn1forest',
     });
     expect(shownUnderAnotherStation()).toEqual([]);
+  });
+
+  it('says so when an unpair left the station paired', async () => {
+    mockLoad.mockResolvedValue([evening, forest]);
+    activeAddress = 'rrn1evening';
+    mockRemove.mockRejectedValue(new Error('keystore write failed'));
+    const tree = await render();
+
+    await pressText(tree, 'Unpair');
+    await pressText(tree, 'Unpair');
+    await flush();
+
+    const text = textOf(tree);
+    expect(text).toContain('Couldn’t unpair the station. Please try again.');
+    expect(text).toContain('Railroad Station — Evening Ridge');
   });
 
   it('offers to pair another when some are paired', async () => {

@@ -57,12 +57,10 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
   const setActive = useSetActiveStation();
   const refreshActive = useRefreshActiveStation();
 
-  const reload = useCallback(async () => {
-    try {
-      setStations(await loadPairedStations());
-    } catch {
-      setStations([]);
-    }
+  const reload = useCallback(async (): Promise<PairedStation[]> => {
+    const next = await loadPairedStations().catch(() => []);
+    setStations(next);
+    return next;
   }, []);
 
   useFocusEffect(
@@ -83,14 +81,13 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
     }
     setBusy(true);
     setFailure(null);
-    try {
-      await removePairedStation(address);
-    } catch {
-      setFailure('unpair');
-    }
+    await removePairedStation(address).catch(() => false);
     setConfirming(null);
     await refreshActive();
-    await reload();
+    const remaining = await reload();
+    if (remaining.some(s => s.address === address)) {
+      setFailure('unpair');
+    }
     setBusy(false);
   }
 
