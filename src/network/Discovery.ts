@@ -330,9 +330,9 @@ const DECIMAL_OCTET = /^(?:0|[1-9][0-9]{0,2})$/;
  * Every host passes this before it is shown, stored or dialled, because iOS
  * hands over the SRV target verbatim and a stored host from an older build was
  * never checked. IPv6 is refused, as manual entry always has: the URL would need
- * brackets and a zone id, and no station advertises one. Loopback is refused only
- * for a discovered host, since an mDNS answer pointing at this phone is never a
- * station on the LAN, while someone typing `127.0.0.1` may mean it.
+ * brackets and a zone id, and no station advertises one. A `127.x.x.x` address is
+ * refused only for a discovered host, since an mDNS answer pointing at this phone
+ * is never a station on the LAN, while someone typing `127.0.0.1` may mean it.
  */
 export function isValidStationHost(host: string, origin: StationOrigin): boolean {
   const name = host.endsWith('.') ? host.slice(0, -1) : host;

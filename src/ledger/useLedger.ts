@@ -109,9 +109,10 @@ export function stationRowToTransaction(row: StationTransactionRow): Transaction
 /**
  * Assembles the activity list from the station's transactions plus the local
  * overlays: proposals freshly sent through that station and still in the outbox
- * (not yet reflected by the station) and local confirm/reject decisions. The station's row wins on a
- * collision — it is authoritative — so a sent payment de-dupes to one entry once
- * the station has it. Newest first (History's day grouping relies on the order).
+ * (not yet reflected by the station) and local confirm/reject decisions. The
+ * station's row wins on a collision — it is authoritative — so a sent payment
+ * de-dupes to one entry once the station has it. Newest first (History's day
+ * grouping relies on the order).
  */
 export function assembleActivity(
   stationAddress: string,
@@ -805,10 +806,9 @@ export function useRefreshLedger(): () => Promise<void> {
 /**
  * Returns a function that queues a transaction freshly sent through a station
  * locally and refreshes the ledger so it shows up (as Pending) immediately, in
- * that station's activity only. The station
- * transmission itself is done by the Send flow; this keeps the just-sent item
- * visible until the station's transaction view reflects it (see
- * {@link assembleActivity}).
+ * that station's activity only. The station transmission itself is done by the
+ * Send flow; this keeps the just-sent item visible until the station's
+ * transaction view reflects it (see {@link assembleActivity}).
  */
 export function useEnqueueTransaction(): (
   stationAddress: string,
