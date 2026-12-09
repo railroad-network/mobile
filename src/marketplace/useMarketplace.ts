@@ -80,11 +80,7 @@ interface SearchPage {
   offset: number;
 }
 
-/**
- * Query keys, under a `marketplace` root so a refresh invalidates them together.
- * Each query appends the address of the station it reads, so one station's data
- * is never served under another.
- */
+/** Query keys, under a `marketplace` root so a refresh invalidates them together. */
 export const marketplaceKeys = {
   root: ['marketplace'] as const,
   search: ['marketplace', 'search'] as const,
@@ -102,10 +98,10 @@ export type ListingWriteResult<T = unknown> =
   | {ok: false; error: StationErrorKind | 'locked'; message: string};
 
 /**
- * A ranked, paged browse search (T1.7.1). Disabled when locked / unpaired; keyed
- * by the filters and the station, so pairing, a switch, or any filter change
- * refetches from the first page. Fetched fresh — a listing just created by the
- * CLI or another device should appear on the next browse without a stale window.
+ * A ranked, paged browse search. Disabled when locked / unpaired. Any change to
+ * the filters or the station refetches from the first page. Fetched fresh — a
+ * listing just created by the CLI or another device should appear on the next
+ * browse without a stale window.
  */
 export function useMarketplaceSearch(
   filters: MarketplaceFilters,
@@ -153,8 +149,8 @@ export function useListingDetail(
 }
 
 /**
- * The member's own listings (T1.7.2), in whatever state, newest first. Disabled
- * when locked / unpaired; keyed on the station so pairing or a switch refetches.
+ * The member's own listings, in whatever state, newest first. Disabled
+ * when locked / unpaired.
  * Fetched fresh so a just-created or just-closed listing shows on the next open.
  */
 export function useMyListings(): UseQueryResult<StationMyListingRow[], Error> {
@@ -286,9 +282,8 @@ export function useInquiryThread(
 }
 
 /**
- * The member's own inquiries (T1.7.4), as buyer or provider, newest activity
- * first. Disabled when locked / unpaired; keyed on the station so pairing or a
- * switch refetches.
+ * The member's own inquiries, as buyer or provider, newest activity
+ * first. Disabled when locked / unpaired.
  */
 export function useMyInquiries(): UseQueryResult<StationMyInquiryRow[], Error> {
   const client = useStationClient();
@@ -437,9 +432,8 @@ export function useContractDetail(
 }
 
 /**
- * The member's own contracts (T1.7.7 Stage 2), as buyer or provider, newest
- * first. Disabled when locked / unpaired; keyed on the station so pairing or a
- * switch refetches.
+ * The member's own contracts, as buyer or provider, newest
+ * first. Disabled when locked / unpaired.
  */
 export function useMyContracts(): UseQueryResult<StationContractRow[], Error> {
   const client = useStationClient();

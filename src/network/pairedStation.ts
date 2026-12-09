@@ -7,13 +7,7 @@
  * bech32 **identity address is the durable key** — there is no certificate to
  * pin — and the host is only a *hint* for reconnecting. That split matters
  * because a station's address is stable while its host is not: Android learns a
- * station as a bare DHCP-assigned IP, which changes on lease renewal. The host is
- * refreshed only after a verified reply from the same address. Nothing
- * re-discovers a paired station by its address, so a station that moves must be
- * paired again.
- *
- * Which paired station the app talks to is a separate, explicit choice stored
- * beside the list; see {@link chooseActiveStation}.
+ * station as a bare DHCP-assigned IP, which changes on lease renewal.
  *
  * The record carries no key material — the address is public and there is no
  * shared secret in this design — so it is stored as plain JSON through
@@ -46,18 +40,15 @@ export interface PairedStation {
   name?: string;
 }
 
-/** Which paired station the app talks to, or why there is none. */
 export interface ActiveStationChoice {
   station: PairedStation | null;
-  /** Two or more stations are paired and none is chosen: ask, never guess. */
   needsChoice: boolean;
 }
 
 /**
  * Picks the active station: the stored choice if it is still paired, else the
- * only paired station, else none. With two or more paired and no valid choice it
- * asks instead of guessing, because any fallback order would silently send
- * reads, writes and background sync to a station the user did not pick.
+ * only paired station. With two or more paired and no valid choice, returns
+ * `needsChoice`; with none paired, returns neither.
  */
 export function chooseActiveStation(
   stations: PairedStation[],
@@ -74,7 +65,6 @@ export function chooseActiveStation(
   return {station: null, needsChoice: stations.length > 1};
 }
 
-/** The stored active station's address, or `null` if none was chosen. */
 export async function getActiveStationAddress(
   store: SecureStore = getSecureStore(),
 ): Promise<string | null> {
@@ -156,8 +146,6 @@ export async function addPairedStation(
   if (before.length === 0) {
     await saveActiveStation(station.address, store);
   } else if (current !== null && current.address !== storedActive) {
-    // A device paired before the choice was stored has one station and no key.
-    // Pin that station so pairing a second one keeps the user where they were.
     await saveActiveStation(current.address, store);
   }
   const others = before.filter(s => s.address !== station.address);
@@ -165,9 +153,8 @@ export async function addPairedStation(
 }
 
 /**
- * Updates just the host/port hint for an already-paired station, after a
- * verified reply from that station's address. A no-op if the station isn't
- * paired (there is nothing to re-point) or the host fails
+ * Updates just the host/port hint for an already-paired station. A no-op if the
+ * station isn't paired (there is nothing to re-point) or the host fails
  * {@link isValidStationHost}. Returns whether it updated anything.
  */
 export async function updatePairedStationHost(

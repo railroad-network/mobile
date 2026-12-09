@@ -4,8 +4,7 @@
  * The Paired stations screen (T1.3.3). Drives the real screen with persistence
  * mocked, asserting: the empty state points to discovery; paired stations render
  * by their label and address; unpairing takes a confirm step and then calls
- * removePairedStation for the right address and refreshes the list; the active
- * station is marked, and choosing another switches every reader to it.
+ * removePairedStation for the right address and refreshes the list.
  *
  * Uses `react-test-renderer` directly (as the other screen tests do).
  */
@@ -36,7 +35,6 @@ jest.mock('../src/wallet/WalletSession', () => ({
   useWalletSession: () => ({wallet: {address: 'rrn1member'}}),
 }));
 
-/** Each station reports its own balance, so a rendered balance names its source. */
 const mockBalanceCalls: string[] = [];
 jest.mock('../src/network/StationClient', () => ({
   ...jest.requireActual('../src/network/StationClient'),
@@ -148,7 +146,6 @@ async function pressText(tree: ReactTestRenderer.ReactTestRenderer, label: strin
   });
 }
 
-/** A screen elsewhere in the app showing the balance through the real hooks. */
 const seen: Array<{station: string | null; balance: string | null}> = [];
 function BalanceProbe() {
   const {station} = useActiveStation();
@@ -265,7 +262,6 @@ describe('Paired stations screen', () => {
     const afterSwitch = seen.slice(seen.findIndex(r => r.station === 'rrn1forest'));
     expect(afterSwitch.map(r => r.balance)).not.toContain('balance of rrn1evening');
     expect(mockBalanceCalls).toEqual(['rrn1evening', 'rrn1forest']);
-    // The row badge followed the switch.
     expect(
       tree.root.findAll(node => node.props.accessibilityLabel === 'Use Railroad Station — Evening Ridge'),
     ).not.toHaveLength(0);
@@ -316,7 +312,6 @@ describe('Paired stations screen', () => {
   it('an unpair that fails after saving the list still re-reads, and says so', async () => {
     mockLoad.mockResolvedValue([evening, forest]);
     activeAddress = 'rrn1evening';
-    // The list is saved without the station, then clearing the choice fails.
     mockRemove.mockImplementation(async () => {
       mockLoad.mockResolvedValue([forest]);
       throw new Error('keystore delete failed');

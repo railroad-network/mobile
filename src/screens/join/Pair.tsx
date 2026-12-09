@@ -16,9 +16,6 @@
  * When this flow was reached from onboarding (`origin === 'onboarding'`) the app
  * is not unlocked yet, so the wallet opened here is also what enters the app:
  * the final step adopts it, mirroring the recovery flow's hand-off.
- *
- * Pairing another station does not switch to it: when a different station is
- * already active, the final step asks which one to use.
  */
 import {useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
@@ -85,7 +82,6 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
   // without a second unlock. Discarded on unmount; the app already holds the
   // wallet for the whole session once adopted.
   const [wallet, setWallet] = useState<Wallet | null>(null);
-  // The station still active after pairing, when it is not the one just paired.
   const [otherActive, setOtherActive] = useState<PairedStation | null>(null);
 
   const onboarding = origin === 'onboarding';
@@ -151,8 +147,6 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
       setBusy(false);
       return;
     }
-    // When the choice can't be read, offer no switch. The user can pick a
-    // station later in Paired stations.
     const active = (await refreshActive())?.station ?? null;
     setOtherActive(active !== null && active.address !== stationAddress ? active : null);
     setStep('paired');

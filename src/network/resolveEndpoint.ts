@@ -59,8 +59,7 @@ export async function resolveEndpoint(
 
 /**
  * Builds an endpoint from a paired station's stored host hint. A host that fails
- * {@link isValidStationHost} is treated as no hint at all: a build before the
- * validator existed may have stored one.
+ * {@link isValidStationHost} is treated as no hint at all.
  */
 export function endpointFor(paired: PairedStation): ResolveResult {
   if (!isValidStationHost(paired.host, 'manual') || paired.port <= 0) {

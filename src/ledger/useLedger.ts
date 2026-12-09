@@ -129,11 +129,7 @@ export function assembleActivity(
   return applyDecisions([...byId.values()]).sort((a, b) => b.timestamp - a.timestamp);
 }
 
-/**
- * Query keys, all under a `ledger` root so a refresh can invalidate them together.
- * Each query appends the address of the station it reads, so one station's data
- * is never served under another.
- */
+/** Query keys, all under a `ledger` root so a refresh can invalidate them together. */
 export const ledgerKeys = {
   root: ['ledger'] as const,
   identity: ['ledger', 'identity'] as const,
@@ -155,8 +151,6 @@ export function useIdentity(): UseQueryResult<Identity> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    // The station is part of the key so pairing, unpairing or a switch
-    // refetches and fills in / drops the community line.
     queryKey: [...ledgerKeys.identity, wallet?.address, client?.stationAddress ?? null],
     enabled: wallet !== null,
     queryFn: async (): Promise<Identity> => {
@@ -274,9 +268,9 @@ export function useVouchCounts(enabled: boolean): UseQueryResult<StationVouchCou
 }
 
 /**
- * This member's vouches for the vouching browser (T1.4.5): the lists it has
+ * This member's vouches for the vouching browser: the lists it has
  * `given` (signed) and `received` (is the subject of), newest first. Disabled
- * when locked / unpaired; keyed by the station so pairing or a switch refetches.
+ * when locked / unpaired.
  * Fetched fresh (no stale window) so a just-made vouch shows on next open
  * without a manual refresh.
  */
@@ -292,9 +286,9 @@ export function useVouches(): UseQueryResult<StationVouchLists> {
 }
 
 /**
- * This member's own reputation standing (T1.5.9): the five ADR-0009 dimensions,
+ * This member's own reputation standing: the five ADR-0009 dimensions,
  * the composite and band, and the anchoring state. Disabled when locked /
- * unpaired; keyed by the station so pairing or a switch refetches.
+ * unpaired.
  *
  * The station serves this from its snapshot cache, so the answer is "as of"
  * `computed_at` rather than live to the second — the Standing screen shows that
@@ -314,10 +308,10 @@ export function useReputation(): UseQueryResult<StationReputation> {
 }
 
 /**
- * The community's Charter (T1.9.8) — the constitutional layer the governance hub
- * renders. Disabled when locked / unpaired; keyed by the station so pairing or
- * a switch refetches. A community that has not published a genesis Charter comes
- * back with `published: false`, which the hub renders as a bootstrapping state.
+ * The community's Charter — the constitutional layer the governance hub
+ * renders. Disabled when locked / unpaired. A community that has not published
+ * a genesis Charter comes back with `published: false`, which the hub renders as
+ * a bootstrapping state.
  */
 export function useCharter(): UseQueryResult<StationCharter> {
   const client = useStationClient();

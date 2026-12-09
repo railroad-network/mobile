@@ -5,11 +5,6 @@
  * things: the unlocked wallet (from the {@link WalletSession}) and the station
  * to talk to. This module supplies the second — the device's *active* paired
  * station — and assembles the client from both.
- *
- * The active station is the user's stored choice (see
- * {@link chooseActiveStation}): the only paired station when there is one, and
- * otherwise whichever the user picked. With several paired and none picked there
- * is no active station and the app asks.
  */
 import {useCallback, useMemo} from 'react';
 import {useQuery, useQueryClient} from '@tanstack/react-query';
@@ -25,10 +20,6 @@ import {
 } from './pairedStation';
 import {StationClient} from './StationClient';
 
-/**
- * Query keys for the station choice. Every other query holds data from one
- * station and names it in its key, so these share a root that a switch can spare.
- */
 export const stationKeys = {
   root: ['stations'] as const,
   active: ['stations', 'active'] as const,
@@ -62,12 +53,9 @@ export function useActiveStation(): {
 
 /**
  * Returns a function that re-reads the active station after the paired list or
- * the choice changed, and drops the cached data of a station that is no longer
- * active. Station-scoped query keys name their station, so this removal is
- * memory hygiene, not what keeps one station's data from showing under another.
- *
- * Resolves to `null` when the choice could not be read. The cached data is then
- * dropped and the choice refetched, since it may have changed.
+ * the choice changed, and drops every cached query outside `stationKeys.root`
+ * when the active station changed. Resolves to `null` when the choice could not
+ * be read; the cached data is then dropped and the choice refetched.
  */
 export function useRefreshActiveStation(): () => Promise<ActiveStationChoice | null> {
   const queryClient = useQueryClient();

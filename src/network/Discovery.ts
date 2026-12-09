@@ -65,8 +65,7 @@ export interface Station {
   version?: string;
   /**
    * Set when a later advertisement under the same name disagreed on host, port
-   * or TXT address. The row keeps what was announced first and is never changed;
-   * the flag tells the user two devices claim this name.
+   * or TXT address.
    */
   conflict?: boolean;
 }
@@ -259,13 +258,6 @@ export class DiscoverySession {
   }
 }
 
-/**
- * Folds a re-announcement into the row already found under its name.
- *
- * The first announcement wins. Both native browsers re-deliver a re-announced
- * name, so replacing the row would let anything on the LAN that copies a real
- * station's name redirect pairing to its own host.
- */
 function merge(existing: Station | undefined, next: Station): Station {
   if (existing === undefined) {
     return next;
@@ -325,14 +317,8 @@ const DECIMAL_OCTET = /^(?:0|[1-9][0-9]{0,2})$/;
 
 /**
  * Whether `host` is safe to put in a `http://${host}:${port}` URL and dial: a
- * DNS name or a unicast dotted-quad IPv4 address, and nothing else.
- *
- * Every host passes this before it is shown, stored or dialled, because iOS
- * hands over the SRV target verbatim and a stored host from an older build was
- * never checked. IPv6 is refused, as manual entry always has: the URL would need
- * brackets and a zone id, and no station advertises one. A `127.x.x.x` address is
- * refused only for a discovered host, since an mDNS answer pointing at this phone
- * is never a station on the LAN, while someone typing `127.0.0.1` may mean it.
+ * DNS name or a unicast dotted-quad IPv4 address, and nothing else. A
+ * `127.x.x.x` address is accepted only for a manually entered host.
  */
 export function isValidStationHost(host: string, origin: StationOrigin): boolean {
   const name = host.endsWith('.') ? host.slice(0, -1) : host;

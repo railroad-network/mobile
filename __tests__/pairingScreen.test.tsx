@@ -5,9 +5,8 @@
  * handshake, and persistence mocked (all reach native, which cannot load under
  * Jest), asserting: unlocking runs the handshake and shows the code; confirming
  * persists the station and lands on the paired step; a rejected/unverified
- * handshake shows the right warning and persists nothing; "they don't match"
- * backs out without saving; and pairing while another station is active asks
- * which one to use.
+ * handshake shows the right warning and persists nothing; and "they don't match"
+ * backs out without saving.
  *
  * Uses `react-test-renderer` directly (as the other screen tests do).
  */
@@ -103,7 +102,6 @@ beforeEach(() => {
   mockSetActive.mockResolvedValue(undefined);
 });
 
-/** A second pairing: the station paired earlier stays active. */
 function anotherStationActive() {
   mockLoadPaired.mockResolvedValue([evening, forest]);
   mockGetActive.mockResolvedValue('rrn1forest');

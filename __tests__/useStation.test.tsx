@@ -1,11 +1,5 @@
 /**
  * @format
- *
- * Switching the active station, driven through the real hooks: the station hooks
- * over an in-memory store, and the ledger and marketplace hooks over a fake
- * station client that answers with data marked by the station it came from. Each
- * test forces one way a switch can race or half-fail and checks that data read
- * through one station never renders under another.
  */
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
@@ -99,7 +93,6 @@ jest.mock('../src/network/StationClient', () => ({
 const A: PairedStation = {address: 'rrn1aaaa', host: 'a.local', port: 7500, pairedAt: 1};
 const B: PairedStation = {address: 'rrn1bbbb', host: 'b.local', port: 7500, pairedAt: 2};
 
-/** Each station reports its own balance, so a rendered balance names its source. */
 function mockCentiOf(station: string): number {
   return station === A.address ? 100 : 200;
 }
@@ -108,7 +101,6 @@ function stationOfCenti(centi: number): string {
   return centi === 100 ? A.address : B.address;
 }
 
-/** A station read; held reads wait for {@link Read.resolve}. */
 interface Read {
   station: string;
   resolve: () => void;
@@ -127,7 +119,6 @@ function mockRead<T>(station: string, answer: T): Promise<T> {
   });
 }
 
-/** What one render showed: the active station, and whose data was on screen. */
 interface Frame {
   station: string | null;
   shows: string | null;
@@ -330,8 +321,6 @@ describe('a poll that ticks after the switch but before the next render', () => 
     expect(lastFrame()).toEqual({station: A.address, shows: A.address});
     expect(reads.map(r => r.station)).toEqual([A.address]);
 
-    // Hold observers' notifications so the 5 s poll fires between the switch
-    // writing the new choice and the screen re-rendering with it.
     notifyManager.setScheduler(cb => setTimeout(cb, 2000));
     await advance(4000);
     await act(async () => {

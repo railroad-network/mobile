@@ -14,7 +14,6 @@
  */
 import type {Transaction} from './types';
 
-/** A pending transaction and the station it was sent through. */
 interface OutboxEntry {
   stationAddress: string;
   tx: Transaction;
@@ -27,7 +26,6 @@ export function getOutbox(stationAddress: string): Transaction[] {
   return entries.filter(e => e.stationAddress === stationAddress).map(e => e.tx);
 }
 
-/** Adds a pending transaction sent through `stationAddress` to the front of the outbox. */
 export function addToOutbox(stationAddress: string, tx: Transaction): void {
   entries = [{stationAddress, tx}, ...entries];
 }

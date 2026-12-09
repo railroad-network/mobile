@@ -10,8 +10,6 @@
  *
  * A station is shown by its captured label and host, but identified by its
  * address — the only trusted field — so removal always targets the address.
- *
- * This is also where the user picks which paired station the app talks to.
  */
 import {useCallback, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
@@ -88,7 +86,6 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
     try {
       await removePairedStation(address);
     } catch {
-      // The removal can fail after the list was saved, so re-read either way.
       setFailure('unpair');
     }
     setConfirming(null);
