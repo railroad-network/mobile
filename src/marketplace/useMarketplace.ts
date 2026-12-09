@@ -83,13 +83,20 @@ interface SearchPage {
 /** Query keys, under a `marketplace` root so a refresh invalidates them together. */
 export const marketplaceKeys = {
   root: ['marketplace'] as const,
-  search: ['marketplace', 'search'] as const,
-  mine: ['marketplace', 'mine'] as const,
-  listing: (id: string) => ['marketplace', 'listing', id] as const,
-  inquiries: ['marketplace', 'inquiries'] as const,
-  inquiry: (id: string) => ['marketplace', 'inquiry', id] as const,
-  contracts: ['marketplace', 'contracts'] as const,
-  contract: (id: string) => ['marketplace', 'contract', id] as const,
+  search: (stationAddress: string | null) =>
+    ['marketplace', 'search', stationAddress] as const,
+  mine: (stationAddress: string | null) =>
+    ['marketplace', 'mine', stationAddress] as const,
+  listing: (stationAddress: string | null, id: string) =>
+    ['marketplace', 'listing', stationAddress, id] as const,
+  inquiries: (stationAddress: string | null) =>
+    ['marketplace', 'inquiries', stationAddress] as const,
+  inquiry: (stationAddress: string | null, id: string) =>
+    ['marketplace', 'inquiry', stationAddress, id] as const,
+  contracts: (stationAddress: string | null) =>
+    ['marketplace', 'contracts', stationAddress] as const,
+  contract: (stationAddress: string | null, id: string) =>
+    ['marketplace', 'contract', stationAddress, id] as const,
 };
 
 /** The outcome of a listing write. Never throws to the screen (mirrors the ledger's). */
@@ -108,7 +115,7 @@ export function useMarketplaceSearch(
 ): UseInfiniteQueryResult<{pages: SearchPage[]}, Error> {
   const client = useStationClient();
   return useInfiniteQuery({
-    queryKey: [...marketplaceKeys.search, filters, client?.stationAddress ?? null],
+    queryKey: [...marketplaceKeys.search(client?.stationAddress ?? null), filters],
     enabled: client !== null,
     initialPageParam: 0,
     queryFn: async ({pageParam}): Promise<SearchPage> => {
@@ -141,7 +148,7 @@ export function useListingDetail(
 ): UseQueryResult<StationListingDetail, Error> {
   const client = useStationClient();
   return useQuery({
-    queryKey: [...marketplaceKeys.listing(listingId), client?.stationAddress ?? null],
+    queryKey: marketplaceKeys.listing(client?.stationAddress ?? null, listingId),
     enabled: client !== null,
     queryFn: (): Promise<StationListingDetail> => client!.marketplaceListing(listingId),
     staleTime: 0,
@@ -157,7 +164,7 @@ export function useMyListings(): UseQueryResult<StationMyListingRow[], Error> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...marketplaceKeys.mine, wallet?.address, client?.stationAddress ?? null],
+    queryKey: [...marketplaceKeys.mine(client?.stationAddress ?? null), wallet?.address],
     enabled: client !== null && wallet !== null,
     queryFn: async (): Promise<StationMyListingRow[]> => (await client!.myListings()).listings,
     staleTime: 0,
@@ -273,7 +280,7 @@ export function useInquiryThread(
 ): UseQueryResult<StationInquiryThread, Error> {
   const client = useStationClient();
   return useQuery({
-    queryKey: [...marketplaceKeys.inquiry(inquiryId), client?.stationAddress ?? null],
+    queryKey: marketplaceKeys.inquiry(client?.stationAddress ?? null, inquiryId),
     enabled: client !== null,
     queryFn: (): Promise<StationInquiryThread> => client!.inquiryThread(inquiryId),
     staleTime: 0,
@@ -288,7 +295,7 @@ export function useInquiryThread(
 export function useMyInquiries(): UseQueryResult<StationMyInquiryRow[], Error> {
   const client = useStationClient();
   return useQuery({
-    queryKey: [...marketplaceKeys.inquiries, client?.stationAddress ?? null],
+    queryKey: marketplaceKeys.inquiries(client?.stationAddress ?? null),
     enabled: client !== null,
     queryFn: async (): Promise<StationMyInquiryRow[]> => (await client!.myInquiries()).inquiries,
     staleTime: 0,
@@ -324,7 +331,7 @@ export function useOpenInquiry(): (args: {
           openedAt,
         );
         const {inquiryId} = await client.submitInquiry(signed.payloadBytes, signed.signature);
-        await queryClient.invalidateQueries({queryKey: marketplaceKeys.inquiries});
+        await queryClient.invalidateQueries({queryKey: marketplaceKeys.inquiries(client.stationAddress)});
         return {ok: true, inquiryId: inquiryId.length > 0 ? inquiryId : signed.inquiryId};
       } catch (e) {
         return asListingWriteError(e);
@@ -361,7 +368,7 @@ export function useSendInquiryMessage(): (args: {
           sentAt,
         );
         await client.submitInquiryMessage(signed.payloadBytes, signed.signature);
-        await refreshInquiry(queryClient, inquiryId);
+        await refreshInquiry(queryClient, client.stationAddress, inquiryId);
         return {ok: true};
       } catch (e) {
         return asListingWriteError(e);
@@ -391,7 +398,7 @@ export function useCloseInquiry(): (args: {
         const closedAt = Math.floor(Date.now() / 1000);
         const signed = await createSignedInquiryClose(wallet, inquiryId, outcome, closedAt);
         await client.submitInquiryClose(signed.payloadBytes, signed.signature);
-        await refreshInquiry(queryClient, inquiryId);
+        await refreshInquiry(queryClient, client.stationAddress, inquiryId);
         return {ok: true};
       } catch (e) {
         return asListingWriteError(e);
@@ -404,11 +411,12 @@ export function useCloseInquiry(): (args: {
 /** Invalidates one inquiry's thread and the inbox together, after a write. */
 async function refreshInquiry(
   queryClient: ReturnType<typeof useQueryClient>,
+  stationAddress: string,
   inquiryId: string,
 ): Promise<void> {
   await Promise.all([
-    queryClient.invalidateQueries({queryKey: marketplaceKeys.inquiry(inquiryId)}),
-    queryClient.invalidateQueries({queryKey: marketplaceKeys.inquiries}),
+    queryClient.invalidateQueries({queryKey: marketplaceKeys.inquiry(stationAddress, inquiryId)}),
+    queryClient.invalidateQueries({queryKey: marketplaceKeys.inquiries(stationAddress)}),
   ]);
 }
 
@@ -423,7 +431,7 @@ export function useContractDetail(
 ): UseQueryResult<StationContractDetail, Error> {
   const client = useStationClient();
   return useQuery({
-    queryKey: [...marketplaceKeys.contract(contractId), client?.stationAddress ?? null],
+    queryKey: marketplaceKeys.contract(client?.stationAddress ?? null, contractId),
     enabled: client !== null,
     queryFn: (): Promise<StationContractDetail> => client!.marketplaceContractShow(contractId),
     staleTime: 0,
@@ -438,7 +446,7 @@ export function useContractDetail(
 export function useMyContracts(): UseQueryResult<StationContractRow[], Error> {
   const client = useStationClient();
   return useQuery({
-    queryKey: [...marketplaceKeys.contracts, client?.stationAddress ?? null],
+    queryKey: marketplaceKeys.contracts(client?.stationAddress ?? null),
     enabled: client !== null,
     queryFn: async (): Promise<StationContractRow[]> => (await client!.marketplaceContracts()).contracts,
     staleTime: 0,
@@ -477,7 +485,7 @@ export function useCreateContract(): (args: {
           startedAt,
         });
         const {contractId} = await client.submitContract(signed.payloadBytes, signed.signature);
-        await queryClient.invalidateQueries({queryKey: marketplaceKeys.contracts});
+        await queryClient.invalidateQueries({queryKey: marketplaceKeys.contracts(client.stationAddress)});
         return {ok: true, contractId: contractId.length > 0 ? contractId : signed.contractId};
       } catch (e) {
         return asListingWriteError(e);
@@ -513,7 +521,7 @@ export function useTerminateContract(): (args: {
           requestedAt,
         );
         await client.submitContractTermination(signed.payloadBytes, signed.signature);
-        await refreshContract(queryClient, contractId);
+        await refreshContract(queryClient, client.stationAddress, contractId);
         return {ok: true};
       } catch (e) {
         return asListingWriteError(e);
@@ -526,11 +534,12 @@ export function useTerminateContract(): (args: {
 /** Invalidates one contract's detail and the list together, after a write. */
 async function refreshContract(
   queryClient: ReturnType<typeof useQueryClient>,
+  stationAddress: string,
   contractId: string,
 ): Promise<void> {
   await Promise.all([
-    queryClient.invalidateQueries({queryKey: marketplaceKeys.contract(contractId)}),
-    queryClient.invalidateQueries({queryKey: marketplaceKeys.contracts}),
+    queryClient.invalidateQueries({queryKey: marketplaceKeys.contract(stationAddress, contractId)}),
+    queryClient.invalidateQueries({queryKey: marketplaceKeys.contracts(stationAddress)}),
   ]);
 }
 

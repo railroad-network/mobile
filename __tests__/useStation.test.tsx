@@ -346,16 +346,13 @@ test('a switch drops the previous station’s marketplace data', async () => {
   });
   await flush();
 
-  const cached = client
-    .getQueryCache()
-    .findAll({queryKey: marketplaceKeys.inquiry('inquiry-1')})
-    .map(q => q.queryKey[q.queryKey.length - 1]);
-  expect(cached).toEqual([B.address]);
+  expect(client.getQueryData(marketplaceKeys.inquiry(A.address, 'inquiry-1'))).toBeUndefined();
+  expect(client.getQueryData(marketplaceKeys.inquiry(B.address, 'inquiry-1'))).toBeDefined();
 });
 
 test('a refresh before the choice was ever loaded drops cached station data', async () => {
   const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
-  const balanceKey = [...ledgerKeys.balance, 'rrn1member', A.address];
+  const balanceKey = [...ledgerKeys.balance(A.address), 'rrn1member'];
   client.setQueryData(balanceKey, {centi: 100});
   await mount(null, client);
 

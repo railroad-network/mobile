@@ -15,11 +15,10 @@ import {useCallback, useState} from 'react';
 import {Linking, Pressable, ScrollView, StyleSheet, Switch, View} from 'react-native';
 import {useFocusEffect, useNavigation} from '@react-navigation/native';
 import type {NativeStackNavigationProp} from '@react-navigation/native-stack';
-import {useQueryClient} from '@tanstack/react-query';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Badge, Button, Card, Field, Heading, Identicon, StarMark, Text} from '../../components';
-import {ledgerKeys, shortAddress, useIdentity} from '../../ledger';
+import {shortAddress, useIdentity, useRefreshIdentity} from '../../ledger';
 import {loadHeldShards} from '../../wallet/heldShards';
 import {loadPairedStations, type PairedStation} from '../../network/pairedStation';
 import {loadProfile, saveProfile} from '../../wallet/profile';
@@ -44,9 +43,9 @@ export function Settings() {
   const theme = useTheme();
   const {mode, setMode} = useThemeMode();
   const insets = useSafeAreaInsets();
-  const queryClient = useQueryClient();
   const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
   const {data: identity} = useIdentity();
+  const refreshIdentity = useRefreshIdentity();
 
   const [recovery, setRecovery] = useState<RecoveryConfig | null>(null);
   const [heldCount, setHeldCount] = useState(0);
@@ -98,7 +97,7 @@ export function Settings() {
     await saveProfile({nickname: next});
     setSavedNickname(next);
     // Reflect the new name on Home and elsewhere.
-    await queryClient.invalidateQueries({queryKey: ledgerKeys.identity});
+    await refreshIdentity();
   }
 
   async function toggleBiometric(next: boolean) {

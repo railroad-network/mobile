@@ -29,6 +29,7 @@ const IDENTITY = {address: 'rrn1qme', nickname: 'asa_wren', community: 'Blue Rid
 jest.mock('../src/ledger', () => ({
   ...jest.requireActual('../src/ledger'),
   useIdentity: () => ({data: IDENTITY}),
+  useRefreshIdentity: () => async () => {},
 }));
 
 let mockProfile: {nickname?: string; biometricEnabled?: boolean};
