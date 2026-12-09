@@ -275,6 +275,34 @@ describe('Pairing screen', () => {
     expect(mockParentNav.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Settings'});
   });
 
+  it('stays on the paired step and says so when the switch fails', async () => {
+    anotherStationActive();
+    mockSetActive.mockRejectedValue(new Error('keystore write failed'));
+    const tree = render();
+    await unlock(tree);
+    await pressLabelled(tree, 'Codes match — pair');
+
+    await pressLabelled(tree, 'Use Railroad Station — Evening Ridge now');
+
+    expect(textOf(tree)).toContain('Couldn’t switch to this station.');
+    expect(mockParentNav.navigate).not.toHaveBeenCalled();
+  });
+
+  it('a saved pairing whose choice cannot be re-read still finishes', async () => {
+    anotherStationActive();
+    mockGetActive.mockRejectedValue(new Error('keystore read failed'));
+    const tree = render();
+    await unlock(tree);
+    await pressLabelled(tree, 'Codes match — pair');
+
+    const text = textOf(tree);
+    expect(mockAddPairedStation).toHaveBeenCalledTimes(1);
+    expect(text).not.toContain('Couldn’t save the pairing');
+    expect(text).not.toContain('Keep using');
+    await pressLabelled(tree, 'Done');
+    expect(mockParentNav.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Settings'});
+  });
+
   it('never asks during onboarding', async () => {
     anotherStationActive();
     const tree = render('onboarding');

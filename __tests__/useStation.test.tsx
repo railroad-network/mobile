@@ -1,17 +1,22 @@
 /**
  * @format
  *
- * Switching the active station. The real hooks run over an in-memory store, and
- * a probe reads a ledger-like query through a closure over the active station,
- * the way useStationClient builds its client. Ledger keys do not name the
- * station, so these tests guard that a switch never shows, or caches, the
- * previous station's data.
+ * Switching the active station, driven through the real hooks: the station hooks
+ * over an in-memory store, and the ledger and marketplace hooks over a fake
+ * station client that answers with data marked by the station it came from. Each
+ * test forces one way a switch can race or half-fail and checks that data read
+ * through one station never renders under another.
  */
-import React, {useMemo} from 'react';
+import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
-import {QueryClient, QueryClientProvider, useQuery} from '@tanstack/react-query';
+import {QueryClient, QueryClientProvider, notifyManager} from '@tanstack/react-query';
 
+import {SecureStoreKeys} from '../src/crypto/constants';
 import type {SecureStore} from '../src/crypto/SecureStore';
+import {bytesToUtf8} from '../src/crypto/utf8';
+import {clearOutbox} from '../src/ledger/outbox';
+import {ledgerKeys, useActivity, useBalance, useSendProposal} from '../src/ledger/useLedger';
+import {marketplaceKeys, useInquiryThread} from '../src/marketplace/useMarketplace';
 import {addPairedStation, type PairedStation} from '../src/network/pairedStation';
 import {
   useActiveStation,
@@ -21,10 +26,15 @@ import {
 
 class MemStore implements SecureStore {
   readonly map = new Map<string, Uint8Array>();
+  failActiveLoads = 0;
   async save(key: string, value: Uint8Array): Promise<void> {
     this.map.set(key, value);
   }
   async load(key: string): Promise<Uint8Array | null> {
+    if (key === SecureStoreKeys.ACTIVE_STATION && this.failActiveLoads > 0) {
+      this.failActiveLoads--;
+      throw new Error('keystore read failed');
+    }
     return this.map.get(key) ?? null;
   }
   async delete(key: string): Promise<void> {
@@ -41,38 +51,125 @@ jest.mock('../src/crypto/SecureStore', () => ({
   getSecureStore: () => mockStore,
 }));
 
+jest.mock('../src/wallet/WalletSession', () => ({
+  ...jest.requireActual('../src/wallet/WalletSession'),
+  useWalletSession: () => ({wallet: {address: 'rrn1member'}}),
+}));
+
+jest.mock('../src/wallet/proposal', () => ({
+  ...jest.requireActual('../src/wallet/proposal'),
+  createSendProposal: async (
+    _wallet: unknown,
+    _receiver: string,
+    _amount: number,
+    memo: string | undefined,
+    envelope: {nonce: number; proposedAt: number; expiresAt: number},
+  ) => ({
+    id: 'tx-sent',
+    memo,
+    ...envelope,
+    payloadBytes: new Uint8Array(),
+    signature: new Uint8Array(),
+  }),
+}));
+
+jest.mock('../src/network/StationClient', () => ({
+  ...jest.requireActual('../src/network/StationClient'),
+  StationClient: class {
+    readonly stationAddress: string;
+    constructor(_wallet: unknown, address: string) {
+      this.stationAddress = address;
+    }
+    balance() {
+      return mockRead(this.stationAddress, {balance_centi: mockCentiOf(this.stationAddress)});
+    }
+    transactions() {
+      return mockRead(this.stationAddress, {transactions: []});
+    }
+    inquiryThread() {
+      return mockRead(this.stationAddress, {from: this.stationAddress});
+    }
+    async nextNonce() {
+      return {nonce: 1};
+    }
+    async submitSignedRecord() {}
+  },
+}));
+
 const A: PairedStation = {address: 'rrn1aaaa', host: 'a.local', port: 7500, pairedAt: 1};
 const B: PairedStation = {address: 'rrn1bbbb', host: 'b.local', port: 7500, pairedAt: 2};
 
-interface Deferred {
-  address: string;
-  resolve: (value: string) => void;
+/** Each station reports its own balance, so a rendered balance names its source. */
+function mockCentiOf(station: string): number {
+  return station === A.address ? 100 : 200;
 }
 
-let calls: Deferred[];
-let renders: Array<{station: string | null; balance: string | null}>;
-let setActive: (address: string) => Promise<unknown>;
-let refreshActive: () => Promise<unknown>;
-
-function fetchBalance(address: string): Promise<string> {
-  return new Promise(resolve => calls.push({address, resolve}));
+function stationOfCenti(centi: number): string {
+  return centi === 100 ? A.address : B.address;
 }
 
-function Probe() {
-  const {station} = useActiveStation();
-  const address = station?.address ?? null;
-  const fetcher = useMemo(
-    () => (address === null ? null : () => fetchBalance(address)),
-    [address],
-  );
-  const balance = useQuery({
-    queryKey: ['ledger', 'balance'],
-    enabled: fetcher !== null,
-    queryFn: () => fetcher!(),
+/** A station read; held reads wait for {@link Read.resolve}. */
+interface Read {
+  station: string;
+  resolve: () => void;
+}
+
+let reads: Read[];
+let holdReads: boolean;
+
+function mockRead<T>(station: string, answer: T): Promise<T> {
+  return new Promise(resolve => {
+    const read = {station, resolve: () => resolve(answer)};
+    reads.push(read);
+    if (!holdReads) {
+      read.resolve();
+    }
   });
+}
+
+/** What one render showed: the active station, and whose data was on screen. */
+interface Frame {
+  station: string | null;
+  shows: string | null;
+}
+
+let frames: Frame[];
+let activityFrames: Array<{station: string | null; ids: string[]}>;
+let setActive: (address: string) => Promise<void>;
+let refreshActive: () => Promise<unknown>;
+let send: ReturnType<typeof useSendProposal>;
+
+function BalanceProbe() {
+  const {station} = useActiveStation();
+  const {data} = useBalance();
+  frames.push({
+    station: station?.address ?? null,
+    shows: data === undefined ? null : stationOfCenti(data.centi),
+  });
+  return null;
+}
+
+function ThreadProbe() {
+  const {station} = useActiveStation();
+  const {data} = useInquiryThread('inquiry-1');
+  frames.push({
+    station: station?.address ?? null,
+    shows: (data as unknown as {from: string} | undefined)?.from ?? null,
+  });
+  return null;
+}
+
+function ActivityProbe() {
+  const {station} = useActiveStation();
+  const {data} = useActivity();
+  send = useSendProposal();
+  activityFrames.push({station: station?.address ?? null, ids: (data ?? []).map(t => t.id)});
+  return null;
+}
+
+function Controls() {
   setActive = useSetActiveStation();
   refreshActive = useRefreshActiveStation();
-  renders.push({station: address, balance: balance.data ?? null});
   return null;
 }
 
@@ -84,73 +181,240 @@ async function flush(): Promise<void> {
   }
 }
 
-async function mount(): Promise<QueryClient> {
-  const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+async function mount(
+  probes: React.ReactNode,
+  client = new QueryClient({defaultOptions: {queries: {retry: false}}}),
+): Promise<{client: QueryClient; tree: ReactTestRenderer.ReactTestRenderer}> {
+  let tree!: ReactTestRenderer.ReactTestRenderer;
   await act(async () => {
-    ReactTestRenderer.create(
+    tree = ReactTestRenderer.create(
       <QueryClientProvider client={client}>
-        <Probe />
+        {probes}
+        <Controls />
       </QueryClientProvider>,
     );
   });
   await flush();
-  return client;
+  return {client, tree};
 }
 
-function rendersFrom(address: string) {
-  return renders.slice(renders.findIndex(r => r.station === address));
+function storedActive(): string | null {
+  const bytes = mockStore.map.get(SecureStoreKeys.ACTIVE_STATION);
+  return bytes === undefined ? null : bytesToUtf8(bytes);
+}
+
+function crossovers(): Frame[] {
+  return frames.filter(f => f.shows !== null && f.shows !== f.station);
+}
+
+function lastFrame(): Frame {
+  return frames[frames.length - 1];
+}
+
+async function resetStations(): Promise<void> {
+  mockStore = new MemStore();
+  reads = [];
+  frames = [];
+  activityFrames = [];
+  holdReads = false;
+  await addPairedStation(A);
+  await addPairedStation(B);
 }
 
 beforeEach(async () => {
-  mockStore = new MemStore();
-  calls = [];
-  renders = [];
-  await addPairedStation(A);
-  await addPairedStation(B);
+  clearOutbox();
+  await resetStations();
 });
 
-test('switching never shows the previous station’s data, even from a fetch in flight', async () => {
-  const client = await mount();
-  expect(calls.map(c => c.address)).toEqual(['rrn1aaaa']);
-  calls[0].resolve('A-balance');
+test('a read still in flight through the previous station never shows under the next', async () => {
+  holdReads = true;
+  const {client} = await mount(<BalanceProbe />);
+  reads[0].resolve();
   await flush();
-  expect(renders[renders.length - 1]).toEqual({station: 'rrn1aaaa', balance: 'A-balance'});
+  expect(lastFrame()).toEqual({station: A.address, shows: A.address});
 
-  // A refetch through station A is still in flight when the user switches.
   await act(async () => {
-    client.invalidateQueries({queryKey: ['ledger']});
+    client.invalidateQueries({queryKey: ledgerKeys.root});
   });
-  expect(calls.map(c => c.address)).toEqual(['rrn1aaaa', 'rrn1aaaa']);
   await act(async () => {
-    await setActive('rrn1bbbb');
+    await setActive(B.address);
   });
   await flush();
-  calls[1].resolve('A-late');
+  reads[1].resolve();
+  await flush();
+  expect(reads.map(r => r.station)).toEqual([A.address, A.address, B.address]);
+  reads[2].resolve();
   await flush();
 
-  expect(calls.map(c => c.address)).toEqual(['rrn1aaaa', 'rrn1aaaa', 'rrn1bbbb']);
-  calls[2].resolve('B-balance');
-  await flush();
-
-  expect(renders[renders.length - 1]).toEqual({station: 'rrn1bbbb', balance: 'B-balance'});
-  expect(rendersFrom('rrn1bbbb').map(r => r.station)).not.toContain('rrn1aaaa');
-  expect(rendersFrom('rrn1bbbb').map(r => r.balance)).toEqual(
-    expect.not.arrayContaining(['A-balance', 'A-late']),
-  );
-  expect(client.getQueryData(['ledger', 'balance'])).toBe('B-balance');
+  expect(lastFrame()).toEqual({station: B.address, shows: B.address});
+  expect(crossovers()).toEqual([]);
 });
 
 test('a refresh that keeps the same station keeps its data', async () => {
-  const client = await mount();
-  calls[0].resolve('A-balance');
-  await flush();
+  await mount(<BalanceProbe />);
 
   await act(async () => {
     await refreshActive();
   });
   await flush();
 
-  expect(renders[renders.length - 1]).toEqual({station: 'rrn1aaaa', balance: 'A-balance'});
-  expect(calls.map(c => c.address)).toEqual(['rrn1aaaa']);
-  expect(client.getQueryData(['ledger', 'balance'])).toBe('A-balance');
+  expect(lastFrame()).toEqual({station: A.address, shows: A.address});
+  expect(reads.map(r => r.station)).toEqual([A.address]);
+});
+
+test('a switch that saved but could not re-read the choice resolves, and shows no stale data', async () => {
+  await mount(<BalanceProbe />);
+  mockStore.failActiveLoads = 1;
+
+  await act(async () => {
+    await expect(setActive(B.address)).resolves.toBeUndefined();
+  });
+  await flush();
+
+  expect(storedActive()).toBe(B.address);
+  expect(lastFrame()).toEqual({station: B.address, shows: B.address});
+  expect(crossovers()).toEqual([]);
+});
+
+test('a refetch of the active station racing the switch never shows stale data', async () => {
+  for (let ticks = 0; ticks <= 15; ticks++) {
+    await resetStations();
+    const {client, tree} = await mount(<BalanceProbe />);
+
+    await act(async () => {
+      const switching = setActive(B.address);
+      for (let i = 0; i < ticks; i++) {
+        await Promise.resolve();
+      }
+      client.refetchQueries({queryKey: ['stations', 'active']}).catch(() => {});
+      await switching;
+    });
+    await flush();
+
+    expect({ticks, last: lastFrame(), crossovers: crossovers()}).toEqual({
+      ticks,
+      last: {station: B.address, shows: B.address},
+      crossovers: [],
+    });
+    act(() => tree.unmount());
+  }
+});
+
+describe('a poll that ticks after the switch but before the next render', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    notifyManager.setScheduler(cb => setTimeout(cb, 0));
+    jest.useRealTimers();
+  });
+
+  async function advance(ms: number): Promise<void> {
+    await act(async () => {
+      await jest.advanceTimersByTimeAsync(ms);
+    });
+  }
+
+  test('fills only the previous station’s entry', async () => {
+    const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+    await act(async () => {
+      ReactTestRenderer.create(
+        <QueryClientProvider client={client}>
+          <ThreadProbe />
+          <Controls />
+        </QueryClientProvider>,
+      );
+    });
+    await advance(100);
+    expect(lastFrame()).toEqual({station: A.address, shows: A.address});
+    expect(reads.map(r => r.station)).toEqual([A.address]);
+
+    // Hold observers' notifications so the 5 s poll fires between the switch
+    // writing the new choice and the screen re-rendering with it.
+    notifyManager.setScheduler(cb => setTimeout(cb, 2000));
+    await advance(4000);
+    await act(async () => {
+      await setActive(B.address);
+    });
+    await advance(1500);
+    expect(reads.map(r => r.station)).toEqual([A.address, A.address]);
+
+    notifyManager.setScheduler(cb => setTimeout(cb, 0));
+    await advance(2000);
+
+    expect(lastFrame()).toEqual({station: B.address, shows: B.address});
+    expect(crossovers()).toEqual([]);
+  });
+});
+
+test('a switch drops the previous station’s marketplace data', async () => {
+  const {client} = await mount(<ThreadProbe />);
+  expect(lastFrame()).toEqual({station: A.address, shows: A.address});
+
+  await act(async () => {
+    await setActive(B.address);
+  });
+  await flush();
+
+  const cached = client
+    .getQueryCache()
+    .findAll({queryKey: marketplaceKeys.inquiry('inquiry-1')})
+    .map(q => q.queryKey[q.queryKey.length - 1]);
+  expect(cached).toEqual([B.address]);
+});
+
+test('a refresh before the choice was ever loaded drops cached station data', async () => {
+  const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  const balanceKey = [...ledgerKeys.balance, 'rrn1member', A.address];
+  client.setQueryData(balanceKey, {centi: 100});
+  await mount(null, client);
+
+  await act(async () => {
+    await refreshActive();
+  });
+
+  expect(client.getQueryData(balanceKey)).toBeUndefined();
+  expect(client.getQueryData(['stations', 'active'])).toMatchObject({
+    station: {address: A.address},
+  });
+});
+
+test('two paired stations and no stored choice need a choice', async () => {
+  mockStore.map.delete(SecureStoreKeys.ACTIVE_STATION);
+  let seen: ReturnType<typeof useActiveStation> | null = null;
+  function ChoiceProbe() {
+    seen = useActiveStation();
+    return null;
+  }
+
+  await mount(<ChoiceProbe />);
+
+  expect(seen).toEqual({station: null, isLoading: false, needsChoice: true});
+});
+
+test('a payment sent through one station is pending only under that station', async () => {
+  await mount(<ActivityProbe />);
+  const lastIds = () => activityFrames[activityFrames.length - 1];
+
+  await act(async () => {
+    await expect(send('rrn1receiver', 500, 'lunch')).resolves.toMatchObject({ok: true});
+  });
+  await flush();
+  expect(lastIds()).toEqual({station: A.address, ids: ['tx-sent']});
+
+  await act(async () => {
+    await setActive(B.address);
+  });
+  await flush();
+  expect(lastIds()).toEqual({station: B.address, ids: []});
+  expect(
+    activityFrames.filter(f => f.station === B.address && f.ids.includes('tx-sent')),
+  ).toEqual([]);
+
+  await act(async () => {
+    await setActive(A.address);
+  });
+  await flush();
+  expect(lastIds()).toEqual({station: A.address, ids: ['tx-sent']});
 });

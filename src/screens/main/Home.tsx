@@ -62,7 +62,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
   const {station, isLoading: stationLoading, needsChoice} = useActiveStation();
   // No station paired yet: the reads have nothing to talk to. Prompt to pair
   // rather than leave the balance an unexplained dash.
-  const noStation = !stationLoading && station === null && !needsChoice;
+  const noStation = !stationLoading && station === null;
 
   // Nudge to set up social recovery until it exists. `null` = not set up;
   // `undefined` = not checked yet (don't flash the banner before the first read).

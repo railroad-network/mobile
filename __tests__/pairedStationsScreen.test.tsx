@@ -9,10 +9,10 @@
  *
  * Uses `react-test-renderer` directly (as the other screen tests do).
  */
-import React, {useMemo} from 'react';
+import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
-import {QueryClient, QueryClientProvider, useQuery} from '@tanstack/react-query';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
 import {ThemeProvider} from '../src/theme';
 import {PairedStations} from '../src/screens/main/PairedStations';
@@ -24,11 +24,33 @@ import {
   type PairedStation,
 } from '../src/network/pairedStation';
 import {useActiveStation} from '../src/network/useStation';
+import {useBalance} from '../src/ledger/useLedger';
 
 jest.mock('@react-navigation/native', () => {
   const React2 = require('react');
   return {useFocusEffect: (cb: () => void | (() => void)) => React2.useEffect(cb, [])};
 });
+
+jest.mock('../src/wallet/WalletSession', () => ({
+  ...jest.requireActual('../src/wallet/WalletSession'),
+  useWalletSession: () => ({wallet: {address: 'rrn1member'}}),
+}));
+
+/** Each station reports its own balance, so a rendered balance names its source. */
+const mockBalanceCalls: string[] = [];
+jest.mock('../src/network/StationClient', () => ({
+  ...jest.requireActual('../src/network/StationClient'),
+  StationClient: class {
+    readonly stationAddress: string;
+    constructor(_wallet: unknown, address: string) {
+      this.stationAddress = address;
+    }
+    async balance() {
+      mockBalanceCalls.push(this.stationAddress);
+      return {balance_centi: this.stationAddress === 'rrn1evening' ? 1 : 2};
+    }
+  },
+}));
 
 jest.mock('../src/network/pairedStation', () => ({
   chooseActiveStation: jest.requireActual('../src/network/pairedStation')
@@ -126,33 +148,30 @@ async function pressText(tree: ReactTestRenderer.ReactTestRenderer, label: strin
   });
 }
 
-/**
- * A screen elsewhere in the app reading station-scoped data the way the ledger
- * hooks do: through a closure over the active station, under a key that does
- * not name the station.
- */
-const balanceCalls: string[] = [];
+/** A screen elsewhere in the app showing the balance through the real hooks. */
 const seen: Array<{station: string | null; balance: string | null}> = [];
 function BalanceProbe() {
   const {station} = useActiveStation();
-  const address = station?.address ?? null;
-  const fetcher = useMemo(
-    () =>
-      address === null
+  const {data} = useBalance();
+  seen.push({
+    station: station?.address ?? null,
+    balance:
+      data === undefined
         ? null
-        : async () => {
-            balanceCalls.push(address);
-            return `balance of ${address}`;
-          },
-    [address],
-  );
-  const balance = useQuery({
-    queryKey: ['ledger', 'balance'],
-    enabled: fetcher !== null,
-    queryFn: () => fetcher!(),
+        : `balance of ${data.centi === 1 ? 'rrn1evening' : 'rrn1forest'}`,
   });
-  seen.push({station: address, balance: balance.data ?? null});
   return null;
+}
+
+function startProbe() {
+  mockBalanceCalls.length = 0;
+  seen.length = 0;
+}
+
+function shownUnderAnotherStation() {
+  return seen.filter(
+    r => r.balance !== null && r.station !== null && r.balance !== `balance of ${r.station}`,
+  );
 }
 
 describe('Paired stations screen', () => {
@@ -218,7 +237,7 @@ describe('Paired stations screen', () => {
     const tree = await render();
 
     const text = textOf(tree);
-    expect(text).toContain('Active');
+    expect(text.match(/\bActive\b/g)).toHaveLength(1);
     expect(text.match(/Use this station/g)).toHaveLength(1);
     expect(
       tree.root.findAll(node => node.props.accessibilityLabel === 'Use rrn1forest'),
@@ -228,8 +247,7 @@ describe('Paired stations screen', () => {
   it('Use this station switches and clears the cache', async () => {
     mockLoad.mockResolvedValue([evening, forest]);
     activeAddress = 'rrn1evening';
-    balanceCalls.length = 0;
-    seen.length = 0;
+    startProbe();
     const tree = await render(<BalanceProbe />);
     expect(seen[seen.length - 1]).toEqual({
       station: 'rrn1evening',
@@ -246,11 +264,78 @@ describe('Paired stations screen', () => {
     });
     const afterSwitch = seen.slice(seen.findIndex(r => r.station === 'rrn1forest'));
     expect(afterSwitch.map(r => r.balance)).not.toContain('balance of rrn1evening');
-    expect(balanceCalls).toEqual(['rrn1evening', 'rrn1forest']);
+    expect(mockBalanceCalls).toEqual(['rrn1evening', 'rrn1forest']);
     // The row badge followed the switch.
     expect(
       tree.root.findAll(node => node.props.accessibilityLabel === 'Use Railroad Station — Evening Ridge'),
     ).not.toHaveLength(0);
+  });
+
+  it('says so when a switch was not saved', async () => {
+    mockLoad.mockResolvedValue([evening, forest]);
+    activeAddress = 'rrn1evening';
+    mockSetActive.mockRejectedValue(new Error('keystore write failed'));
+    const tree = await render();
+
+    await pressText(tree, 'Use rrn1forest');
+    await flush();
+
+    expect(textOf(tree)).toContain('Couldn’t switch stations. Please try again.');
+    expect(
+      tree.root.findAll(node => node.props.accessibilityLabel === 'Use rrn1forest'),
+    ).not.toHaveLength(0);
+  });
+
+  it('unpairing the active station moves the badge and its data to the one left', async () => {
+    mockLoad.mockResolvedValue([evening, forest]);
+    activeAddress = 'rrn1evening';
+    mockRemove.mockImplementation(async () => {
+      mockLoad.mockResolvedValue([forest]);
+      activeAddress = null;
+      return true;
+    });
+    startProbe();
+    const tree = await render(<BalanceProbe />);
+
+    await pressText(tree, 'Unpair');
+    await pressText(tree, 'Unpair');
+    await flush();
+
+    expect(mockRemove).toHaveBeenCalledWith('rrn1evening');
+    expect(seen[seen.length - 1]).toEqual({
+      station: 'rrn1forest',
+      balance: 'balance of rrn1forest',
+    });
+    expect(shownUnderAnotherStation()).toEqual([]);
+    expect(textOf(tree).match(/\bActive\b/g)).toHaveLength(1);
+    expect(
+      tree.root.findAll(node => node.props.accessibilityLabel === 'Use rrn1forest'),
+    ).toHaveLength(0);
+  });
+
+  it('an unpair that fails after saving the list still re-reads, and says so', async () => {
+    mockLoad.mockResolvedValue([evening, forest]);
+    activeAddress = 'rrn1evening';
+    // The list is saved without the station, then clearing the choice fails.
+    mockRemove.mockImplementation(async () => {
+      mockLoad.mockResolvedValue([forest]);
+      throw new Error('keystore delete failed');
+    });
+    startProbe();
+    const tree = await render(<BalanceProbe />);
+
+    await pressText(tree, 'Unpair');
+    await pressText(tree, 'Unpair');
+    await flush();
+
+    const text = textOf(tree);
+    expect(text).toContain('Couldn’t unpair the station. Please try again.');
+    expect(text).not.toContain('Railroad Station — Evening Ridge');
+    expect(seen[seen.length - 1]).toEqual({
+      station: 'rrn1forest',
+      balance: 'balance of rrn1forest',
+    });
+    expect(shownUnderAnotherStation()).toEqual([]);
   });
 
   it('offers to pair another when some are paired', async () => {

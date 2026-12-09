@@ -142,12 +142,19 @@ describe('DiscoverySession', () => {
     session.start();
 
     fake.onFound?.(reply({name: 'Evening Ridge', host: '192.168.1.5'}));
-    fake.onFound?.(reply({name: 'Evening Ridge', host: '192.168.1.66'}));
+    fake.onFound?.(
+      reply({
+        name: 'Evening Ridge',
+        host: '192.168.1.66',
+        txt: {address: 'rrn1qqqqqqqqqqqqqqqqqqqq', version: '0.2.0'},
+      }),
+    );
 
     expect(session.getState().stations).toEqual([
       expect.objectContaining({
         name: 'Evening Ridge',
         host: '192.168.1.5',
+        version: '0.1.0',
         conflict: true,
       }),
     ]);
@@ -510,6 +517,8 @@ describe('isValidStationHost', () => {
     '192.168.1.10',
     '10.0.0.1',
     'my_box',
+    '240.0.0.1',
+    '192.168.1.10.',
   ])('accepts %s', host => {
     expect(isValidStationHost(host, 'discovered')).toBe(true);
     expect(isValidStationHost(host, 'manual')).toBe(true);
@@ -524,6 +533,11 @@ describe('isValidStationHost', () => {
     ['the unspecified address', '0.0.0.0'],
     ['the broadcast address', '255.255.255.255'],
     ['a multicast address', '224.0.0.251'],
+    ['the top of the multicast range', '239.255.255.250'],
+    ['three numeric labels', '10.0.0'],
+    ['five numeric labels', '1.2.3.4.5'],
+    ['a trailing hyphen', 'a-.local'],
+    ['two trailing dots', 'station.local..'],
     ['a 64-character label', `${'a'.repeat(64)}.local`],
     ['254 characters', `${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(62)}`],
   ])('rejects %s', (_label, host) => {
