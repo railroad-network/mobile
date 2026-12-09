@@ -103,6 +103,18 @@ test('updatePairedStationHost re-points an existing station only', async () => {
   expect(await updatePairedStationHost('rrn1nobody', 'x', 1, store)).toBe(false);
 });
 
+test('an invalid host is never stored', async () => {
+  const store = new MemStore();
+  await expect(
+    addPairedStation({...alice, host: 'evil.com/x?'}, store),
+  ).rejects.toThrow();
+  expect(await loadPairedStations(store)).toEqual([]);
+
+  await addPairedStation(alice, store);
+  expect(await updatePairedStationHost('rrn1alice', 'a@b', 7600, store)).toBe(false);
+  expect(await getPairedStation('rrn1alice', store)).toEqual(alice);
+});
+
 test('removePairedStation forgets it and reports presence', async () => {
   const store = new MemStore();
   await addPairedStation(alice, store);

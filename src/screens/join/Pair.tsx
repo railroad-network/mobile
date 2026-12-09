@@ -54,6 +54,8 @@ function failureMessage(failure: PairingFailure): string {
     case 'unverified':
       // Security-relevant: something answered that cannot prove its identity.
       return 'Couldn’t verify that station — its reply didn’t prove it holds its identity key. Don’t pair with it.';
+    case 'invalid-host':
+      return 'That station address isn’t valid. Go back and choose the station again.';
   }
 }
 

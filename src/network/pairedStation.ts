@@ -20,6 +20,7 @@
 import {SecureStoreKeys} from '../crypto/constants';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {bytesToUtf8, utf8ToBytes} from '../crypto/utf8';
+import {isValidStationHost} from './Discovery';
 
 /** A station this device trusts, established by an in-person pairing. */
 export interface PairedStation {
@@ -85,11 +86,15 @@ export async function isPaired(
  * Records `station` as paired, replacing any prior record for the same address
  * (a re-pair, or a host that has since moved). The caller persists only after
  * the user has compared the confirmation code — this is the "remember it" step.
+ * Throws if the host fails {@link isValidStationHost}.
  */
 export async function addPairedStation(
   station: PairedStation,
   store: SecureStore = getSecureStore(),
 ): Promise<void> {
+  if (!isValidStationHost(station.host, 'manual')) {
+    throw new Error('refusing to store an invalid station host');
+  }
   const others = (await loadPairedStations(store)).filter(
     s => s.address !== station.address,
   );
@@ -97,9 +102,10 @@ export async function addPairedStation(
 }
 
 /**
- * Updates just the host/port hint for an already-paired station, e.g. after
- * re-discovering it at a new DHCP address. A no-op if the station isn't paired
- * (there is nothing to re-point). Returns whether it updated anything.
+ * Updates just the host/port hint for an already-paired station, after a
+ * verified reply from that station's address. A no-op if the station isn't
+ * paired (there is nothing to re-point) or the host fails
+ * {@link isValidStationHost}. Returns whether it updated anything.
  */
 export async function updatePairedStationHost(
   address: string,
@@ -107,6 +113,9 @@ export async function updatePairedStationHost(
   port: number,
   store: SecureStore = getSecureStore(),
 ): Promise<boolean> {
+  if (!isValidStationHost(host, 'manual')) {
+    return false;
+  }
   const stations = await loadPairedStations(store);
   const existing = stations.find(s => s.address === address);
   if (existing === undefined) {

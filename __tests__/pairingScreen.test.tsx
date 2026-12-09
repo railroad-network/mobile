@@ -208,6 +208,18 @@ describe('Pairing screen', () => {
     expect(mockAddPairedStation).not.toHaveBeenCalled();
   });
 
+  it('says to choose the station again when its host is not valid', async () => {
+    mockRequestPairing.mockResolvedValue({ok: false, error: 'invalid-host'});
+    const tree = render();
+    await unlock(tree);
+
+    const text = textOf(tree);
+    expect(text).toContain(
+      'That station address isn’t valid. Go back and choose the station again.',
+    );
+    expect(text).not.toContain('Check the code');
+  });
+
   it('surfaces the station’s rejection reason', async () => {
     mockRequestPairing.mockResolvedValue({
       ok: false,

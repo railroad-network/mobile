@@ -30,7 +30,7 @@ import {getRrnCryptoFfi} from '../crypto/ffi';
 import {bytesToHex, hexToBytes} from '../crypto/hex';
 import {utf8ToBytes} from '../crypto/utf8';
 import type {Wallet} from '../wallet/Wallet';
-import type {Station} from './Discovery';
+import {isValidStationHost, type Station} from './Discovery';
 
 /** Domain tag over a mobile's pairing *request*. */
 const REQUEST_TAG = utf8ToBytes('rrn-pair-req-v1');
@@ -112,7 +112,9 @@ export type PairingFailure =
    * Treated as a hard stop: something is answering that cannot prove it is the
    * station.
    */
-  | {ok: false; error: 'unverified'};
+  | {ok: false; error: 'unverified'}
+  /** The station's host is not one this app will dial; nothing was sent. */
+  | {ok: false; error: 'invalid-host'};
 
 export type PairingResult = PairingSuccess | PairingFailure;
 
@@ -138,6 +140,9 @@ export async function requestPairing(
   wallet: Wallet,
   options: RequestPairingOptions = {},
 ): Promise<PairingResult> {
+  if (!isValidStationHost(station.host, station.origin)) {
+    return {ok: false, error: 'invalid-host'};
+  }
   const fetchImpl = options.fetchImpl ?? fetch;
   const requestedAt = options.now ?? Math.floor(Date.now() / 1000);
 
