@@ -21,6 +21,7 @@ import {Badge, Button, Card, Field, Heading, Identicon, StarMark, Text} from '..
 import {shortAddress, useIdentity, useRefreshIdentity} from '../../ledger';
 import {loadHeldShards} from '../../wallet/heldShards';
 import {loadPairedStations, type PairedStation} from '../../network/pairedStation';
+import {useActiveStation} from '../../network/useStation';
 import {loadProfile, saveProfile} from '../../wallet/profile';
 import {loadRecoveryConfig, type RecoveryConfig} from '../../wallet/recoveryConfig';
 import {getPrefs, type NotificationPrefs} from '../../notifications/notificationPrefs';
@@ -46,6 +47,7 @@ export function Settings() {
   const navigation = useNavigation<NativeStackNavigationProp<MainStackParamList>>();
   const {data: identity} = useIdentity();
   const refreshIdentity = useRefreshIdentity();
+  const {needsChoice} = useActiveStation();
 
   const [recovery, setRecovery] = useState<RecoveryConfig | null>(null);
   const [heldCount, setHeldCount] = useState(0);
@@ -122,9 +124,11 @@ export function Settings() {
       ? 'Local alerts for ledger activity'
       : !notifPrefs.notificationsEnabled
         ? 'Off'
-        : notifPrefs.backgroundSyncEnabled
-          ? 'On · background sync'
-          : 'On';
+        : !notifPrefs.backgroundSyncEnabled
+          ? 'On'
+          : needsChoice
+            ? 'On · background sync paused until you choose a station'
+            : 'On · background sync';
 
   const pairedSubtitle =
     paired.length === 0
