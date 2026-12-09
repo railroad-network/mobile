@@ -174,8 +174,8 @@ describe('Discovery screen', () => {
     const text = textOf(tree);
     expect(text).toContain('Name in use twice');
     expect(text).toContain(
-      'Two devices are announcing this name. Ask the operator for the ' +
-        'station’s address and enter it by hand.',
+      'This name is announced with two different addresses. Ask the ' +
+        'operator for the station’s address and enter it by hand.',
     );
     const row = tree.root.find(
       node =>

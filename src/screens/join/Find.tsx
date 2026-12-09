@@ -240,8 +240,8 @@ function StationRow({
           ) : null}
           {conflict ? (
             <Text variant="caption" color={theme.colors.textSecondary}>
-              Two devices are announcing this name. Ask the operator for the
-              station’s address and enter it by hand.
+              This name is announced with two different addresses. Ask the
+              operator for the station’s address and enter it by hand.
             </Text>
           ) : null}
         </View>
