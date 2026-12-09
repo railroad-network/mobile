@@ -12,7 +12,7 @@
  * is no active station and the app asks.
  */
 import {useCallback, useMemo} from 'react';
-import {useQuery, useQueryClient, type UseQueryResult} from '@tanstack/react-query';
+import {useQuery, useQueryClient} from '@tanstack/react-query';
 
 import {useWalletSession} from '../wallet/WalletSession';
 import {
@@ -26,19 +26,13 @@ import {
 import {StationClient} from './StationClient';
 
 /**
- * Query keys for the station list and choice. Every other query holds data from
- * the active station, so these share a root that a switch can spare.
+ * Query keys for the station choice. Every other query holds data from one
+ * station and names it in its key, so these share a root that a switch can spare.
  */
 export const stationKeys = {
   root: ['stations'] as const,
-  paired: ['stations', 'paired'] as const,
   active: ['stations', 'active'] as const,
 };
-
-/** The paired stations, newest-first is not required (sorted by address). */
-export function usePairedStations(): UseQueryResult<PairedStation[]> {
-  return useQuery({queryKey: stationKeys.paired, queryFn: () => loadPairedStations()});
-}
 
 async function loadActiveStationChoice(): Promise<ActiveStationChoice> {
   return chooseActiveStation(await loadPairedStations(), await getActiveStationAddress());
@@ -68,37 +62,48 @@ export function useActiveStation(): {
 
 /**
  * Returns a function that re-reads the active station after the paired list or
- * the choice changed. When the active station changed, it also drops every
- * cached station-scoped query.
+ * the choice changed, and drops the cached data of a station that is no longer
+ * active. Station-scoped query keys name their station, so this removal is
+ * memory hygiene, not what keeps one station's data from showing under another.
  *
- * The removal and the new choice land together, with no await between them, so
- * no screen renders the previous station's data under the new station. Removing
- * rather than resetting matters: ledger query keys do not name the station, and a
- * reset would refetch at once through the previous station's client.
+ * Resolves to `null` when the choice could not be read. The cached data is then
+ * dropped and the choice refetched, since it may have changed.
  */
-export function useRefreshActiveStation(): () => Promise<ActiveStationChoice> {
+export function useRefreshActiveStation(): () => Promise<ActiveStationChoice | null> {
   const queryClient = useQueryClient();
   return useCallback(async () => {
-    const choice = await loadActiveStationChoice();
-    const previous = queryClient.getQueryData<ActiveStationChoice>(stationKeys.active);
-    if (previous === undefined || previous.station?.address !== choice.station?.address) {
+    const removeStationData = () =>
       queryClient.removeQueries({
         predicate: query => query.queryKey[0] !== stationKeys.root[0],
       });
+    let choice: ActiveStationChoice;
+    try {
+      choice = await loadActiveStationChoice();
+    } catch {
+      removeStationData();
+      queryClient.invalidateQueries({queryKey: stationKeys.root}).catch(() => {});
+      return null;
+    }
+    const previous = queryClient.getQueryData<ActiveStationChoice>(stationKeys.active);
+    if (previous === undefined || previous.station?.address !== choice.station?.address) {
+      removeStationData();
     }
     queryClient.setQueryData(stationKeys.active, choice);
-    await queryClient.invalidateQueries({queryKey: stationKeys.paired});
     return choice;
   }, [queryClient]);
 }
 
-/** Returns a function that makes a paired station the active one. */
-export function useSetActiveStation(): (address: string) => Promise<ActiveStationChoice> {
+/**
+ * Returns a function that makes a paired station the active one. It throws only
+ * when the choice was not saved; once saved, a failed re-read is left to the
+ * next fetch of the active station.
+ */
+export function useSetActiveStation(): (address: string) => Promise<void> {
   const refresh = useRefreshActiveStation();
   return useCallback(
     async (address: string) => {
       await setActiveStation(address);
-      return refresh();
+      await refresh();
     },
     [refresh],
   );

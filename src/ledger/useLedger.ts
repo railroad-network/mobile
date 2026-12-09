@@ -125,7 +125,11 @@ export function assembleActivity(stationTxns: Transaction[]): Transaction[] {
   return applyDecisions([...byId.values()]).sort((a, b) => b.timestamp - a.timestamp);
 }
 
-/** Query keys, all under a `ledger` root so a refresh can invalidate them together. */
+/**
+ * Query keys, all under a `ledger` root so a refresh can invalidate them together.
+ * Each query appends the address of the station it reads, so one station's data
+ * is never served under another.
+ */
 export const ledgerKeys = {
   root: ['ledger'] as const,
   identity: ['ledger', 'identity'] as const,
@@ -147,9 +151,9 @@ export function useIdentity(): UseQueryResult<Identity> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    // The client's presence is part of the key so pairing (or unpairing)
+    // The station is part of the key so pairing, unpairing or a switch
     // refetches and fills in / drops the community line.
-    queryKey: [...ledgerKeys.identity, wallet?.address, client !== null],
+    queryKey: [...ledgerKeys.identity, wallet?.address, client?.stationAddress ?? null],
     enabled: wallet !== null,
     queryFn: async (): Promise<Identity> => {
       const address = wallet!.address;
@@ -199,7 +203,7 @@ export function useBalance(): UseQueryResult<Balance> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.balance, wallet?.address],
+    queryKey: [...ledgerKeys.balance, wallet?.address, client?.stationAddress ?? null],
     enabled: client !== null && wallet !== null,
     queryFn: async (): Promise<Balance> => {
       const result = await client!.balance(wallet!.address);
@@ -213,7 +217,7 @@ function useActivityQuery(): UseQueryResult<Transaction[]> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.activity, wallet?.address],
+    queryKey: [...ledgerKeys.activity, wallet?.address, client?.stationAddress ?? null],
     enabled: client !== null && wallet !== null,
     queryFn: async (): Promise<Transaction[]> => {
       const {transactions} = await client!.transactions(wallet!.address);
@@ -235,7 +239,7 @@ export function useInbox(): UseQueryResult<Transaction[]> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.activity, wallet?.address],
+    queryKey: [...ledgerKeys.activity, wallet?.address, client?.stationAddress ?? null],
     enabled: client !== null && wallet !== null,
     queryFn: async (): Promise<Transaction[]> => {
       const {transactions} = await client!.transactions(wallet!.address);
@@ -257,7 +261,7 @@ export function useVouchCounts(enabled: boolean): UseQueryResult<StationVouchCou
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.vouchCounts, wallet?.address],
+    queryKey: [...ledgerKeys.vouchCounts, wallet?.address, client?.stationAddress ?? null],
     enabled: enabled && client !== null && wallet !== null,
     queryFn: (): Promise<StationVouchCounts> => client!.vouchCounts(),
     staleTime: 0,
@@ -268,7 +272,7 @@ export function useVouchCounts(enabled: boolean): UseQueryResult<StationVouchCou
 /**
  * This member's vouches for the vouching browser (T1.4.5): the lists it has
  * `given` (signed) and `received` (is the subject of), newest first. Disabled
- * when locked / unpaired; keyed by the client's presence so pairing refetches.
+ * when locked / unpaired; keyed by the station so pairing or a switch refetches.
  * Fetched fresh (no stale window) so a just-made vouch shows on next open
  * without a manual refresh.
  */
@@ -276,7 +280,7 @@ export function useVouches(): UseQueryResult<StationVouchLists> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.vouches, wallet?.address, client !== null],
+    queryKey: [...ledgerKeys.vouches, wallet?.address, client?.stationAddress ?? null],
     enabled: client !== null && wallet !== null,
     queryFn: (): Promise<StationVouchLists> => client!.listVouches(),
     staleTime: 0,
@@ -286,7 +290,7 @@ export function useVouches(): UseQueryResult<StationVouchLists> {
 /**
  * This member's own reputation standing (T1.5.9): the five ADR-0009 dimensions,
  * the composite and band, and the anchoring state. Disabled when locked /
- * unpaired; keyed by the client's presence so pairing refetches.
+ * unpaired; keyed by the station so pairing or a switch refetches.
  *
  * The station serves this from its snapshot cache, so the answer is "as of"
  * `computed_at` rather than live to the second — the Standing screen shows that
@@ -298,7 +302,7 @@ export function useReputation(): UseQueryResult<StationReputation> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.reputation, wallet?.address, client !== null],
+    queryKey: [...ledgerKeys.reputation, wallet?.address, client?.stationAddress ?? null],
     enabled: client !== null && wallet !== null,
     queryFn: (): Promise<StationReputation> => client!.reputation(),
     staleTime: 0,
@@ -307,15 +311,15 @@ export function useReputation(): UseQueryResult<StationReputation> {
 
 /**
  * The community's Charter (T1.9.8) — the constitutional layer the governance hub
- * renders. Disabled when locked / unpaired; keyed by the client's presence so
- * pairing refetches. A community that has not published a genesis Charter comes
+ * renders. Disabled when locked / unpaired; keyed by the station so pairing or
+ * a switch refetches. A community that has not published a genesis Charter comes
  * back with `published: false`, which the hub renders as a bootstrapping state.
  */
 export function useCharter(): UseQueryResult<StationCharter> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.charter, wallet?.address, client !== null],
+    queryKey: [...ledgerKeys.charter, wallet?.address, client?.stationAddress ?? null],
     enabled: client !== null && wallet !== null,
     queryFn: (): Promise<StationCharter> => client!.governanceCharter(),
     staleTime: 0,
@@ -335,7 +339,7 @@ export function usePendingCharter(): UseQueryResult<StationPendingCharter> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.pendingCharter, wallet?.address, client !== null],
+    queryKey: [...ledgerKeys.pendingCharter, wallet?.address, client?.stationAddress ?? null],
     enabled: client !== null && wallet !== null,
     queryFn: (): Promise<StationPendingCharter> => client!.pendingCharter(),
     staleTime: 0,
@@ -355,7 +359,7 @@ export function useProposals(): UseQueryResult<StationProposalSummary[]> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.proposals, wallet?.address, client !== null],
+    queryKey: [...ledgerKeys.proposals, wallet?.address, client?.stationAddress ?? null],
     enabled: client !== null && wallet !== null,
     queryFn: async (): Promise<StationProposalSummary[]> =>
       (await client!.governanceProposals()).proposals,
@@ -378,7 +382,7 @@ export function useProposal(proposalId: string): UseQueryResult<StationProposalD
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.proposal, proposalId, wallet?.address, client !== null],
+    queryKey: [...ledgerKeys.proposal, proposalId, wallet?.address, client?.stationAddress ?? null],
     enabled: client !== null && wallet !== null,
     queryFn: (): Promise<StationProposalDetail> => client!.governanceProposal(proposalId),
     staleTime: 0,
@@ -392,7 +396,7 @@ export function useStatutes(): UseQueryResult<StationStatuteSummary[]> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.statutes, wallet?.address, client !== null],
+    queryKey: [...ledgerKeys.statutes, wallet?.address, client?.stationAddress ?? null],
     enabled: client !== null && wallet !== null,
     queryFn: async (): Promise<StationStatuteSummary[]> =>
       (await client!.governanceStatutes()).statutes,
@@ -516,7 +520,7 @@ export function useDisputes(): UseQueryResult<DisputeSummary[]> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.disputes, wallet?.address, client !== null],
+    queryKey: [...ledgerKeys.disputes, wallet?.address, client?.stationAddress ?? null],
     enabled: client !== null && wallet !== null,
     queryFn: async (): Promise<DisputeSummary[]> => (await client!.disputes()).disputes,
     staleTime: 0,
@@ -537,7 +541,7 @@ export function useDispute(txId: string): UseQueryResult<DisputeDetail> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.dispute, txId, wallet?.address, client !== null],
+    queryKey: [...ledgerKeys.dispute, txId, wallet?.address, client?.stationAddress ?? null],
     enabled: client !== null && wallet !== null,
     queryFn: (): Promise<DisputeDetail> => client!.dispute(txId),
     staleTime: 0,

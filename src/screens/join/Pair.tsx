@@ -146,18 +146,17 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
         // Cosmetic label for the paired list — the address is the identity.
         name: station.name,
       });
-      const choice = await refreshActive();
-      setOtherActive(
-        choice.station !== null && choice.station.address !== stationAddress
-          ? choice.station
-          : null,
-      );
-      setStep('paired');
     } catch {
       setError('Couldn’t save the pairing. Please try again.');
-    } finally {
       setBusy(false);
+      return;
     }
+    // When the choice can't be read, offer no switch. The user can pick a
+    // station later in Paired stations.
+    const active = (await refreshActive())?.station ?? null;
+    setOtherActive(active !== null && active.address !== stationAddress ? active : null);
+    setStep('paired');
+    setBusy(false);
   }
 
   // Leave the flow once paired. From onboarding this is the app hand-off:

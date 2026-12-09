@@ -80,7 +80,11 @@ interface SearchPage {
   offset: number;
 }
 
-/** Query keys, under a `marketplace` root so a refresh invalidates them together. */
+/**
+ * Query keys, under a `marketplace` root so a refresh invalidates them together.
+ * Each query appends the address of the station it reads, so one station's data
+ * is never served under another.
+ */
 export const marketplaceKeys = {
   root: ['marketplace'] as const,
   search: ['marketplace', 'search'] as const,
@@ -99,7 +103,7 @@ export type ListingWriteResult<T = unknown> =
 
 /**
  * A ranked, paged browse search (T1.7.1). Disabled when locked / unpaired; keyed
- * by the filters and the client's presence, so pairing (or any filter change)
+ * by the filters and the station, so pairing, a switch, or any filter change
  * refetches from the first page. Fetched fresh — a listing just created by the
  * CLI or another device should appear on the next browse without a stale window.
  */
@@ -108,7 +112,7 @@ export function useMarketplaceSearch(
 ): UseInfiniteQueryResult<{pages: SearchPage[]}, Error> {
   const client = useStationClient();
   return useInfiniteQuery({
-    queryKey: [...marketplaceKeys.search, filters, client !== null],
+    queryKey: [...marketplaceKeys.search, filters, client?.stationAddress ?? null],
     enabled: client !== null,
     initialPageParam: 0,
     queryFn: async ({pageParam}): Promise<SearchPage> => {
@@ -141,7 +145,7 @@ export function useListingDetail(
 ): UseQueryResult<StationListingDetail, Error> {
   const client = useStationClient();
   return useQuery({
-    queryKey: [...marketplaceKeys.listing(listingId), client !== null],
+    queryKey: [...marketplaceKeys.listing(listingId), client?.stationAddress ?? null],
     enabled: client !== null,
     queryFn: (): Promise<StationListingDetail> => client!.marketplaceListing(listingId),
     staleTime: 0,
@@ -150,14 +154,14 @@ export function useListingDetail(
 
 /**
  * The member's own listings (T1.7.2), in whatever state, newest first. Disabled
- * when locked / unpaired; keyed on the client's presence so pairing refetches.
+ * when locked / unpaired; keyed on the station so pairing or a switch refetches.
  * Fetched fresh so a just-created or just-closed listing shows on the next open.
  */
 export function useMyListings(): UseQueryResult<StationMyListingRow[], Error> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...marketplaceKeys.mine, wallet?.address, client !== null],
+    queryKey: [...marketplaceKeys.mine, wallet?.address, client?.stationAddress ?? null],
     enabled: client !== null && wallet !== null,
     queryFn: async (): Promise<StationMyListingRow[]> => (await client!.myListings()).listings,
     staleTime: 0,
@@ -273,7 +277,7 @@ export function useInquiryThread(
 ): UseQueryResult<StationInquiryThread, Error> {
   const client = useStationClient();
   return useQuery({
-    queryKey: [...marketplaceKeys.inquiry(inquiryId), client !== null],
+    queryKey: [...marketplaceKeys.inquiry(inquiryId), client?.stationAddress ?? null],
     enabled: client !== null,
     queryFn: (): Promise<StationInquiryThread> => client!.inquiryThread(inquiryId),
     staleTime: 0,
@@ -283,13 +287,13 @@ export function useInquiryThread(
 
 /**
  * The member's own inquiries (T1.7.4), as buyer or provider, newest activity
- * first. Disabled when locked / unpaired; keyed on the client's presence so
- * pairing refetches.
+ * first. Disabled when locked / unpaired; keyed on the station so pairing or a
+ * switch refetches.
  */
 export function useMyInquiries(): UseQueryResult<StationMyInquiryRow[], Error> {
   const client = useStationClient();
   return useQuery({
-    queryKey: [...marketplaceKeys.inquiries, client !== null],
+    queryKey: [...marketplaceKeys.inquiries, client?.stationAddress ?? null],
     enabled: client !== null,
     queryFn: async (): Promise<StationMyInquiryRow[]> => (await client!.myInquiries()).inquiries,
     staleTime: 0,
@@ -424,7 +428,7 @@ export function useContractDetail(
 ): UseQueryResult<StationContractDetail, Error> {
   const client = useStationClient();
   return useQuery({
-    queryKey: [...marketplaceKeys.contract(contractId), client !== null],
+    queryKey: [...marketplaceKeys.contract(contractId), client?.stationAddress ?? null],
     enabled: client !== null,
     queryFn: (): Promise<StationContractDetail> => client!.marketplaceContractShow(contractId),
     staleTime: 0,
@@ -434,13 +438,13 @@ export function useContractDetail(
 
 /**
  * The member's own contracts (T1.7.7 Stage 2), as buyer or provider, newest
- * first. Disabled when locked / unpaired; keyed on the client's presence so
- * pairing refetches.
+ * first. Disabled when locked / unpaired; keyed on the station so pairing or a
+ * switch refetches.
  */
 export function useMyContracts(): UseQueryResult<StationContractRow[], Error> {
   const client = useStationClient();
   return useQuery({
-    queryKey: [...marketplaceKeys.contracts, client !== null],
+    queryKey: [...marketplaceKeys.contracts, client?.stationAddress ?? null],
     enabled: client !== null,
     queryFn: async (): Promise<StationContractRow[]> => (await client!.marketplaceContracts()).contracts,
     staleTime: 0,

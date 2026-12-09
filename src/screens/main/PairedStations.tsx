@@ -41,6 +41,11 @@ import {
   useSetActiveStation,
 } from '../../network/useStation';
 
+const failureCopy = {
+  unpair: {title: 'Couldn’t unpair', body: 'Couldn’t unpair the station. Please try again.'},
+  switch: {title: 'Couldn’t switch', body: 'Couldn’t switch stations. Please try again.'},
+};
+
 export function PairedStations({navigation}: MainStackScreenProps<'PairedStations'>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -49,6 +54,7 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
   // The address whose row is showing its "remove this pairing?" confirmation.
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<keyof typeof failureCopy | null>(null);
   const {station: activeStation} = useActiveStation();
   const setActive = useSetActiveStation();
   const refreshActive = useRefreshActiveStation();
@@ -78,14 +84,17 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
       return;
     }
     setBusy(true);
+    setFailure(null);
     try {
       await removePairedStation(address);
-      setConfirming(null);
-      await refreshActive();
-      await reload();
-    } finally {
-      setBusy(false);
+    } catch {
+      // The removal can fail after the list was saved, so re-read either way.
+      setFailure('unpair');
     }
+    setConfirming(null);
+    await refreshActive();
+    await reload();
+    setBusy(false);
   }
 
   async function choose(address: string) {
@@ -93,9 +102,11 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
       return;
     }
     setBusy(true);
+    setFailure(null);
     try {
       await setActive(address);
     } catch {
+      setFailure('switch');
       await reload();
     } finally {
       setBusy(false);
@@ -119,6 +130,12 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
         }
         onBack={() => navigation.goBack()}
       />
+
+      {failure !== null ? (
+        <Banner variant="warning" title={failureCopy[failure].title}>
+          {failureCopy[failure].body}
+        </Banner>
+      ) : null}
 
       {stations !== null && stations.length === 0 ? (
         <Banner variant="info" title="Not paired yet">
