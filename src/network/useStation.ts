@@ -61,26 +61,23 @@ export function useActiveStation(): {
  * Returns a function that re-reads the active station after the paired list or
  * the choice changed, and drops every cached query outside `stationKeys.root`
  * when the active station changed. Resolves to `unreadable` when the choice could
- * not be read; the cached data is then dropped and the choice refetched.
+ * not be read; the choice is then refetched.
  */
 export function useRefreshActiveStation(): () => Promise<ActiveStationRead> {
   const queryClient = useQueryClient();
   return useCallback(async () => {
-    const removeStationData = () =>
-      queryClient.removeQueries({
-        predicate: query => query.queryKey[0] !== stationKeys.root[0],
-      });
     let choice: ActiveStationChoice;
     try {
       choice = await loadActiveStationChoice();
     } catch {
-      removeStationData();
       queryClient.invalidateQueries({queryKey: stationKeys.root}).catch(() => {});
       return {kind: 'unreadable'};
     }
     const previous = queryClient.getQueryData<ActiveStationChoice>(stationKeys.active);
     if (previous === undefined || activeAddressOf(previous) !== activeAddressOf(choice)) {
-      removeStationData();
+      queryClient.removeQueries({
+        predicate: query => query.queryKey[0] !== stationKeys.root[0],
+      });
     }
     queryClient.setQueryData(stationKeys.active, choice);
     return choice;
