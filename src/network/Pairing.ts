@@ -140,7 +140,7 @@ export async function requestPairing(
   wallet: Wallet,
   options: RequestPairingOptions = {},
 ): Promise<PairingResult> {
-  if (!isValidStationHost(station.host, station.origin)) {
+  if (!isValidStationHost(station.host, {allowLoopback: station.origin === 'manual'})) {
     return {ok: false, error: 'invalid-host'};
   }
   const fetchImpl = options.fetchImpl ?? fetch;

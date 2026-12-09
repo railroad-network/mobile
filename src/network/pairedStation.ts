@@ -137,16 +137,14 @@ export async function addPairedStation(
   station: PairedStation,
   store: SecureStore = getSecureStore(),
 ): Promise<void> {
-  if (!isValidStationHost(station.host, 'manual')) {
+  if (!isValidStationHost(station.host, {allowLoopback: true})) {
     throw new Error('refusing to store an invalid station host');
   }
   const before = await loadPairedStations(store);
-  const storedActive = await getActiveStationAddress(store);
-  const current = chooseActiveStation(before, storedActive);
   if (before.length === 0) {
     await saveActiveStation(station.address, store);
-  } else if (current.kind === 'chosen' && current.station.address !== storedActive) {
-    await saveActiveStation(current.station.address, store);
+  } else {
+    await pinPreviouslyEffectiveStation(before, store);
   }
   const others = before.filter(s => s.address !== station.address);
   await persist([...others, station], store);
@@ -163,7 +161,7 @@ export async function updatePairedStationHost(
   port: number,
   store: SecureStore = getSecureStore(),
 ): Promise<boolean> {
-  if (!isValidStationHost(host, 'manual')) {
+  if (!isValidStationHost(host, {allowLoopback: true})) {
     return false;
   }
   const stations = await loadPairedStations(store);
@@ -197,6 +195,17 @@ export async function removePairedStation(
     await store.delete(SecureStoreKeys.ACTIVE_STATION);
   }
   return true;
+}
+
+async function pinPreviouslyEffectiveStation(
+  stations: PairedStation[],
+  store: SecureStore,
+): Promise<void> {
+  const storedActive = await getActiveStationAddress(store);
+  const effective = chooseActiveStation(stations, storedActive);
+  if (effective.kind === 'chosen' && effective.station.address !== storedActive) {
+    await saveActiveStation(effective.station.address, store);
+  }
 }
 
 async function saveActiveStation(address: string, store: SecureStore): Promise<void> {

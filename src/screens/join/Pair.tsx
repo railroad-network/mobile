@@ -82,7 +82,7 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
   // without a second unlock. Discarded on unmount; the app already holds the
   // wallet for the whole session once adopted.
   const [wallet, setWallet] = useState<Wallet | null>(null);
-  const [otherActive, setOtherActive] = useState<PairedStation | null>(null);
+  const [stillActive, setStillActive] = useState<PairedStation | null>(null);
 
   const onboarding = origin === 'onboarding';
 
@@ -148,7 +148,7 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
       return;
     }
     const active = await refreshActive();
-    setOtherActive(
+    setStillActive(
       active.kind === 'chosen' && active.station.address !== stationAddress ? active.station : null,
     );
     setStep('paired');
@@ -331,7 +331,7 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
           {error}
         </Banner>
       ) : null}
-      {otherActive !== null && !onboarding ? (
+      {stillActive !== null && !onboarding ? (
         <>
           <Button
             variant="primary"
@@ -342,7 +342,7 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
             {`Use ${station.name} now`}
           </Button>
           <Button variant="ghost" size="lg" fullWidth disabled={busy} onPress={finish}>
-            {`Keep using ${otherActive.name ?? shortAddress(otherActive.address)}`}
+            {`Keep using ${stillActive.name ?? shortAddress(stillActive.address)}`}
           </Button>
         </>
       ) : (

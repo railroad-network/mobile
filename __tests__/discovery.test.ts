@@ -520,8 +520,8 @@ describe('isValidStationHost', () => {
     '240.0.0.1',
     '192.168.1.10.',
   ])('accepts %s', host => {
-    expect(isValidStationHost(host, 'discovered')).toBe(true);
-    expect(isValidStationHost(host, 'manual')).toBe(true);
+    expect(isValidStationHost(host, {allowLoopback: false})).toBe(true);
+    expect(isValidStationHost(host, {allowLoopback: true})).toBe(true);
   });
 
   it.each([
@@ -541,20 +541,20 @@ describe('isValidStationHost', () => {
     ['a 64-character label', `${'a'.repeat(64)}.local`],
     ['254 characters', `${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(62)}`],
   ])('rejects %s', (_label, host) => {
-    expect(isValidStationHost(host, 'discovered')).toBe(false);
-    expect(isValidStationHost(host, 'manual')).toBe(false);
+    expect(isValidStationHost(host, {allowLoopback: false})).toBe(false);
+    expect(isValidStationHost(host, {allowLoopback: true})).toBe(false);
   });
 
   it('accepts 253 characters', () => {
     const host = `${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(61)}`;
 
     expect(host).toHaveLength(253);
-    expect(isValidStationHost(host, 'manual')).toBe(true);
+    expect(isValidStationHost(host, {allowLoopback: true})).toBe(true);
   });
 
-  it('refuses loopback only when discovered', () => {
-    expect(isValidStationHost('127.0.0.1', 'discovered')).toBe(false);
-    expect(isValidStationHost('127.0.0.1', 'manual')).toBe(true);
+  it('refuses loopback unless allowed', () => {
+    expect(isValidStationHost('127.0.0.1', {allowLoopback: false})).toBe(false);
+    expect(isValidStationHost('127.0.0.1', {allowLoopback: true})).toBe(true);
   });
 });
 

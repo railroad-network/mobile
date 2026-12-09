@@ -62,7 +62,7 @@ export async function resolveEndpoint(
  * {@link isValidStationHost} is treated as no hint at all.
  */
 export function endpointFor(paired: PairedStation): ResolveResult {
-  if (!isValidStationHost(paired.host, 'manual') || paired.port <= 0) {
+  if (!isValidStationHost(paired.host, {allowLoopback: true}) || paired.port <= 0) {
     return {error: 'no-endpoint'};
   }
   return {

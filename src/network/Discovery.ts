@@ -215,7 +215,7 @@ export class DiscoverySession {
     }
 
     this.clearEmptyTimer();
-    this.found.set(station.name, merge(this.found.get(station.name), station));
+    this.found.set(station.name, keepFirstAnnouncement(this.found.get(station.name), station));
     this.setState({ status: 'found', stations: this.sorted(), error: null });
   }
 
@@ -258,7 +258,7 @@ export class DiscoverySession {
   }
 }
 
-function merge(existing: Station | undefined, next: Station): Station {
+function keepFirstAnnouncement(existing: Station | undefined, next: Station): Station {
   if (existing === undefined) {
     return next;
   }
@@ -289,7 +289,7 @@ function validate(station: DiscoveredStation): Station | null {
   if (typeof version !== 'string' || version.length === 0) {
     return null;
   }
-  if (!isValidStationHost(station.host, 'discovered')) {
+  if (!isValidStationHost(station.host, {allowLoopback: false})) {
     return null;
   }
   // A port is a positive 16-bit integer. Nitro types this as a `double`, so
@@ -318,21 +318,24 @@ const DECIMAL_OCTET = /^(?:0|[1-9][0-9]{0,2})$/;
 /**
  * Whether `host` is safe to put in a `http://${host}:${port}` URL and dial: a
  * DNS name or a unicast dotted-quad IPv4 address, and nothing else. A
- * `127.x.x.x` address is accepted only for a manually entered host.
+ * `127.x.x.x` address is accepted only with `allowLoopback`.
  */
-export function isValidStationHost(host: string, origin: StationOrigin): boolean {
+export function isValidStationHost(
+  host: string,
+  {allowLoopback}: {allowLoopback: boolean},
+): boolean {
   const name = host.endsWith('.') ? host.slice(0, -1) : host;
   if (name.length === 0 || name.length > 253) {
     return false;
   }
   const labels = name.split('.');
   if (labels.every(label => /^[0-9]+$/.test(label))) {
-    return isUnicastIpv4(labels, origin);
+    return isUnicastIpv4(labels, allowLoopback);
   }
   return labels.every(label => HOST_LABEL.test(label));
 }
 
-function isUnicastIpv4(labels: string[], origin: StationOrigin): boolean {
+function isUnicastIpv4(labels: string[], allowLoopback: boolean): boolean {
   if (labels.length !== 4 || !labels.every(label => DECIMAL_OCTET.test(label))) {
     return false;
   }
@@ -347,7 +350,7 @@ function isUnicastIpv4(labels: string[], origin: StationOrigin): boolean {
   if (octets[0] >= 224 && octets[0] <= 239) {
     return false;
   }
-  return !(origin === 'discovered' && octets[0] === 127);
+  return allowLoopback || octets[0] !== 127;
 }
 
 /** The station port to prefill a manual entry with — the station's default. */
@@ -379,7 +382,7 @@ export function parseManualStation(
   if (host.length === 0) {
     return {ok: false, error: 'host-empty'};
   }
-  if (!isValidStationHost(host, 'manual')) {
+  if (!isValidStationHost(host, {allowLoopback: true})) {
     return {ok: false, error: 'host-invalid'};
   }
 
