@@ -21,6 +21,11 @@ jest.mock('../src/ledger', () => ({
   useReputation: () => mockStanding,
 }));
 
+const mockActive = {station: null, isLoading: false, needsChoice: false};
+jest.mock('../src/network/useStation', () => ({
+  useActiveStation: () => mockActive,
+}));
+
 const metrics = {
   frame: {x: 0, y: 0, width: 390, height: 844},
   insets: {top: 47, left: 0, right: 0, bottom: 34},
@@ -53,6 +58,7 @@ const hasText = (r: Renderer, text: string): boolean =>
 beforeEach(() => {
   mockIdentity.data = {address: 'rrn1qme', community: 'rrn-phase0'};
   mockStanding.data = undefined;
+  mockActive.needsChoice = false;
 });
 
 test('shows the community when paired', async () => {
@@ -64,6 +70,22 @@ test('prompts to pair when there is no community yet', async () => {
   mockIdentity.data = {address: 'rrn1qme'};
   const r = await renderCommunity({navigate: jest.fn()});
   expect(hasText(r, 'Pair with a station')).toBe(true);
+});
+
+test('asks for a choice, not a pairing, when several stations are paired and none is chosen', async () => {
+  mockIdentity.data = {address: 'rrn1qme'};
+  mockActive.needsChoice = true;
+  const navigation = {navigate: jest.fn()};
+  const r = await renderCommunity(navigation);
+  expect(hasText(r, 'Pair with a station')).toBe(false);
+  expect(hasText(r, 'Choose a station to see its community.')).toBe(true);
+  const choose = r.root.find(
+    n => n.props.accessibilityRole === 'button' && textOf(n) === 'Choose' && typeof n.props.onPress === 'function',
+  );
+  await act(async () => {
+    choose.props.onPress();
+  });
+  expect(navigation.navigate).toHaveBeenCalledWith('PairedStations');
 });
 
 test('the standing row shows the band and composite once known (T1.5.9)', async () => {

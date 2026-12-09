@@ -42,6 +42,7 @@ import {
   type Transaction,
 } from '../../ledger';
 import {useActiveStation} from '../../network/useStation';
+import {ChooseStationBanner} from './ChooseStationBanner';
 import {loadRecoveryConfig} from '../../wallet/recoveryConfig';
 import {useTheme, type Theme} from '../../theme';
 import type {MainTabScreenProps} from '../../navigation/types';
@@ -145,19 +146,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
         }>
         {needsChoice ? (
           <View style={{paddingHorizontal: theme.spacing.lg}}>
-            <Banner
-              variant="warning"
-              title="Choose a station"
-              action={
-                <Button
-                  variant="primary"
-                  size="sm"
-                  onPress={() => navigation.navigate('PairedStations')}>
-                  Choose
-                </Button>
-              }>
-              This phone is paired with more than one station. Pick the one to use.
-            </Banner>
+            <ChooseStationBanner onChoose={() => navigation.navigate('PairedStations')} />
           </View>
         ) : noStation ? (
           <View style={{paddingHorizontal: theme.spacing.lg}}>

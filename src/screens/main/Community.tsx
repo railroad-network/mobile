@@ -14,9 +14,11 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Card, Heading, Text} from '../../components';
 import {useIdentity, useReputation, useVouchCounts} from '../../ledger';
+import {useActiveStation} from '../../network/useStation';
 import type {StationReputation} from '../../network/StationClient';
 import {useTheme, type Theme} from '../../theme';
 import type {MainTabScreenProps} from '../../navigation/types';
+import {ChooseStationBanner} from './ChooseStationBanner';
 
 export function Community({navigation}: MainTabScreenProps<'Community'>) {
   const theme = useTheme();
@@ -24,6 +26,7 @@ export function Community({navigation}: MainTabScreenProps<'Community'>) {
   const {data: identity} = useIdentity();
   const {data: counts} = useVouchCounts(true);
   const {data: standing} = useReputation();
+  const {needsChoice} = useActiveStation();
 
   return (
     <ScrollView
@@ -39,9 +42,15 @@ export function Community({navigation}: MainTabScreenProps<'Community'>) {
         <Text variant="body" color={theme.colors.textSecondary}>
           {identity?.community !== undefined
             ? `You’re a member of ${identity.community}.`
-            : 'Pair with a station to join a community.'}
+            : needsChoice
+              ? 'Choose a station to see its community.'
+              : 'Pair with a station to join a community.'}
         </Text>
       </View>
+
+      {needsChoice ? (
+        <ChooseStationBanner onChoose={() => navigation.navigate('PairedStations')} />
+      ) : null}
 
       <Group theme={theme} label="Your standing">
         <NavRow
