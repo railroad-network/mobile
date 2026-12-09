@@ -10,6 +10,8 @@
  *
  * A station is shown by its captured label and host, but identified by its
  * address — the only trusted field — so removal always targets the address.
+ *
+ * This is also where the user picks which paired station the app talks to.
  */
 import {useCallback, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
@@ -17,6 +19,7 @@ import {useFocusEffect} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {
+  Badge,
   Banner,
   Button,
   Card,
@@ -32,6 +35,11 @@ import {
   removePairedStation,
   type PairedStation,
 } from '../../network/pairedStation';
+import {
+  useActiveStation,
+  useRefreshActiveStation,
+  useSetActiveStation,
+} from '../../network/useStation';
 
 export function PairedStations({navigation}: MainStackScreenProps<'PairedStations'>) {
   const theme = useTheme();
@@ -41,6 +49,9 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
   // The address whose row is showing its "remove this pairing?" confirmation.
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const {station: activeStation} = useActiveStation();
+  const setActive = useSetActiveStation();
+  const refreshActive = useRefreshActiveStation();
 
   const reload = useCallback(async () => {
     try {
@@ -70,6 +81,21 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
     try {
       await removePairedStation(address);
       setConfirming(null);
+      await refreshActive();
+      await reload();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function choose(address: string) {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    try {
+      await setActive(address);
+    } catch {
       await reload();
     } finally {
       setBusy(false);
@@ -108,8 +134,10 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
               key={station.address}
               theme={theme}
               station={station}
+              isActive={activeStation?.address === station.address}
               confirming={confirming === station.address}
               busy={busy}
+              onUse={() => choose(station.address)}
               onAskRemove={() => setConfirming(station.address)}
               onCancelRemove={() => setConfirming(null)}
               onConfirmRemove={() => unpair(station.address)}
@@ -134,16 +162,20 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
 function StationRow({
   theme,
   station,
+  isActive,
   confirming,
   busy,
+  onUse,
   onAskRemove,
   onCancelRemove,
   onConfirmRemove,
 }: {
   theme: Theme;
   station: PairedStation;
+  isActive: boolean;
   confirming: boolean;
   busy: boolean;
+  onUse: () => void;
   onAskRemove: () => void;
   onCancelRemove: () => void;
   onConfirmRemove: () => void;
@@ -176,7 +208,20 @@ function StationRow({
             {station.address}
           </Text>
         </View>
+        {isActive ? <Badge variant="success">Active</Badge> : null}
       </View>
+
+      {isActive ? null : (
+        <Button
+          variant="secondary"
+          size="md"
+          fullWidth
+          disabled={busy}
+          accessibilityLabel={`Use ${title}`}
+          onPress={onUse}>
+          Use this station
+        </Button>
+      )}
 
       {confirming ? (
         <View style={{gap: theme.spacing.xs}}>

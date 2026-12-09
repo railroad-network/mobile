@@ -16,6 +16,9 @@
  * When this flow was reached from onboarding (`origin === 'onboarding'`) the app
  * is not unlocked yet, so the wallet opened here is also what enters the app:
  * the final step adopts it, mirroring the recovery flow's hand-off.
+ *
+ * Pairing another station does not switch to it: when a different station is
+ * already active, the final step asks which one to use.
  */
 import {useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
@@ -32,10 +35,12 @@ import {
   StationAvatar,
   Text,
 } from '../../components';
+import {shortAddress} from '../../ledger';
 import {useTheme} from '../../theme';
 import type {JoinScreenProps, MainStackParamList} from '../../navigation/types';
 import {requestPairing, type PairingFailure} from '../../network/Pairing';
-import {addPairedStation} from '../../network/pairedStation';
+import {addPairedStation, type PairedStation} from '../../network/pairedStation';
+import {useRefreshActiveStation, useSetActiveStation} from '../../network/useStation';
 import {loadWallet, type Wallet} from '../../wallet/Wallet';
 import {useWalletSession} from '../../wallet/WalletSession';
 
@@ -64,6 +69,8 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
   const insets = useSafeAreaInsets();
   const {station, origin} = route.params;
   const {adopt, refresh} = useWalletSession();
+  const refreshActive = useRefreshActiveStation();
+  const setActive = useSetActiveStation();
 
   const [step, setStep] = useState<Step>('unlock');
   const [passphrase, setPassphrase] = useState('');
@@ -78,6 +85,8 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
   // without a second unlock. Discarded on unmount; the app already holds the
   // wallet for the whole session once adopted.
   const [wallet, setWallet] = useState<Wallet | null>(null);
+  // The station still active after pairing, when it is not the one just paired.
+  const [otherActive, setOtherActive] = useState<PairedStation | null>(null);
 
   const onboarding = origin === 'onboarding';
 
@@ -137,6 +146,12 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
         // Cosmetic label for the paired list — the address is the identity.
         name: station.name,
       });
+      const choice = await refreshActive();
+      setOtherActive(
+        choice.station !== null && choice.station.address !== stationAddress
+          ? choice.station
+          : null,
+      );
       setStep('paired');
     } catch {
       setError('Couldn’t save the pairing. Please try again.');
@@ -163,6 +178,23 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
     navigation
       .getParent<NativeStackNavigationProp<MainStackParamList>>()
       ?.navigate('Tabs', {screen: 'Settings'});
+  }
+
+  async function switchAndFinish() {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await setActive(stationAddress);
+    } catch {
+      setError('Couldn’t switch to this station. You can choose it later in Paired stations.');
+      return;
+    } finally {
+      setBusy(false);
+    }
+    finish();
   }
 
   // Step: unlock -------------------------------------------------------------
@@ -299,9 +331,30 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
             : `You’re paired with ${station.name}. Your phone and this station now recognise each other.`}
         </Text>
       </View>
-      <Button variant="primary" size="lg" fullWidth onPress={finish}>
-        {onboarding ? 'Enter Railroad' : 'Done'}
-      </Button>
+      {error !== null ? (
+        <Banner variant="warning" title="Couldn’t switch">
+          {error}
+        </Banner>
+      ) : null}
+      {otherActive !== null && !onboarding ? (
+        <>
+          <Button
+            variant="primary"
+            size="lg"
+            fullWidth
+            loading={busy}
+            onPress={switchAndFinish}>
+            {`Use ${station.name} now`}
+          </Button>
+          <Button variant="ghost" size="lg" fullWidth disabled={busy} onPress={finish}>
+            {`Keep using ${otherActive.name ?? shortAddress(otherActive.address)}`}
+          </Button>
+        </>
+      ) : (
+        <Button variant="primary" size="lg" fullWidth onPress={finish}>
+          {onboarding ? 'Enter Railroad' : 'Done'}
+        </Button>
+      )}
     </ScrollView>
   );
 }

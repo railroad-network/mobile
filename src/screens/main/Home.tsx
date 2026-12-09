@@ -59,10 +59,10 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
   const inbox = useInbox();
   const connectivity = useConnectivity();
   const refreshLedger = useRefreshLedger();
-  const {station, isLoading: stationLoading} = useActiveStation();
+  const {station, isLoading: stationLoading, needsChoice} = useActiveStation();
   // No station paired yet: the reads have nothing to talk to. Prompt to pair
   // rather than leave the balance an unexplained dash.
-  const noStation = !stationLoading && station === null;
+  const noStation = !stationLoading && station === null && !needsChoice;
 
   // Nudge to set up social recovery until it exists. `null` = not set up;
   // `undefined` = not checked yet (don't flash the banner before the first read).
@@ -143,7 +143,23 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
             tintColor={theme.colors.textMuted}
           />
         }>
-        {noStation ? (
+        {needsChoice ? (
+          <View style={{paddingHorizontal: theme.spacing.lg}}>
+            <Banner
+              variant="warning"
+              title="Choose a station"
+              action={
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onPress={() => navigation.navigate('PairedStations')}>
+                  Choose
+                </Button>
+              }>
+              This phone is paired with more than one station. Pick the one to use.
+            </Banner>
+          </View>
+        ) : noStation ? (
           <View style={{paddingHorizontal: theme.spacing.lg}}>
             <Banner
               variant="info"

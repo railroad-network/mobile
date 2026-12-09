@@ -11,10 +11,13 @@ import type {SecureStore} from '../src/crypto/SecureStore';
 import {utf8ToBytes} from '../src/crypto/utf8';
 import {
   addPairedStation,
+  chooseActiveStation,
+  getActiveStationAddress,
   getPairedStation,
   isPaired,
   loadPairedStations,
   removePairedStation,
+  setActiveStation,
   updatePairedStationHost,
   type PairedStation,
 } from '../src/network/pairedStation';
@@ -146,4 +149,117 @@ test('malformed entries are dropped, valid ones kept', async () => {
     utf8ToBytes(JSON.stringify([alice, {address: 'rrn1bad'}, {junk: true}])),
   );
   expect(await loadPairedStations(store)).toEqual([alice]);
+});
+
+describe('active station', () => {
+  const zzz: PairedStation = {
+    address: 'rrn1zzzzzzzzzz',
+    host: 'zulu.local',
+    port: 7500,
+    pairedAt: 1,
+  };
+  const aaa: PairedStation = {
+    address: 'rrn1aaaaaaaaaa',
+    host: 'alpha.local',
+    port: 7500,
+    pairedAt: 2,
+  };
+
+  async function activeOf(store: SecureStore) {
+    return chooseActiveStation(
+      await loadPairedStations(store),
+      await getActiveStationAddress(store),
+    );
+  }
+
+  test('the active station is the chosen one, not the lowest address', async () => {
+    const store = new MemStore();
+    await addPairedStation(zzz, store);
+    await addPairedStation(aaa, store);
+
+    expect(await activeOf(store)).toEqual({station: zzz, needsChoice: false});
+  });
+
+  test('two paired, none chosen, needs a choice', () => {
+    expect(chooseActiveStation([aaa, zzz], null)).toEqual({
+      station: null,
+      needsChoice: true,
+    });
+    expect(chooseActiveStation([aaa, zzz], 'rrn1gone')).toEqual({
+      station: null,
+      needsChoice: true,
+    });
+  });
+
+  test('one paired is active without a choice; none paired is none', () => {
+    expect(chooseActiveStation([aaa], null)).toEqual({station: aaa, needsChoice: false});
+    expect(chooseActiveStation([], null)).toEqual({station: null, needsChoice: false});
+  });
+
+  test('removing the active station clears the choice', async () => {
+    const store = new MemStore();
+    await addPairedStation(zzz, store);
+    await addPairedStation(aaa, store);
+    await addPairedStation(alice, store);
+
+    await removePairedStation(zzz.address, store);
+
+    expect(await getActiveStationAddress(store)).toBeNull();
+    expect(await activeOf(store)).toEqual({station: null, needsChoice: true});
+  });
+
+  test('removing another station keeps the choice', async () => {
+    const store = new MemStore();
+    await addPairedStation(zzz, store);
+    await addPairedStation(aaa, store);
+
+    await removePairedStation(aaa.address, store);
+
+    expect(await getActiveStationAddress(store)).toBe(zzz.address);
+  });
+
+  test('setActiveStation refuses an unpaired address', async () => {
+    const store = new MemStore();
+    await addPairedStation(zzz, store);
+
+    await expect(setActiveStation('rrn1stranger', store)).rejects.toThrow();
+    expect(await getActiveStationAddress(store)).toBe(zzz.address);
+  });
+
+  test('setActiveStation switches between paired stations', async () => {
+    const store = new MemStore();
+    await addPairedStation(zzz, store);
+    await addPairedStation(aaa, store);
+
+    await setActiveStation(aaa.address, store);
+
+    expect(await activeOf(store)).toEqual({station: aaa, needsChoice: false});
+    expect(store.biometric.get(SecureStoreKeys.ACTIVE_STATION)).toBe(false);
+  });
+
+  test('a device paired before the choice was stored keeps its station when pairing another', async () => {
+    const store = new MemStore();
+    await store.save(
+      SecureStoreKeys.PAIRED_STATIONS,
+      utf8ToBytes(JSON.stringify([zzz])),
+    );
+    expect(await getActiveStationAddress(store)).toBeNull();
+
+    await addPairedStation(aaa, store);
+
+    expect(await activeOf(store)).toEqual({station: zzz, needsChoice: false});
+  });
+
+  test('pairing while a choice is needed stores none', async () => {
+    const store = new MemStore();
+    await store.save(
+      SecureStoreKeys.PAIRED_STATIONS,
+      utf8ToBytes(JSON.stringify([zzz, aaa])),
+    );
+
+    await addPairedStation(alice, store);
+
+    expect(await getActiveStationAddress(store)).toBeNull();
+    expect(await activeOf(store)).toEqual({station: null, needsChoice: true});
+  });
 });

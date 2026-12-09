@@ -195,4 +195,35 @@ describe('runBackgroundSync', () => {
     expect(shown).toHaveLength(0);
     expect(JSON.parse(bytesToUtf8(store.map.get(SecureStoreKeys.STATION_CURSORS)!))[station.address]).toBe(9);
   });
+
+  test('syncs the active station, and skips when a choice is needed', async () => {
+    const store = new MemStore();
+    withPrefs(store, {});
+    const {notifier} = collectingNotifier();
+    const lower: PairedStation = {...station, address: 'rrn1aaaa'};
+    const higher: PairedStation = {...station, address: 'rrn1zzzz'};
+    store.map.set(
+      SecureStoreKeys.PAIRED_STATIONS,
+      utf8ToBytes(JSON.stringify([lower, higher])),
+    );
+    store.map.set(SecureStoreKeys.ACTIVE_STATION, utf8ToBytes(higher.address));
+    const dialled: string[] = [];
+    const deps = {
+      store,
+      notifier,
+      loadCredential: async () => fakeWallet,
+      makeClient: (_wallet: Wallet, address: string): SubscribeClient => {
+        dialled.push(address);
+        return {subscribe: async () => ({lastSeenEventId: 0, events: []})};
+      },
+    };
+
+    expect((await runBackgroundSync(deps)).skipped).toBeNull();
+    expect(dialled).toEqual(['rrn1zzzz']);
+
+    store.map.delete(SecureStoreKeys.ACTIVE_STATION);
+
+    expect((await runBackgroundSync(deps)).skipped).toBe('no-active-station');
+    expect(dialled).toEqual(['rrn1zzzz']);
+  });
 });
