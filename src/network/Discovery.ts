@@ -63,6 +63,12 @@ export interface Station {
   address?: string;
   /** The station's claimed software version, from its TXT records. Absent when `manual`. */
   version?: string;
+  /**
+   * Set when a later advertisement under the same name disagreed on host, port
+   * or TXT address. The row keeps what was announced first and is never changed;
+   * the flag tells the user two devices claim this name.
+   */
+  conflict?: boolean;
 }
 
 /**
@@ -210,7 +216,7 @@ export class DiscoverySession {
     }
 
     this.clearEmptyTimer();
-    this.found.set(station.name, station);
+    this.found.set(station.name, merge(this.found.get(station.name), station));
     this.setState({ status: 'found', stations: this.sorted(), error: null });
   }
 
@@ -251,6 +257,27 @@ export class DiscoverySession {
       listener(this.state);
     }
   }
+}
+
+/**
+ * Folds a re-announcement into the row already found under its name.
+ *
+ * The first announcement wins. Both native browsers re-deliver a re-announced
+ * name, so replacing the row would let anything on the LAN that copies a real
+ * station's name redirect pairing to its own host.
+ */
+function merge(existing: Station | undefined, next: Station): Station {
+  if (existing === undefined) {
+    return next;
+  }
+  if (
+    existing.host === next.host &&
+    existing.port === next.port &&
+    existing.address === next.address
+  ) {
+    return {...existing, version: next.version};
+  }
+  return {...existing, conflict: true};
 }
 
 /**
