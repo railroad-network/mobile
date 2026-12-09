@@ -73,6 +73,8 @@ export function useRefreshActiveStation(): () => Promise<ActiveStationRead> {
       queryClient.invalidateQueries({queryKey: stationKeys.root}).catch(() => {});
       return {kind: 'unreadable'};
     }
+    // A fetch that read the choice before the write would otherwise land later and undo it.
+    await queryClient.cancelQueries({queryKey: stationKeys.active});
     const previous = queryClient.getQueryData<ActiveStationChoice>(stationKeys.active);
     if (previous === undefined || activeAddressOf(previous) !== activeAddressOf(choice)) {
       queryClient.removeQueries({

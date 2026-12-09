@@ -21,6 +21,7 @@ import {
 class MemStore implements SecureStore {
   readonly map = new Map<string, Uint8Array>();
   failActiveLoads = 0;
+  heldActiveLoads: Array<() => void> | null = null;
   async save(key: string, value: Uint8Array): Promise<void> {
     this.map.set(key, value);
   }
@@ -29,7 +30,12 @@ class MemStore implements SecureStore {
       this.failActiveLoads--;
       throw new Error('keystore read failed');
     }
-    return this.map.get(key) ?? null;
+    const value = this.map.get(key) ?? null;
+    const held = this.heldActiveLoads;
+    if (key === SecureStoreKeys.ACTIVE_STATION && held !== null) {
+      return new Promise(resolve => held.push(() => resolve(value)));
+    }
+    return value;
   }
   async delete(key: string): Promise<void> {
     this.map.delete(key);
@@ -301,6 +307,32 @@ test('a refetch of the active station racing the switch never shows stale data',
     });
     act(() => tree.unmount());
   }
+});
+
+test('a refetch that read the choice before the switch cannot undo it', async () => {
+  const {client} = await mount(<BalanceProbe />);
+  expect(lastFrame()).toEqual({station: A.address, shows: A.address});
+
+  mockStore.heldActiveLoads = [];
+  await act(async () => {
+    client.refetchQueries({queryKey: ['stations', 'active']}).catch(() => {});
+  });
+  await flush();
+  const staleRead = mockStore.heldActiveLoads.splice(0);
+  mockStore.heldActiveLoads = null;
+  expect(staleRead).toHaveLength(1);
+
+  await act(async () => {
+    await setActive(B.address);
+  });
+  await flush();
+  await act(async () => {
+    staleRead[0]();
+  });
+  await flush();
+
+  expect(storedActive()).toBe(B.address);
+  expect(lastFrame()).toEqual({station: B.address, shows: B.address});
 });
 
 describe('a poll that ticks after the switch but before the next render', () => {
