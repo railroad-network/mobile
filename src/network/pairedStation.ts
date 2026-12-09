@@ -40,15 +40,15 @@ export interface PairedStation {
   name?: string;
 }
 
-export interface ActiveStationChoice {
-  station: PairedStation | null;
-  needsChoice: boolean;
-}
+export type ActiveStationChoice =
+  | {kind: 'chosen'; station: PairedStation}
+  | {kind: 'needsChoice'}
+  | {kind: 'none'};
 
 /**
  * Picks the active station: the stored choice if it is still paired, else the
  * only paired station. With two or more paired and no valid choice, returns
- * `needsChoice`; with none paired, returns neither.
+ * `needsChoice`; with none paired, `none`.
  */
 export function chooseActiveStation(
   stations: PairedStation[],
@@ -56,13 +56,13 @@ export function chooseActiveStation(
 ): ActiveStationChoice {
   const chosen = stations.find(s => s.address === activeAddress);
   if (chosen !== undefined) {
-    return {station: chosen, needsChoice: false};
+    return {kind: 'chosen', station: chosen};
   }
   if (stations.length === 1) {
     const [only] = stations;
-    return {station: only, needsChoice: false};
+    return {kind: 'chosen', station: only};
   }
-  return {station: null, needsChoice: stations.length > 1};
+  return stations.length === 0 ? {kind: 'none'} : {kind: 'needsChoice'};
 }
 
 export async function getActiveStationAddress(
@@ -142,11 +142,11 @@ export async function addPairedStation(
   }
   const before = await loadPairedStations(store);
   const storedActive = await getActiveStationAddress(store);
-  const current = chooseActiveStation(before, storedActive).station;
+  const current = chooseActiveStation(before, storedActive);
   if (before.length === 0) {
     await saveActiveStation(station.address, store);
-  } else if (current !== null && current.address !== storedActive) {
-    await saveActiveStation(current.address, store);
+  } else if (current.kind === 'chosen' && current.station.address !== storedActive) {
+    await saveActiveStation(current.station.address, store);
   }
   const others = before.filter(s => s.address !== station.address);
   await persist([...others, station], store);

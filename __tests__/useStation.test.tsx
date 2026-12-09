@@ -253,6 +253,18 @@ test('a refresh that keeps the same station keeps its data', async () => {
   expect(reads.map(r => r.station)).toEqual([A.address]);
 });
 
+test('a refresh that cannot read the choice reports it as unreadable', async () => {
+  await mount(<BalanceProbe />);
+  mockStore.failActiveLoads = 1;
+
+  let read: unknown;
+  await act(async () => {
+    read = await refreshActive();
+  });
+
+  expect(read).toEqual({kind: 'unreadable'});
+});
+
 test('a switch that saved but could not re-read the choice resolves, and shows no stale data', async () => {
   await mount(<BalanceProbe />);
   mockStore.failActiveLoads = 1;
@@ -362,6 +374,7 @@ test('a refresh before the choice was ever loaded drops cached station data', as
 
   expect(client.getQueryData(balanceKey)).toBeUndefined();
   expect(client.getQueryData(['stations', 'active'])).toMatchObject({
+    kind: 'chosen',
     station: {address: A.address},
   });
 });

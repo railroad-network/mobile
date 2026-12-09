@@ -98,16 +98,14 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
       return {skipped: 'no-credential', received: 0, notified: 0};
     }
 
-    const {station, needsChoice} = chooseActiveStation(
-      await loadStations(),
-      await getActiveStationAddress(store),
-    );
-    if (needsChoice) {
+    const choice = chooseActiveStation(await loadStations(), await getActiveStationAddress(store));
+    if (choice.kind === 'needsChoice') {
       return {skipped: 'no-active-station', received: 0, notified: 0};
     }
-    if (station === null) {
+    if (choice.kind === 'none') {
       return {skipped: 'no-station', received: 0, notified: 0};
     }
+    const {station} = choice;
 
     const client = makeClient(wallet, station.address);
     const lastSeen = await getCursor(station.address, store);

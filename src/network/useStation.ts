@@ -25,8 +25,14 @@ export const stationKeys = {
   active: ['stations', 'active'] as const,
 };
 
+export type ActiveStationRead = ActiveStationChoice | {kind: 'unreadable'};
+
 async function loadActiveStationChoice(): Promise<ActiveStationChoice> {
   return chooseActiveStation(await loadPairedStations(), await getActiveStationAddress());
+}
+
+function activeAddressOf(choice: ActiveStationChoice): string | null {
+  return choice.kind === 'chosen' ? choice.station.address : null;
 }
 
 /**
@@ -45,19 +51,19 @@ export function useActiveStation(): {
     queryFn: loadActiveStationChoice,
   });
   return {
-    station: data?.station ?? null,
+    station: data?.kind === 'chosen' ? data.station : null,
     isLoading,
-    needsChoice: data?.needsChoice ?? false,
+    needsChoice: data?.kind === 'needsChoice',
   };
 }
 
 /**
  * Returns a function that re-reads the active station after the paired list or
  * the choice changed, and drops every cached query outside `stationKeys.root`
- * when the active station changed. Resolves to `null` when the choice could not
- * be read; the cached data is then dropped and the choice refetched.
+ * when the active station changed. Resolves to `unreadable` when the choice could
+ * not be read; the cached data is then dropped and the choice refetched.
  */
-export function useRefreshActiveStation(): () => Promise<ActiveStationChoice | null> {
+export function useRefreshActiveStation(): () => Promise<ActiveStationRead> {
   const queryClient = useQueryClient();
   return useCallback(async () => {
     const removeStationData = () =>
@@ -70,10 +76,10 @@ export function useRefreshActiveStation(): () => Promise<ActiveStationChoice | n
     } catch {
       removeStationData();
       queryClient.invalidateQueries({queryKey: stationKeys.root}).catch(() => {});
-      return null;
+      return {kind: 'unreadable'};
     }
     const previous = queryClient.getQueryData<ActiveStationChoice>(stationKeys.active);
-    if (previous === undefined || previous.station?.address !== choice.station?.address) {
+    if (previous === undefined || activeAddressOf(previous) !== activeAddressOf(choice)) {
       removeStationData();
     }
     queryClient.setQueryData(stationKeys.active, choice);

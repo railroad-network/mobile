@@ -177,23 +177,17 @@ describe('active station', () => {
     await addPairedStation(zzz, store);
     await addPairedStation(aaa, store);
 
-    expect(await activeOf(store)).toEqual({station: zzz, needsChoice: false});
+    expect(await activeOf(store)).toEqual({kind: 'chosen', station: zzz});
   });
 
   test('two paired, none chosen, needs a choice', () => {
-    expect(chooseActiveStation([aaa, zzz], null)).toEqual({
-      station: null,
-      needsChoice: true,
-    });
-    expect(chooseActiveStation([aaa, zzz], 'rrn1gone')).toEqual({
-      station: null,
-      needsChoice: true,
-    });
+    expect(chooseActiveStation([aaa, zzz], null)).toEqual({kind: 'needsChoice'});
+    expect(chooseActiveStation([aaa, zzz], 'rrn1gone')).toEqual({kind: 'needsChoice'});
   });
 
   test('one paired is active without a choice; none paired is none', () => {
-    expect(chooseActiveStation([aaa], null)).toEqual({station: aaa, needsChoice: false});
-    expect(chooseActiveStation([], null)).toEqual({station: null, needsChoice: false});
+    expect(chooseActiveStation([aaa], null)).toEqual({kind: 'chosen', station: aaa});
+    expect(chooseActiveStation([], null)).toEqual({kind: 'none'});
   });
 
   test('removing the active station clears the choice', async () => {
@@ -205,7 +199,7 @@ describe('active station', () => {
     await removePairedStation(zzz.address, store);
 
     expect(await getActiveStationAddress(store)).toBeNull();
-    expect(await activeOf(store)).toEqual({station: null, needsChoice: true});
+    expect(await activeOf(store)).toEqual({kind: 'needsChoice'});
   });
 
   test('removing another station keeps the choice', async () => {
@@ -233,7 +227,7 @@ describe('active station', () => {
 
     await setActiveStation(aaa.address, store);
 
-    expect(await activeOf(store)).toEqual({station: aaa, needsChoice: false});
+    expect(await activeOf(store)).toEqual({kind: 'chosen', station: aaa});
     expect(store.biometric.get(SecureStoreKeys.ACTIVE_STATION)).toBe(false);
   });
 
@@ -247,7 +241,7 @@ describe('active station', () => {
 
     await addPairedStation(aaa, store);
 
-    expect(await activeOf(store)).toEqual({station: zzz, needsChoice: false});
+    expect(await activeOf(store)).toEqual({kind: 'chosen', station: zzz});
   });
 
   test('pairing while a choice is needed stores none', async () => {
@@ -260,6 +254,6 @@ describe('active station', () => {
     await addPairedStation(alice, store);
 
     expect(await getActiveStationAddress(store)).toBeNull();
-    expect(await activeOf(store)).toEqual({station: null, needsChoice: true});
+    expect(await activeOf(store)).toEqual({kind: 'needsChoice'});
   });
 });

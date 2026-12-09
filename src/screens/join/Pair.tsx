@@ -147,8 +147,10 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
       setBusy(false);
       return;
     }
-    const active = (await refreshActive())?.station ?? null;
-    setOtherActive(active !== null && active.address !== stationAddress ? active : null);
+    const active = await refreshActive();
+    setOtherActive(
+      active.kind === 'chosen' && active.station.address !== stationAddress ? active.station : null,
+    );
     setStep('paired');
     setBusy(false);
   }
