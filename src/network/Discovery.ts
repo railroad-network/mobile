@@ -270,7 +270,7 @@ function validate(station: DiscoveredStation): Station | null {
   if (typeof version !== 'string' || version.length === 0) {
     return null;
   }
-  if (station.host.length === 0) {
+  if (!isValidStationHost(station.host, 'discovered')) {
     return null;
   }
   // A port is a positive 16-bit integer. Nitro types this as a `double`, so
@@ -291,6 +291,50 @@ function validate(station: DiscoveredStation): Station | null {
     address,
     version,
   };
+}
+
+const HOST_LABEL = /^[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$/;
+const DECIMAL_OCTET = /^(?:0|[1-9][0-9]{0,2})$/;
+
+/**
+ * Whether `host` is safe to put in a `http://${host}:${port}` URL and dial: a
+ * DNS name or a unicast dotted-quad IPv4 address, and nothing else.
+ *
+ * Every host passes this before it is shown, stored or dialled, because iOS
+ * hands over the SRV target verbatim and a stored host from an older build was
+ * never checked. IPv6 is refused, as manual entry always has: the URL would need
+ * brackets and a zone id, and no station advertises one. Loopback is refused only
+ * for a discovered host, since an mDNS answer pointing at this phone is never a
+ * station on the LAN, while someone typing `127.0.0.1` may mean it.
+ */
+export function isValidStationHost(host: string, origin: StationOrigin): boolean {
+  const name = host.endsWith('.') ? host.slice(0, -1) : host;
+  if (name.length === 0 || name.length > 253) {
+    return false;
+  }
+  const labels = name.split('.');
+  if (labels.every(label => /^[0-9]+$/.test(label))) {
+    return isUnicastIpv4(labels, origin);
+  }
+  return labels.every(label => HOST_LABEL.test(label));
+}
+
+function isUnicastIpv4(labels: string[], origin: StationOrigin): boolean {
+  if (labels.length !== 4 || !labels.every(label => DECIMAL_OCTET.test(label))) {
+    return false;
+  }
+  const octets = labels.map(Number);
+  if (octets.some(octet => octet > 255)) {
+    return false;
+  }
+  const dotted = octets.join('.');
+  if (dotted === '0.0.0.0' || dotted === '255.255.255.255') {
+    return false;
+  }
+  if (octets[0] >= 224 && octets[0] <= 239) {
+    return false;
+  }
+  return !(origin === 'discovered' && octets[0] === 127);
 }
 
 /** The station port to prefill a manual entry with — the station's default. */
@@ -322,11 +366,7 @@ export function parseManualStation(
   if (host.length === 0) {
     return {ok: false, error: 'host-empty'};
   }
-  // Hostnames, `.local.` names and bare IPv4 all fit this; a URL, a scheme, an
-  // embedded port or a space does not. Deliberately permissive — a typo that
-  // gets this far simply fails to connect, which is a clearer error than a
-  // regex quibbling about a hostname the user can see is fine.
-  if (!/^[A-Za-z0-9._-]+$/.test(host)) {
+  if (!isValidStationHost(host, 'manual')) {
     return {ok: false, error: 'host-invalid'};
   }
 

@@ -12,6 +12,7 @@ import {
   DiscoverySession,
   EMPTY_AFTER_MS,
   STATION_SERVICE_TYPE,
+  isValidStationHost,
   parseManualStation,
   registerStationDiscovery,
   type DiscoveryState,
@@ -245,6 +246,24 @@ describe('DiscoverySession', () => {
       expect(session.getState().status).toBe('searching');
       expect(session.getState().error).toBeNull();
     });
+
+    it('a discovered host with URL characters is dropped', () => {
+      const session = new DiscoverySession();
+      session.start();
+
+      for (const host of [
+        'evil.com/x?',
+        'a@b',
+        '[::1]',
+        'fe80::1%wlan0',
+        'host name',
+        '127.0.0.1',
+      ]) {
+        fake.onFound?.(reply({name: host, host}));
+      }
+
+      expect(session.getState().stations).toEqual([]);
+    });
   });
 
   describe('errors', () => {
@@ -402,6 +421,47 @@ describe('parseManualStation', () => {
 
   it('defaults to the port the station listens on', () => {
     expect(DEFAULT_STATION_PORT).toBe(7500);
+  });
+});
+
+describe('isValidStationHost', () => {
+  it.each([
+    'station.local.',
+    'station.local',
+    '192.168.1.10',
+    '10.0.0.1',
+    'my_box',
+  ])('accepts %s', host => {
+    expect(isValidStationHost(host, 'discovered')).toBe(true);
+    expect(isValidStationHost(host, 'manual')).toBe(true);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['a lone dot', '.'],
+    ['a leading hyphen', '-a.local'],
+    ['an octet above 255', '256.1.1.1'],
+    ['a leading-zero octet', '01.2.3.4'],
+    ['the unspecified address', '0.0.0.0'],
+    ['the broadcast address', '255.255.255.255'],
+    ['a multicast address', '224.0.0.251'],
+    ['a 64-character label', `${'a'.repeat(64)}.local`],
+    ['254 characters', `${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(62)}`],
+  ])('rejects %s', (_label, host) => {
+    expect(isValidStationHost(host, 'discovered')).toBe(false);
+    expect(isValidStationHost(host, 'manual')).toBe(false);
+  });
+
+  it('accepts 253 characters', () => {
+    const host = `${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(61)}`;
+
+    expect(host).toHaveLength(253);
+    expect(isValidStationHost(host, 'manual')).toBe(true);
+  });
+
+  it('refuses loopback only when discovered', () => {
+    expect(isValidStationHost('127.0.0.1', 'discovered')).toBe(false);
+    expect(isValidStationHost('127.0.0.1', 'manual')).toBe(true);
   });
 });
 
