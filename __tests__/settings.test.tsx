@@ -29,6 +29,7 @@ const IDENTITY = {address: 'rrn1qme', nickname: 'asa_wren', community: 'Blue Rid
 jest.mock('../src/ledger', () => ({
   ...jest.requireActual('../src/ledger'),
   useIdentity: () => ({data: IDENTITY}),
+  useRefreshIdentity: () => async () => {},
 }));
 
 let mockProfile: {nickname?: string; biometricEnabled?: boolean};
@@ -44,6 +45,16 @@ jest.mock('../src/wallet/heldShards', () => ({loadHeldShards: () => Promise.reso
 let mockPaired: Array<{address: string; host: string; port: number; pairedAt: number; name?: string}>;
 jest.mock('../src/network/pairedStation', () => ({
   loadPairedStations: () => Promise.resolve(mockPaired),
+}));
+
+const mockActive = {station: null, isLoading: false, needsChoice: false};
+jest.mock('../src/network/useStation', () => ({
+  useActiveStation: () => mockActive,
+}));
+
+let mockPrefs: {notificationsEnabled: boolean; backgroundSyncEnabled: boolean} | null;
+jest.mock('../src/notifications/notificationPrefs', () => ({
+  getPrefs: () => (mockPrefs === null ? new Promise(() => {}) : Promise.resolve(mockPrefs)),
 }));
 
 const mockSetBiometric = jest.fn(async (_enabled: boolean) => {});
@@ -99,6 +110,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockProfile = {nickname: 'asa_wren', biometricEnabled: true};
   mockPaired = [];
+  mockActive.needsChoice = false;
+  mockPrefs = null;
 });
 
 test('renders the settings sections', async () => {
@@ -172,4 +185,18 @@ test('multiple paired stations are counted', async () => {
   ];
   const r = await renderSettings();
   expect(hasText(r, 'Paired with 2 stations')).toBe(true);
+});
+
+test('background sync reads as on when it has a station to sync', async () => {
+  mockPrefs = {notificationsEnabled: true, backgroundSyncEnabled: true};
+  const r = await renderSettings();
+  expect(hasText(r, 'On · background sync')).toBe(true);
+  expect(hasText(r, 'paused')).toBe(false);
+});
+
+test('background sync reads as paused while a station has to be chosen', async () => {
+  mockPrefs = {notificationsEnabled: true, backgroundSyncEnabled: true};
+  mockActive.needsChoice = true;
+  const r = await renderSettings();
+  expect(hasText(r, 'On · background sync paused until you choose a station')).toBe(true);
 });

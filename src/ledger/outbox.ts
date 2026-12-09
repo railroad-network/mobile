@@ -14,16 +14,20 @@
  */
 import type {Transaction} from './types';
 
-let entries: Transaction[] = [];
-
-/** The pending outgoing transactions, newest first. */
-export function getOutbox(): Transaction[] {
-  return entries;
+interface OutboxEntry {
+  stationAddress: string;
+  tx: Transaction;
 }
 
-/** Adds a freshly-created pending transaction to the front of the outbox. */
-export function addToOutbox(tx: Transaction): void {
-  entries = [tx, ...entries];
+let entries: OutboxEntry[] = [];
+
+/** The pending outgoing transactions sent through `stationAddress`, newest first. */
+export function getOutbox(stationAddress: string): Transaction[] {
+  return entries.filter(e => e.stationAddress === stationAddress).map(e => e.tx);
+}
+
+export function addToOutbox(stationAddress: string, tx: Transaction): void {
+  entries = [{stationAddress, tx}, ...entries];
 }
 
 /** How many proposals are queued locally — the M1.2 stand-in for the nonce. */

@@ -52,6 +52,7 @@ export {
   useDisputes,
   useEnqueueTransaction,
   useIdentity,
+  useRefreshIdentity,
   useInbox,
   useOpenEscalation,
   usePendingCharter,

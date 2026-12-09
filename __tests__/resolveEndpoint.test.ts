@@ -6,7 +6,9 @@
  * an unpaired address or a station with no host yields a typed error, and the
  * relay resolver slots in here later without touching the client.
  */
+import {SecureStoreKeys} from '../src/crypto/constants';
 import type {SecureStore} from '../src/crypto/SecureStore';
+import {utf8ToBytes} from '../src/crypto/utf8';
 import {addPairedStation} from '../src/network/pairedStation';
 import {
   endpointFor,
@@ -49,6 +51,23 @@ describe('resolveEndpoint', () => {
   test('an unpaired address is not-paired', async () => {
     const result = await resolveEndpoint('rrn1stranger', new MemStore());
     expect(result).toEqual({error: 'not-paired'});
+  });
+
+  test('a stored host that fails validation is no-endpoint', async () => {
+    const store = new MemStore();
+    await store.save(
+      SecureStoreKeys.PAIRED_STATIONS,
+      utf8ToBytes(
+        JSON.stringify([
+          {address: 'rrn1s', host: 'evil.com/x?#', port: 7500, pairedAt: 1},
+        ]),
+      ),
+    );
+
+    expect(await resolveEndpoint('rrn1s', store)).toEqual({error: 'no-endpoint'});
+    expect(
+      endpointFor({address: 'rrn1s', host: '[::1]', port: 7500, pairedAt: 1}),
+    ).toEqual({error: 'no-endpoint'});
   });
 
   test('a paired station with no host is no-endpoint', () => {

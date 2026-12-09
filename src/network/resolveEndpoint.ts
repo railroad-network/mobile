@@ -15,6 +15,7 @@
  * The relay itself (a federated network of them, so no single point of failure)
  * is a separate milestone; this seam is the only forward-looking part of T1.3.4.
  */
+import {isValidStationHost} from './Discovery';
 import {getPairedStation, type PairedStation} from './pairedStation';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 
@@ -56,9 +57,12 @@ export async function resolveEndpoint(
   return endpointFor(paired);
 }
 
-/** Builds an endpoint from a paired station's stored host hint. */
+/**
+ * Builds an endpoint from a paired station's stored host hint. A host that fails
+ * {@link isValidStationHost} is treated as no hint at all.
+ */
 export function endpointFor(paired: PairedStation): ResolveResult {
-  if (paired.host.length === 0 || paired.port <= 0) {
+  if (!isValidStationHost(paired.host, {allowLoopback: true}) || paired.port <= 0) {
     return {error: 'no-endpoint'};
   }
   return {

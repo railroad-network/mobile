@@ -164,6 +164,39 @@ describe('Discovery screen', () => {
     });
   });
 
+  it('a conflicted station cannot be tapped to pair', () => {
+    const tree = render();
+    act(() => {
+      fake.onFound?.(reply());
+      fake.onFound?.(reply({host: '192.168.1.66'}));
+    });
+
+    const text = textOf(tree);
+    expect(text).toContain('Name in use twice');
+    expect(text).toContain(
+      'This name is announced with two different addresses. Ask the ' +
+        'operator for the station’s address and enter it by hand.',
+    );
+    const row = tree.root.find(
+      node =>
+        node.props.accessibilityLabel ===
+          'Pair with Railroad Station — Evening Ridge' &&
+        node.props.accessibilityRole === 'button',
+    );
+    expect(row.props.disabled).toBe(true);
+    expect(row.props.onPress).toBeUndefined();
+    expect(
+      tree.root.findAll(
+        node =>
+          node.props.accessibilityLabel ===
+            'Pair with Railroad Station — Evening Ridge' &&
+          typeof node.props.onPress === 'function',
+      ),
+    ).toEqual([]);
+    expect(textOf(tree)).toContain('Add by address');
+    expect(mockNav.navigate).not.toHaveBeenCalled();
+  });
+
   it('frames the step as joining a community during onboarding', () => {
     const tree = render('onboarding');
     act(() => fake.onFound?.(reply()));

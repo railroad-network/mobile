@@ -42,6 +42,7 @@ import {
   type Transaction,
 } from '../../ledger';
 import {useActiveStation} from '../../network/useStation';
+import {ChooseStationBanner} from './ChooseStationBanner';
 import {loadRecoveryConfig} from '../../wallet/recoveryConfig';
 import {useTheme, type Theme} from '../../theme';
 import type {MainTabScreenProps} from '../../navigation/types';
@@ -59,7 +60,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
   const inbox = useInbox();
   const connectivity = useConnectivity();
   const refreshLedger = useRefreshLedger();
-  const {station, isLoading: stationLoading} = useActiveStation();
+  const {station, isLoading: stationLoading, needsChoice} = useActiveStation();
   // No station paired yet: the reads have nothing to talk to. Prompt to pair
   // rather than leave the balance an unexplained dash.
   const noStation = !stationLoading && station === null;
@@ -143,7 +144,11 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
             tintColor={theme.colors.textMuted}
           />
         }>
-        {noStation ? (
+        {needsChoice ? (
+          <View style={{paddingHorizontal: theme.spacing.lg}}>
+            <ChooseStationBanner onChoose={() => navigation.navigate('PairedStations')} />
+          </View>
+        ) : noStation ? (
           <View style={{paddingHorizontal: theme.spacing.lg}}>
             <Banner
               variant="info"

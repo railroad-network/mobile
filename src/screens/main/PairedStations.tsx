@@ -17,6 +17,7 @@ import {useFocusEffect} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {
+  Badge,
   Banner,
   Button,
   Card,
@@ -32,6 +33,16 @@ import {
   removePairedStation,
   type PairedStation,
 } from '../../network/pairedStation';
+import {
+  useActiveStation,
+  useRefreshActiveStation,
+  useSetActiveStation,
+} from '../../network/useStation';
+
+const failureCopy = {
+  unpair: {title: 'Couldn’t unpair', body: 'Couldn’t unpair the station. Please try again.'},
+  switch: {title: 'Couldn’t switch', body: 'Couldn’t switch stations. Please try again.'},
+};
 
 export function PairedStations({navigation}: MainStackScreenProps<'PairedStations'>) {
   const theme = useTheme();
@@ -41,13 +52,15 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
   // The address whose row is showing its "remove this pairing?" confirmation.
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<keyof typeof failureCopy | null>(null);
+  const {station: activeStation} = useActiveStation();
+  const setActive = useSetActiveStation();
+  const refreshActive = useRefreshActiveStation();
 
-  const reload = useCallback(async () => {
-    try {
-      setStations(await loadPairedStations());
-    } catch {
-      setStations([]);
-    }
+  const reload = useCallback(async (): Promise<PairedStation[]> => {
+    const next = await loadPairedStations().catch(() => []);
+    setStations(next);
+    return next;
   }, []);
 
   useFocusEffect(
@@ -67,9 +80,27 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
       return;
     }
     setBusy(true);
+    setFailure(null);
+    await removePairedStation(address).catch(() => false);
+    setConfirming(null);
+    await refreshActive();
+    const remaining = await reload();
+    if (remaining.some(s => s.address === address)) {
+      setFailure('unpair');
+    }
+    setBusy(false);
+  }
+
+  async function choose(address: string) {
+    if (busy) {
+      return;
+    }
+    setBusy(true);
+    setFailure(null);
     try {
-      await removePairedStation(address);
-      setConfirming(null);
+      await setActive(address);
+    } catch {
+      setFailure('switch');
       await reload();
     } finally {
       setBusy(false);
@@ -94,6 +125,12 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
         onBack={() => navigation.goBack()}
       />
 
+      {failure !== null ? (
+        <Banner variant="warning" title={failureCopy[failure].title}>
+          {failureCopy[failure].body}
+        </Banner>
+      ) : null}
+
       {stations !== null && stations.length === 0 ? (
         <Banner variant="info" title="Not paired yet">
           You haven’t paired with a station. Find one on your network to start
@@ -108,8 +145,10 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
               key={station.address}
               theme={theme}
               station={station}
+              isActive={activeStation?.address === station.address}
               confirming={confirming === station.address}
               busy={busy}
+              onUse={() => choose(station.address)}
               onAskRemove={() => setConfirming(station.address)}
               onCancelRemove={() => setConfirming(null)}
               onConfirmRemove={() => unpair(station.address)}
@@ -134,16 +173,20 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
 function StationRow({
   theme,
   station,
+  isActive,
   confirming,
   busy,
+  onUse,
   onAskRemove,
   onCancelRemove,
   onConfirmRemove,
 }: {
   theme: Theme;
   station: PairedStation;
+  isActive: boolean;
   confirming: boolean;
   busy: boolean;
+  onUse: () => void;
   onAskRemove: () => void;
   onCancelRemove: () => void;
   onConfirmRemove: () => void;
@@ -176,7 +219,20 @@ function StationRow({
             {station.address}
           </Text>
         </View>
+        {isActive ? <Badge variant="success">Active</Badge> : null}
       </View>
+
+      {isActive ? null : (
+        <Button
+          variant="secondary"
+          size="md"
+          fullWidth
+          disabled={busy}
+          accessibilityLabel={`Use ${title}`}
+          onPress={onUse}>
+          Use this station
+        </Button>
+      )}
 
       {confirming ? (
         <View style={{gap: theme.spacing.xs}}>

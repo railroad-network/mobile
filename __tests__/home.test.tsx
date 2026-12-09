@@ -58,9 +58,10 @@ jest.mock('../src/wallet/recoveryConfig', () => ({
 
 // The "pair a station" prompt reads the active station; default to one paired
 // (so the normal data-bearing states render). Individual tests override it.
-let mockActiveStation: {station: unknown; isLoading: boolean} = {
+let mockActiveStation: {station: unknown; isLoading: boolean; needsChoice: boolean} = {
   station: {address: 'rrn1station', host: 'h', port: 7500, pairedAt: 1},
   isLoading: false,
+  needsChoice: false,
 };
 jest.mock('../src/network/useStation', () => ({
   useActiveStation: () => mockActiveStation,
@@ -149,6 +150,7 @@ beforeEach(() => {
   mockActiveStation = {
     station: {address: 'rrn1station', host: 'h', port: 7500, pairedAt: 1},
     isLoading: false,
+    needsChoice: false,
   };
   // Default: recovery already set up, so the nudge stays hidden in tests that
   // don't care about it.
@@ -244,12 +246,24 @@ test('shows the connecting pill (not offline) while establishing the connection'
 });
 
 test('prompts to pair a station when none is paired', async () => {
-  mockActiveStation = {station: null, isLoading: false};
+  mockActiveStation = {station: null, isLoading: false, needsChoice: false};
   const navigation = nav();
   const r = await renderHome(navigation);
   expect(hasText(r, 'Connect to a station')).toBe(true);
   await press(button(r, 'Find a station'));
   expect(navigation.navigate).toHaveBeenCalledWith('Join', {origin: 'settings'});
+});
+
+test('asks for a choice when two stations are paired and none is active', async () => {
+  mockActiveStation = {station: null, isLoading: false, needsChoice: true};
+  mockConnectivity = {level: 'offline', isOffline: true, isConnecting: false};
+  const navigation = nav();
+  const r = await renderHome(navigation);
+  expect(hasText(r, 'Choose a station')).toBe(true);
+  expect(hasText(r, 'Connect to a station')).toBe(false);
+  expect(hasText(r, 'You’re offline')).toBe(false);
+  await press(button(r, 'Choose'));
+  expect(navigation.navigate).toHaveBeenCalledWith('PairedStations');
 });
 
 test('nudges to set up recovery when it is not configured', async () => {
@@ -282,7 +296,7 @@ test('"Set up later" dismisses the recovery nudge for the session', async () => 
 });
 
 test('does not show the pair prompt while the station check is still loading', async () => {
-  mockActiveStation = {station: null, isLoading: true};
+  mockActiveStation = {station: null, isLoading: true, needsChoice: false};
   const r = await renderHome();
   expect(hasText(r, 'Connect to a station')).toBe(false);
 });

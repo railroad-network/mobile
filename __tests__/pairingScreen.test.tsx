@@ -13,23 +13,40 @@
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
 import {ThemeProvider} from '../src/theme';
 import {Pair} from '../src/screens/join/Pair';
 import type {Station} from '../src/network/Discovery';
 import {loadWallet} from '../src/wallet/Wallet';
 import {requestPairing} from '../src/network/Pairing';
-import {addPairedStation} from '../src/network/pairedStation';
+import {
+  addPairedStation,
+  getActiveStationAddress,
+  loadPairedStations,
+  setActiveStation,
+  type PairedStation,
+} from '../src/network/pairedStation';
 import {useWalletSession} from '../src/wallet/WalletSession';
 
 jest.mock('../src/wallet/Wallet', () => ({loadWallet: jest.fn()}));
 jest.mock('../src/network/Pairing', () => ({requestPairing: jest.fn()}));
-jest.mock('../src/network/pairedStation', () => ({addPairedStation: jest.fn()}));
+jest.mock('../src/network/pairedStation', () => ({
+  addPairedStation: jest.fn(),
+  chooseActiveStation: jest.requireActual('../src/network/pairedStation')
+    .chooseActiveStation,
+  getActiveStationAddress: jest.fn(),
+  loadPairedStations: jest.fn(),
+  setActiveStation: jest.fn(),
+}));
 jest.mock('../src/wallet/WalletSession', () => ({useWalletSession: jest.fn()}));
 
 const mockLoadWallet = loadWallet as jest.Mock;
 const mockRequestPairing = requestPairing as jest.Mock;
 const mockAddPairedStation = addPairedStation as jest.Mock;
+const mockLoadPaired = loadPairedStations as jest.Mock;
+const mockGetActive = getActiveStationAddress as jest.Mock;
+const mockSetActive = setActiveStation as jest.Mock;
 const mockUseWalletSession = useWalletSession as jest.Mock;
 const mockAdopt = jest.fn();
 const mockRefresh = jest.fn();
@@ -43,7 +60,27 @@ const station: Station = {
   version: '0.1.0',
 };
 
-const mockNav = {navigate: jest.fn(), goBack: jest.fn()};
+const evening: PairedStation = {
+  address: 'rrn1evening',
+  host: station.host,
+  port: station.port,
+  pairedAt: 1,
+  name: station.name,
+};
+const forest: PairedStation = {
+  address: 'rrn1forest',
+  host: 'forest.local',
+  port: 7500,
+  pairedAt: 1,
+  name: 'Forest Hall',
+};
+
+const mockParentNav = {navigate: jest.fn()};
+const mockNav = {
+  navigate: jest.fn(),
+  goBack: jest.fn(),
+  getParent: () => mockParentNav,
+};
 
 /** A wallet stand-in — the screen only passes it through to requestPairing. */
 const fakeWallet = {} as never;
@@ -60,26 +97,36 @@ beforeEach(() => {
     port: station.port,
   });
   mockAddPairedStation.mockResolvedValue(undefined);
+  mockLoadPaired.mockResolvedValue([evening]);
+  mockGetActive.mockResolvedValue('rrn1evening');
+  mockSetActive.mockResolvedValue(undefined);
 });
+
+function anotherStationActive() {
+  mockLoadPaired.mockResolvedValue([evening, forest]);
+  mockGetActive.mockResolvedValue('rrn1forest');
+}
 
 function render(origin: 'onboarding' | 'settings' = 'settings') {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   act(() => {
     tree = ReactTestRenderer.create(
-      <SafeAreaProvider
-        initialMetrics={{
-          frame: {x: 0, y: 0, width: 390, height: 844},
-          insets: {top: 47, left: 0, right: 0, bottom: 34},
-        }}>
-        <ThemeProvider>
-          <Pair
-            navigation={mockNav as never}
-            route={
-              {key: 'Pair', name: 'Pair', params: {station, origin}} as never
-            }
-          />
-        </ThemeProvider>
-      </SafeAreaProvider>,
+      <QueryClientProvider client={new QueryClient()}>
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: {x: 0, y: 0, width: 390, height: 844},
+            insets: {top: 47, left: 0, right: 0, bottom: 34},
+          }}>
+          <ThemeProvider>
+            <Pair
+              navigation={mockNav as never}
+              route={
+                {key: 'Pair', name: 'Pair', params: {station, origin}} as never
+              }
+            />
+          </ThemeProvider>
+        </SafeAreaProvider>
+      </QueryClientProvider>,
     );
   });
   return tree;
@@ -188,6 +235,83 @@ describe('Pairing screen', () => {
     expect(mockNav.navigate).not.toHaveBeenCalled();
   });
 
+  it('finishes with one button when the new station is the active one', async () => {
+    const tree = render();
+    await unlock(tree);
+    await pressLabelled(tree, 'Codes match — pair');
+
+    const text = textOf(tree);
+    expect(text).not.toContain('Keep using');
+    await pressLabelled(tree, 'Done');
+    expect(mockParentNav.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Settings'});
+  });
+
+  it('asks which station to use when another is already active', async () => {
+    anotherStationActive();
+    const tree = render();
+    await unlock(tree);
+    await pressLabelled(tree, 'Codes match — pair');
+
+    const text = textOf(tree);
+    expect(text).toContain('Use Railroad Station — Evening Ridge now');
+    expect(text).toContain('Keep using Forest Hall');
+    expect(text).not.toContain('Done');
+
+    await pressLabelled(tree, 'Use Railroad Station — Evening Ridge now');
+    expect(mockSetActive).toHaveBeenCalledWith('rrn1evening');
+    expect(mockParentNav.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Settings'});
+  });
+
+  it('keeps the current station when asked to', async () => {
+    anotherStationActive();
+    const tree = render();
+    await unlock(tree);
+    await pressLabelled(tree, 'Codes match — pair');
+
+    await pressLabelled(tree, 'Keep using Forest Hall');
+    expect(mockSetActive).not.toHaveBeenCalled();
+    expect(mockParentNav.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Settings'});
+  });
+
+  it('stays on the paired step and says so when the switch fails', async () => {
+    anotherStationActive();
+    mockSetActive.mockRejectedValue(new Error('keystore write failed'));
+    const tree = render();
+    await unlock(tree);
+    await pressLabelled(tree, 'Codes match — pair');
+
+    await pressLabelled(tree, 'Use Railroad Station — Evening Ridge now');
+
+    expect(textOf(tree)).toContain('Couldn’t switch to this station.');
+    expect(mockParentNav.navigate).not.toHaveBeenCalled();
+  });
+
+  it('a saved pairing whose choice cannot be re-read still finishes', async () => {
+    anotherStationActive();
+    mockGetActive.mockRejectedValue(new Error('keystore read failed'));
+    const tree = render();
+    await unlock(tree);
+    await pressLabelled(tree, 'Codes match — pair');
+
+    const text = textOf(tree);
+    expect(mockAddPairedStation).toHaveBeenCalledTimes(1);
+    expect(text).not.toContain('Couldn’t save the pairing');
+    expect(text).not.toContain('Keep using');
+    await pressLabelled(tree, 'Done');
+    expect(mockParentNav.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Settings'});
+  });
+
+  it('never asks during onboarding', async () => {
+    anotherStationActive();
+    const tree = render('onboarding');
+    await unlock(tree);
+    await pressLabelled(tree, 'Codes match — pair');
+
+    expect(textOf(tree)).not.toContain('Keep using');
+    await pressLabelled(tree, 'Enter Railroad');
+    expect(mockAdopt).toHaveBeenCalledWith(fakeWallet);
+  });
+
   it('does not persist and backs out when the codes do not match', async () => {
     const tree = render();
     await unlock(tree);
@@ -206,6 +330,18 @@ describe('Pairing screen', () => {
     expect(text).toContain('didn’t prove it holds its identity key');
     expect(text).not.toContain('Check the code');
     expect(mockAddPairedStation).not.toHaveBeenCalled();
+  });
+
+  it('says to choose the station again when its host is not valid', async () => {
+    mockRequestPairing.mockResolvedValue({ok: false, error: 'invalid-host'});
+    const tree = render();
+    await unlock(tree);
+
+    const text = textOf(tree);
+    expect(text).toContain(
+      'That station address isn’t valid. Go back and choose the station again.',
+    );
+    expect(text).not.toContain('Check the code');
   });
 
   it('surfaces the station’s rejection reason', async () => {

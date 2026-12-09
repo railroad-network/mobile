@@ -307,6 +307,21 @@ describe('requestPairing', () => {
     expect(tokens[0]).not.toBe(tokens[1]);
   });
 
+  it('an invalid host is refused before any request', async () => {
+    const fetchImpl = jest.fn() as unknown as typeof fetch;
+    const sign = jest.fn(wallet.sign);
+
+    const result = await requestPairing(
+      {...station, host: 'evil.com/x?'},
+      {...wallet, sign} as unknown as Wallet,
+      {fetchImpl},
+    );
+
+    expect(result).toEqual({ok: false, error: 'invalid-host'});
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
+  });
+
   it('reports a network failure when the station is unreachable', async () => {
     const failFetch = (async () => {
       throw new Error('Network request failed');

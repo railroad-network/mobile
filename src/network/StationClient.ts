@@ -119,7 +119,7 @@ export class StationClient {
    */
   constructor(
     private readonly wallet: Wallet,
-    private readonly stationAddress: string,
+    readonly stationAddress: string,
     options: StationClientOptions = {},
   ) {
     this.fetchImpl = options.fetchImpl ?? fetch;

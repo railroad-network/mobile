@@ -19,7 +19,12 @@ import {getNotifier, type Notifier} from '../notifications/Notifications';
 import {buildEventNotification} from '../notifications/eventNotification';
 import {getPrefs} from '../notifications/notificationPrefs';
 import {loadBackgroundCredential} from './backgroundCredential';
-import {loadPairedStations, type PairedStation} from './pairedStation';
+import {
+  chooseActiveStation,
+  getActiveStationAddress,
+  loadPairedStations,
+  type PairedStation,
+} from './pairedStation';
 import {getCursor, setCursor} from './stationCursor';
 import {StationClient, type StationEvent} from './StationClient';
 import type {Wallet} from '../wallet/Wallet';
@@ -39,7 +44,7 @@ export interface BackgroundSyncDeps {
   notifier?: Notifier | null;
   /** Loads the background signing wallet. */
   loadCredential?: (store: SecureStore) => Promise<Wallet | null>;
-  /** Loads the paired stations. */
+  /** Loads the paired stations. Defaults to the ones in {@link store}. */
   loadStations?: () => Promise<PairedStation[]>;
   /** Builds a client for a wallet + station address. */
   makeClient?: (wallet: Wallet, address: string) => SubscribeClient;
@@ -55,7 +60,13 @@ const DEFAULT_TIMEOUT_MS = 8_000;
 /** The outcome of a drain pass, for logging/tests. */
 export interface BackgroundSyncResult {
   /** Why the pass did nothing, or `null` if it ran. */
-  skipped: 'disabled' | 'no-credential' | 'no-station' | 'error' | null;
+  skipped:
+    | 'disabled'
+    | 'no-credential'
+    | 'no-station'
+    | 'no-active-station'
+    | 'error'
+    | null;
   /** Events received this pass. */
   received: number;
   /** Notifications displayed this pass. */
@@ -70,7 +81,7 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
   const store = deps.store ?? getSecureStore();
   const notifier = deps.notifier !== undefined ? deps.notifier : getNotifier();
   const loadCredential = deps.loadCredential ?? loadBackgroundCredential;
-  const loadStations = deps.loadStations ?? loadPairedStations;
+  const loadStations = deps.loadStations ?? (() => loadPairedStations(store));
   const makeClient =
     deps.makeClient ?? ((wallet, address) => new StationClient(wallet, address));
   const timeoutMs = deps.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -87,11 +98,14 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
       return {skipped: 'no-credential', received: 0, notified: 0};
     }
 
-    const stations = await loadStations();
-    if (stations.length === 0) {
+    const choice = chooseActiveStation(await loadStations(), await getActiveStationAddress(store));
+    if (choice.kind === 'needsChoice') {
+      return {skipped: 'no-active-station', received: 0, notified: 0};
+    }
+    if (choice.kind === 'none') {
       return {skipped: 'no-station', received: 0, notified: 0};
     }
-    const station = stations[0];
+    const {station} = choice;
 
     const client = makeClient(wallet, station.address);
     const lastSeen = await getCursor(station.address, store);

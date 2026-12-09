@@ -207,11 +207,14 @@ function StationRow({
   onPress: () => void;
 }) {
   const theme = useTheme();
+  const conflict = station.conflict === true;
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={conflict ? undefined : onPress}
+      disabled={conflict}
       accessibilityRole="button"
+      accessibilityState={{disabled: conflict}}
       accessibilityLabel={`Pair with ${station.name}`}>
       <Card style={styles.row}>
         <StationAvatar size={40} radius={11} />
@@ -235,8 +238,16 @@ function StationRow({
               {station.address}
             </Text>
           ) : null}
+          {conflict ? (
+            <Text variant="caption" color={theme.colors.textSecondary}>
+              This name is announced with two different addresses. Ask the
+              operator for the station’s address and enter it by hand.
+            </Text>
+          ) : null}
         </View>
-        {station.version !== undefined ? (
+        {conflict ? (
+          <Badge variant="warning">Name in use twice</Badge>
+        ) : station.version !== undefined ? (
           <Badge variant="neutral">{`v${station.version}`}</Badge>
         ) : null}
       </Card>

@@ -12,6 +12,7 @@ import {
   DiscoverySession,
   EMPTY_AFTER_MS,
   STATION_SERVICE_TYPE,
+  isValidStationHost,
   parseManualStation,
   registerStationDiscovery,
   type DiscoveryState,
@@ -136,15 +137,101 @@ describe('DiscoverySession', () => {
     ]);
   });
 
-  it('replaces a station re-announced under the same name', () => {
+  it('a re-announcement under the same name never replaces the host', () => {
     const session = new DiscoverySession();
     session.start();
 
-    fake.onFound?.(reply({port: 7500}));
+    fake.onFound?.(reply({name: 'Evening Ridge', host: '192.168.1.5'}));
+    fake.onFound?.(
+      reply({
+        name: 'Evening Ridge',
+        host: '192.168.1.66',
+        txt: {address: 'rrn1qqqqqqqqqqqqqqqqqqqq', version: '0.2.0'},
+      }),
+    );
+
+    expect(session.getState().stations).toEqual([
+      expect.objectContaining({
+        name: 'Evening Ridge',
+        host: '192.168.1.5',
+        version: '0.1.0',
+        conflict: true,
+      }),
+    ]);
+  });
+
+  it('an identical re-announcement updates only the version', () => {
+    const session = new DiscoverySession();
+    session.start();
+    fake.onFound?.(reply({name: 'Evening Ridge', host: '192.168.1.5'}));
+
+    fake.onFound?.(
+      reply({
+        name: 'Evening Ridge',
+        host: '192.168.1.5',
+        txt: {address: 'rrn1qqqqqqqqqqqqqqqqqqqq', version: '0.2.0'},
+      }),
+    );
+
+    expect(session.getState().stations).toEqual([
+      {
+        name: 'Evening Ridge',
+        host: '192.168.1.5',
+        port: 7500,
+        origin: 'discovered',
+        address: 'rrn1qqqqqqqqqqqqqqqqqqqq',
+        version: '0.2.0',
+      },
+    ]);
+  });
+
+  it.each([
+    ['port', reply({port: 7600})],
+    ['TXT address', reply({txt: {address: 'rrn1other', version: '0.1.0'}})],
+  ])('flags a re-announcement with a different %s', (_label, second) => {
+    const session = new DiscoverySession();
+    session.start();
+    fake.onFound?.(reply());
+
+    fake.onFound?.(second);
+
+    expect(session.getState().stations).toEqual([
+      expect.objectContaining({
+        port: 7500,
+        address: 'rrn1qqqqqqqqqqqqqqqqqqqq',
+        conflict: true,
+      }),
+    ]);
+  });
+
+  it('keeps the conflict until the name is lost, then takes a fresh row', () => {
+    const session = new DiscoverySession();
+    session.start();
+    fake.onFound?.(reply());
+    fake.onFound?.(reply({port: 7600}));
+    fake.onFound?.(reply());
+
+    expect(session.getState().stations[0].conflict).toBe(true);
+
+    fake.onLost?.(reply().name);
     fake.onFound?.(reply({port: 7600}));
 
-    expect(session.getState().stations).toHaveLength(1);
-    expect(session.getState().stations[0].port).toBe(7600);
+    expect(session.getState().stations).toEqual([
+      expect.objectContaining({port: 7600}),
+    ]);
+    expect(session.getState().stations[0].conflict).toBeUndefined();
+  });
+
+  it('clears a conflict when restarted', () => {
+    const session = new DiscoverySession();
+    session.start();
+    fake.onFound?.(reply());
+    fake.onFound?.(reply({port: 7600}));
+
+    session.start();
+    fake.onFound?.(reply({port: 7600}));
+
+    expect(session.getState().stations[0].conflict).toBeUndefined();
   });
 
   it('removes a lost station', () => {
@@ -244,6 +331,24 @@ describe('DiscoverySession', () => {
       expect(session.getState().stations).toEqual([]);
       expect(session.getState().status).toBe('searching');
       expect(session.getState().error).toBeNull();
+    });
+
+    it('a discovered host with URL characters is dropped', () => {
+      const session = new DiscoverySession();
+      session.start();
+
+      for (const host of [
+        'evil.com/x?',
+        'a@b',
+        '[::1]',
+        'fe80::1%wlan0',
+        'host name',
+        '127.0.0.1',
+      ]) {
+        fake.onFound?.(reply({name: host, host}));
+      }
+
+      expect(session.getState().stations).toEqual([]);
     });
   });
 
@@ -402,6 +507,54 @@ describe('parseManualStation', () => {
 
   it('defaults to the port the station listens on', () => {
     expect(DEFAULT_STATION_PORT).toBe(7500);
+  });
+});
+
+describe('isValidStationHost', () => {
+  it.each([
+    'station.local.',
+    'station.local',
+    '192.168.1.10',
+    '10.0.0.1',
+    'my_box',
+    '240.0.0.1',
+    '192.168.1.10.',
+  ])('accepts %s', host => {
+    expect(isValidStationHost(host, {allowLoopback: false})).toBe(true);
+    expect(isValidStationHost(host, {allowLoopback: true})).toBe(true);
+  });
+
+  it.each([
+    ['empty', ''],
+    ['a lone dot', '.'],
+    ['a leading hyphen', '-a.local'],
+    ['an octet above 255', '256.1.1.1'],
+    ['a leading-zero octet', '01.2.3.4'],
+    ['the unspecified address', '0.0.0.0'],
+    ['the broadcast address', '255.255.255.255'],
+    ['a multicast address', '224.0.0.251'],
+    ['the top of the multicast range', '239.255.255.250'],
+    ['three numeric labels', '10.0.0'],
+    ['five numeric labels', '1.2.3.4.5'],
+    ['a trailing hyphen', 'a-.local'],
+    ['two trailing dots', 'station.local..'],
+    ['a 64-character label', `${'a'.repeat(64)}.local`],
+    ['254 characters', `${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(62)}`],
+  ])('rejects %s', (_label, host) => {
+    expect(isValidStationHost(host, {allowLoopback: false})).toBe(false);
+    expect(isValidStationHost(host, {allowLoopback: true})).toBe(false);
+  });
+
+  it('accepts 253 characters', () => {
+    const host = `${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(63)}.${'a'.repeat(61)}`;
+
+    expect(host).toHaveLength(253);
+    expect(isValidStationHost(host, {allowLoopback: true})).toBe(true);
+  });
+
+  it('refuses loopback unless allowed', () => {
+    expect(isValidStationHost('127.0.0.1', {allowLoopback: false})).toBe(false);
+    expect(isValidStationHost('127.0.0.1', {allowLoopback: true})).toBe(true);
   });
 });
 

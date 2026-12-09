@@ -15,6 +15,7 @@ import type {Transaction} from '../src/ledger';
 import type {StationTransactionRow} from '../src/network/StationClient';
 
 const now = Math.floor(Date.now() / 1000);
+const STATION = 'rrn1station';
 
 const tx = (o: Partial<Transaction>): Transaction => ({
   id: 'x',
@@ -84,7 +85,7 @@ describe('assembleActivity', () => {
   });
 
   test('returns the merged activity newest-first', () => {
-    const out = assembleActivity([
+    const out = assembleActivity(STATION, [
       stationRowToTransaction(row({id: 'a', timestamp: now - 100})),
       stationRowToTransaction(row({id: 'b', timestamp: now - 5})),
     ]);
@@ -93,14 +94,14 @@ describe('assembleActivity', () => {
   });
 
   test('places a freshly-queued outbox transaction at the top', () => {
-    addToOutbox(tx({id: 'fresh', timestamp: now + 1}));
-    const out = assembleActivity([stationRowToTransaction(row({id: 'a', timestamp: now - 100}))]);
+    addToOutbox(STATION, tx({id: 'fresh', timestamp: now + 1}));
+    const out = assembleActivity(STATION, [stationRowToTransaction(row({id: 'a', timestamp: now - 100}))]);
     expect(out[0].id).toBe('fresh');
   });
 
   test('never repeats a day: each timestamp is older than the one before it', () => {
-    addToOutbox(tx({id: 'stale', timestamp: now - 30 * 3600}));
-    const out = assembleActivity([
+    addToOutbox(STATION, tx({id: 'stale', timestamp: now - 30 * 3600}));
+    const out = assembleActivity(STATION, [
       stationRowToTransaction(row({id: 'a', timestamp: now})),
       stationRowToTransaction(row({id: 'b', timestamp: now - 40 * 3600})),
     ]);
@@ -112,8 +113,8 @@ describe('assembleActivity', () => {
   test('the station copy wins over a stale outbox entry with the same id', () => {
     // The device queued a proposal locally (pending); the station now reports it
     // settled. The row should de-dupe to one entry, in the station's state.
-    addToOutbox(tx({id: 'shared', state: 'pending', timestamp: now}));
-    const out = assembleActivity([
+    addToOutbox(STATION, tx({id: 'shared', state: 'pending', timestamp: now}));
+    const out = assembleActivity(STATION, [
       stationRowToTransaction(row({id: 'shared', state: 'settled', timestamp: now})),
     ]);
     const matches = out.filter(t => t.id === 'shared');
@@ -123,7 +124,7 @@ describe('assembleActivity', () => {
 
   test('a local decision overlays onto the assembled list', () => {
     recordDecision('p', {state: 'confirmed', confirmedAt: now});
-    const out = assembleActivity([
+    const out = assembleActivity(STATION, [
       stationRowToTransaction(row({id: 'p', direction: 'in', state: 'pending'})),
     ]);
     expect(out.find(t => t.id === 'p')?.state).toBe('confirmed');

@@ -36,6 +36,7 @@ import {
 } from '../src/wallet/Wallet';
 import {loadProfile, saveProfile} from '../src/wallet/profile';
 import {base64ToBytes} from '../src/crypto/base64';
+import {utf8ToBytes} from '../src/crypto/utf8';
 import {SecureStoreKeys} from '../src/crypto/constants';
 import type {SecureStore} from '../src/crypto/SecureStore';
 import {
@@ -460,6 +461,7 @@ describe('Wallet settings ops (T1.2.8)', () => {
     const store = new MemoryStore();
     await createWallet(PASS, store);
     await saveProfile({nickname: 'asa'}, store);
+    await store.save(SecureStoreKeys.ACTIVE_STATION, utf8ToBytes('rrn1station'));
     expect(await hasWallet(store)).toBe(true);
 
     await factoryReset(store);
@@ -467,6 +469,7 @@ describe('Wallet settings ops (T1.2.8)', () => {
     expect(await hasWallet(store)).toBe(false);
     expect(await store.load(SecureStoreKeys.PROFILE)).toBeNull();
     expect(await store.load(SecureStoreKeys.RECOVERY_CONFIG)).toBeNull();
+    expect(await store.load(SecureStoreKeys.ACTIVE_STATION)).toBeNull();
   });
 });
 

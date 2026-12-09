@@ -63,6 +63,11 @@ export interface Station {
   address?: string;
   /** The station's claimed software version, from its TXT records. Absent when `manual`. */
   version?: string;
+  /**
+   * Set when a later advertisement under the same name disagreed on host, port
+   * or TXT address.
+   */
+  conflict?: boolean;
 }
 
 /**
@@ -210,7 +215,7 @@ export class DiscoverySession {
     }
 
     this.clearEmptyTimer();
-    this.found.set(station.name, station);
+    this.found.set(station.name, keepFirstAnnouncement(this.found.get(station.name), station));
     this.setState({ status: 'found', stations: this.sorted(), error: null });
   }
 
@@ -253,6 +258,20 @@ export class DiscoverySession {
   }
 }
 
+function keepFirstAnnouncement(existing: Station | undefined, next: Station): Station {
+  if (existing === undefined) {
+    return next;
+  }
+  if (
+    existing.host === next.host &&
+    existing.port === next.port &&
+    existing.address === next.address
+  ) {
+    return {...existing, version: next.version};
+  }
+  return {...existing, conflict: true};
+}
+
 /**
  * Turns an untrusted native reply into a {@link Station}, or `null` if it is
  * not shaped like one.
@@ -270,7 +289,7 @@ function validate(station: DiscoveredStation): Station | null {
   if (typeof version !== 'string' || version.length === 0) {
     return null;
   }
-  if (station.host.length === 0) {
+  if (!isValidStationHost(station.host, {allowLoopback: false})) {
     return null;
   }
   // A port is a positive 16-bit integer. Nitro types this as a `double`, so
@@ -291,6 +310,47 @@ function validate(station: DiscoveredStation): Station | null {
     address,
     version,
   };
+}
+
+const HOST_LABEL = /^[A-Za-z0-9_](?:[A-Za-z0-9_-]{0,61}[A-Za-z0-9_])?$/;
+const DECIMAL_OCTET = /^(?:0|[1-9][0-9]{0,2})$/;
+
+/**
+ * Whether `host` is safe to put in a `http://${host}:${port}` URL and dial: a
+ * DNS name or a unicast dotted-quad IPv4 address, and nothing else. A
+ * `127.x.x.x` address is accepted only with `allowLoopback`.
+ */
+export function isValidStationHost(
+  host: string,
+  {allowLoopback}: {allowLoopback: boolean},
+): boolean {
+  const name = host.endsWith('.') ? host.slice(0, -1) : host;
+  if (name.length === 0 || name.length > 253) {
+    return false;
+  }
+  const labels = name.split('.');
+  if (labels.every(label => /^[0-9]+$/.test(label))) {
+    return isUnicastIpv4(labels, allowLoopback);
+  }
+  return labels.every(label => HOST_LABEL.test(label));
+}
+
+function isUnicastIpv4(labels: string[], allowLoopback: boolean): boolean {
+  if (labels.length !== 4 || !labels.every(label => DECIMAL_OCTET.test(label))) {
+    return false;
+  }
+  const octets = labels.map(Number);
+  if (octets.some(octet => octet > 255)) {
+    return false;
+  }
+  const dotted = octets.join('.');
+  if (dotted === '0.0.0.0' || dotted === '255.255.255.255') {
+    return false;
+  }
+  if (octets[0] >= 224 && octets[0] <= 239) {
+    return false;
+  }
+  return allowLoopback || octets[0] !== 127;
 }
 
 /** The station port to prefill a manual entry with — the station's default. */
@@ -322,11 +382,7 @@ export function parseManualStation(
   if (host.length === 0) {
     return {ok: false, error: 'host-empty'};
   }
-  // Hostnames, `.local.` names and bare IPv4 all fit this; a URL, a scheme, an
-  // embedded port or a space does not. Deliberately permissive — a typo that
-  // gets this far simply fails to connect, which is a clearer error than a
-  // regex quibbling about a hostname the user can see is fine.
-  if (!/^[A-Za-z0-9._-]+$/.test(host)) {
+  if (!isValidStationHost(host, {allowLoopback: true})) {
     return {ok: false, error: 'host-invalid'};
   }
 
