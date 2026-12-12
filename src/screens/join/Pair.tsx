@@ -58,6 +58,10 @@ function failureMessage(failure: PairingFailure): string {
       return 'Couldn’t verify that station — its reply didn’t prove it holds its identity key. Don’t pair with it.';
     case 'invalid-host':
       return 'That station address isn’t valid. Go back and choose the station again.';
+    case 'station-mismatch':
+      return 'A different station answered than the one you chose. Don’t pair — check the network and try again.';
+    case 'station-outdated':
+      return 'This station needs updating before it can pair with this app.';
   }
 }
 
@@ -111,7 +115,7 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
         return;
       }
       setWallet(opened);
-      setSas(result.sas);
+      setSas(result.code);
       setStationAddress(result.stationAddress);
       setPassphrase('');
       setStep('confirm');

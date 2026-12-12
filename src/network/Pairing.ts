@@ -1,139 +1,119 @@
 /**
- * The mobile↔station pairing handshake (T1.3.3).
+ * The mobile↔station pairing handshake (ADR-0008 and its 2026-10-14
+ * Clarification; the station's `docs/spec/pairing.md`).
  *
- * Pairing is the one in-person step ADR-0008 makes the root of all later trust:
- * it binds two static Ed25519 keys and nothing else — there is no certificate to
- * pin or rotate. The mobile POSTs a signed request to the station's `POST /pair`
- * over plain HTTP (the security is the signatures, not the transport), the
- * station replies with a signature proving it holds the key behind its address,
- * and both sides independently derive an 8-hex **short authenticated string**
- * from the two public keys. A human compares that code — read aloud from the
- * operator's `station pair-mobile` against what this screen shows — and only then
- * does each side remember the other. A network man-in-the-middle would have to
- * present its own key, which changes the code, so the comparison catches it.
- *
- * ## Cross-implementation contract
- *
- * The three byte layouts below — {@link requestSignedBytes},
- * {@link responseSignedBytes}, and the SAS input in {@link confirmationCode} —
- * are duplicated in the station's `pairing.rs` / `paired.rs` and must match
- * **byte-for-byte**, or no signature will verify and no code will agree across
- * the two implementations. Each is domain-separated by a version tag, and the
- * SAS hashes the **station key first, then the mobile key** — that order is
- * load-bearing. This is a deliberately plain fixed concatenation rather than the
- * canonical-dCBOR envelope of T1.3.4: pairing bootstraps the keys that channel
- * later relies on, and a fixed layout is easier to keep identical on two
- * platforms than a dCBOR encoder.
+ * The code the operator types authenticates both static keys and one fresh
+ * nonce per side, each fixed before the other is revealed: the device commits
+ * to its nonce in the start and reveals it only in the finish, after the
+ * station's signed offer has fixed the station's. So an offline key search
+ * cannot target the code; a substituted key matches it with probability 2^-50
+ * per attempt the operator confirms.
  */
 import {parseAddress} from '../crypto/address';
-import {getRrnCryptoFfi} from '../crypto/ffi';
+import {getRrnCryptoFfi, type PublicKey} from '../crypto/ffi';
 import {bytesToHex, hexToBytes} from '../crypto/hex';
-import {utf8ToBytes} from '../crypto/utf8';
 import type {Wallet} from '../wallet/Wallet';
 import {isValidStationHost, type Station} from './Discovery';
 
-/** Domain tag over a mobile's pairing *request*. */
-const REQUEST_TAG = utf8ToBytes('rrn-pair-req-v1');
-/** Domain tag over a station's pairing *response*. */
-const RESPONSE_TAG = utf8ToBytes('rrn-pair-resp-v1');
-/** Domain tag over the SAS input, so this hash can never collide with another. */
-const SAS_TAG = utf8ToBytes('rrn-pair-sas-v1');
+const PAIRING_VERSION = 2;
+const START_PATH = '/pair/start';
+const FINISH_PATH = '/pair/finish';
+const AWAITING_OPERATOR = 'awaiting-operator';
+const NONCE_HEX_LEN = 64;
+const SIGNATURE_HEX_LEN = 128;
 
-/** How many hex chars of the SAS hash both sides display. Matches the station. */
-const SAS_HEX_LEN = 8;
-
-/** Length of an Ed25519 public key, in bytes. */
-const PUBKEY_LEN = 32;
-/** Length of the request nonce, in bytes. */
-const TOKEN_LEN = 32;
-
-/** The station's pairing route. */
-const PAIR_PATH = '/pair';
-
-/**
- * How long to wait for the station to answer before giving up. Pairing is a
- * single small round-trip on the local network; a station that has not replied
- * in this long is unreachable, not slow.
- */
 const REQUEST_TIMEOUT_MS = 10_000;
 
-/**
- * A mobile's pairing request, exactly as it goes on the wire (the JSON body of
- * `POST /pair`). Field names are snake_case to match the station's serde types.
- */
-interface PairRequestWire {
-  /** This wallet's bech32m `rrn1…` identity address. */
+interface StartWire {
+  v: typeof PAIRING_VERSION;
   mobile_address: string;
-  /** {@link TOKEN_LEN} random bytes, hex-encoded — a per-request nonce. */
-  token: string;
-  /** Unix seconds this request was stamped; the station's replay bound (±5 min). */
+  commitment: string;
+  /** Unix seconds; the station refuses a start more than 300 s off its clock. */
   requested_at: number;
-  /** Ed25519 signature over {@link requestSignedBytes}, hex-encoded. */
   signature: string;
 }
 
-/** The station's reply. `station_address` is bech32; `signature` is hex. */
-interface PairResponseWire {
+interface OfferWire {
   station_address: string;
+  station_nonce: string;
   signature: string;
 }
 
-/** A pairing attempt that reached a station and verified its reply. */
+interface FinishWire {
+  v: typeof PAIRING_VERSION;
+  mobile_address: string;
+  station_address: string;
+  mobile_nonce: string;
+  signature: string;
+}
+
+interface Committed {
+  mobilePk: Uint8Array;
+  mobileNonce: Uint8Array;
+  commitment: Uint8Array;
+}
+
+interface VerifiedOffer {
+  stationKey: PublicKey;
+  stationNonce: Uint8Array;
+}
+
+/** A pairing attempt the station accepted and now holds for its operator. */
 export interface PairingSuccess {
   ok: true;
   /**
-   * The station's verified bech32m `rrn1…` identity address — canonicalised from
-   * its own key, and the durable thing to persist (ADR-0008). Not the discovered
-   * TXT claim, which was never trusted.
+   * The station's verified bech32m `rrn1…` address, canonicalised from its key.
+   * The durable thing to persist (ADR-0008), never the unverified TXT claim.
    */
   stationAddress: string;
-  /**
-   * The 8-hex confirmation code to show the user, for comparison against the
-   * operator's `station pair-mobile`. Deriving it needed the station's real key,
-   * so a matching code is what makes the pair trustworthy.
-   */
-  sas: string;
+  /** The code to show the operator, `XXXXX-XXXXX`, as the core rendered it. */
+  code: string;
   /** Where the station was reached, to persist as a reconnect hint. */
   host: string;
   port: number;
 }
 
-/** Why a pairing attempt did not produce a code to confirm. */
+/** Why a pairing attempt did not produce a code to show. */
 export type PairingFailure =
   /** The station could not be reached (offline, wrong host, timed out). */
   | {ok: false; error: 'network'; detail?: string}
-  /** The station answered but rejected the request (bad clock skew, etc.). */
+  /** The station answered but refused a round (clock skew, expired session, …). */
   | {ok: false; error: 'rejected'; detail: string}
-  /** The reply did not have the shape of a pairing response. */
+  /** A reply did not have the shape of a pairing answer. */
   | {ok: false; error: 'malformed'}
   /**
-   * The reply was shaped right but its signature did not prove the station holds
-   * the key behind the address it claimed, or did not bind our request's token.
-   * Treated as a hard stop: something is answering that cannot prove it is the
-   * station.
+   * The offer's signature did not prove the station holds the key behind the
+   * address it named, over this device's commitment. Something is answering
+   * that cannot prove it is the station.
    */
   | {ok: false; error: 'unverified'}
   /** The station's host is not one this app will dial; nothing was sent. */
-  | {ok: false; error: 'invalid-host'};
+  | {ok: false; error: 'invalid-host'}
+  /**
+   * The offer named a different station than the one discovery advertised.
+   */
+  | {ok: false; error: 'station-mismatch'}
+  /** The station has no commit-then-reveal routes, so it cannot pair with this app. */
+  | {ok: false; error: 'station-outdated'};
 
 export type PairingResult = PairingSuccess | PairingFailure;
 
 /** Options for {@link requestPairing}, all injectable for tests. */
 export interface RequestPairingOptions {
-  /** Unix seconds to stamp the request with. Defaults to now. */
+  /** Unix seconds to stamp the start with. Defaults to now. */
   now?: number;
   /** The `fetch` to use. Defaults to the global. */
   fetchImpl?: typeof fetch;
 }
 
 /**
- * Runs the pairing handshake against `station`, signing with `wallet`.
+ * Runs both pairing rounds against `station`, signing with `wallet`.
  *
- * Resolves to a {@link PairingSuccess} carrying the code to confirm — it does
- * **not** persist anything. Remembering the station is a separate, deliberate
- * step the user takes only after they have compared the code (see
- * `pairedStation`). Never rejects: every failure is a typed {@link PairingFailure}
- * so the screen can say what to do about it.
+ * Resolves to a {@link PairingSuccess} carrying the code to show. It does
+ * **not** persist anything: remembering the station is a separate, deliberate
+ * step the user takes once the operator has confirmed (see `pairedStation`).
+ * Never rejects: every failure is a typed {@link PairingFailure} so the screen
+ * can say what to do about it.
  */
 export async function requestPairing(
   station: Station,
@@ -145,177 +125,140 @@ export async function requestPairing(
   }
   const fetchImpl = options.fetchImpl ?? fetch;
   const requestedAt = options.now ?? Math.floor(Date.now() / 1000);
+  const ffi = getRrnCryptoFfi();
 
-  const token = generateToken();
   const mobilePk = wallet.publicKey().toBytes();
-  const signedBytes = requestSignedBytes(mobilePk, token, requestedAt);
-  const signature = (await wallet.sign(signedBytes)).toBytes();
-
-  const body: PairRequestWire = {
-    mobile_address: wallet.address,
-    token: bytesToHex(token),
-    requested_at: requestedAt,
-    signature: bytesToHex(signature),
+  const mobileNonce = ffi.pairingNonce();
+  const held: Committed = {
+    mobilePk,
+    mobileNonce,
+    commitment: ffi.pairingCommitment(mobilePk, mobileNonce),
   };
 
-  const response = await post(fetchImpl, station, body);
-  if (!response.ok) {
-    return response.failure;
+  const start: StartWire = {
+    v: PAIRING_VERSION,
+    mobile_address: wallet.address,
+    commitment: bytesToHex(held.commitment),
+    requested_at: requestedAt,
+    signature: await signHex(
+      wallet,
+      ffi.pairingStartSignedBytes(mobilePk, held.commitment, requestedAt),
+    ),
+  };
+  const answer = await post(fetchImpl, station, START_PATH, start);
+  if (!answer.ok) {
+    return answer;
   }
-  return verifyResponse(response.wire, station, token, mobilePk);
+  if (!isOfferWire(answer.body)) {
+    return {ok: false, error: 'malformed'};
+  }
+  const offer = answer.body;
+  if (station.address !== undefined && station.address !== offer.station_address) {
+    return {ok: false, error: 'station-mismatch'};
+  }
+  const verified = verifyOffer(offer, held);
+  if (verified === null) {
+    return {ok: false, error: 'unverified'};
+  }
+
+  const stationPk = verified.stationKey.toBytes();
+  const stationAddress = verified.stationKey.toAddress();
+  const finish: FinishWire = {
+    v: PAIRING_VERSION,
+    mobile_address: wallet.address,
+    station_address: stationAddress,
+    mobile_nonce: bytesToHex(mobileNonce),
+    signature: await signHex(
+      wallet,
+      ffi.pairingFinishSignedBytes(
+        stationPk,
+        mobilePk,
+        held.commitment,
+        verified.stationNonce,
+        mobileNonce,
+      ),
+    ),
+  };
+  const finished = await post(fetchImpl, station, FINISH_PATH, finish);
+  if (!finished.ok) {
+    return finished;
+  }
+  if (!isAwaitingOperator(finished.body)) {
+    return {ok: false, error: 'malformed'};
+  }
+
+  return {
+    ok: true,
+    stationAddress,
+    code: ffi.pairingCode(stationPk, mobilePk, mobileNonce, verified.stationNonce),
+    host: station.host,
+    port: station.port,
+  };
 }
 
-/**
- * The exact bytes a mobile signs to prove it holds its key:
- * `TAG ‖ mobile_pubkey(32) ‖ token(32) ‖ requested_at(8, big-endian i64)`.
- * Must match the station's `pairing::request_signed_bytes` byte-for-byte.
- */
-export function requestSignedBytes(
-  mobilePk: Uint8Array,
-  token: Uint8Array,
-  requestedAt: number,
-): Uint8Array {
-  return concat(REQUEST_TAG, mobilePk, token, bigEndianI64(requestedAt));
+async function signHex(wallet: Wallet, message: Uint8Array): Promise<string> {
+  return bytesToHex((await wallet.sign(message)).toBytes());
 }
 
-/**
- * The exact bytes a station signs to prove its key and bind its reply to this
- * request: `TAG ‖ station_pubkey(32) ‖ token(32)`. Must match the station's
- * `pairing::response_signed_bytes` byte-for-byte.
- */
-export function responseSignedBytes(
-  stationPk: Uint8Array,
-  token: Uint8Array,
-): Uint8Array {
-  return concat(RESPONSE_TAG, stationPk, token);
+function verifyOffer(offer: OfferWire, held: Committed): VerifiedOffer | null {
+  const stationKey = parseAddress(offer.station_address);
+  if ('error' in stationKey) {
+    return null;
+  }
+  const ffi = getRrnCryptoFfi();
+  const stationNonce = hexToBytes(offer.station_nonce);
+  const signed = ffi.pairingOfferSignedBytes(
+    stationKey.toBytes(),
+    held.mobilePk,
+    held.commitment,
+    stationNonce,
+  );
+  let verified: boolean;
+  try {
+    verified = stationKey.verify(signed, ffi.Signature.fromBytes(hexToBytes(offer.signature)));
+  } catch {
+    verified = false;
+  }
+  return verified ? {stationKey, stationNonce} : null;
 }
 
-/**
- * The 8-hex short authenticated string both sides display, derived from
- * `blake3(TAG ‖ station_pubkey(32) ‖ mobile_pubkey(32))`. The station key comes
- * first — swapping the order is a different pair. Must match the station's
- * `paired::confirmation_code`.
- */
-export function confirmationCode(
-  stationPk: Uint8Array,
-  mobilePk: Uint8Array,
-): string {
-  const input = concat(SAS_TAG, stationPk, mobilePk);
-  return getRrnCryptoFfi().Hash.of(input).toHex().slice(0, SAS_HEX_LEN);
-}
+type Answer = {ok: true; body: unknown} | PairingFailure;
 
-// --- internals --------------------------------------------------------------
-
-/**
- * 32 CSPRNG-derived bytes for the request nonce. The mobile carries no JS
- * CSPRNG, and ADR-0003 makes Rust the single source of crypto, so we take a
- * throwaway keypair's public key — 32 bytes the Rust core drew from the OS
- * CSPRNG — rather than adding a second randomness source. The keypair is
- * discarded; only its public-key bytes are used, as an opaque nonce.
- */
-function generateToken(): Uint8Array {
-  return getRrnCryptoFfi().Keypair.generate().publicKey().toBytes();
-}
-
-type PostResult =
-  | {ok: true; wire: PairResponseWire}
-  | {ok: false; failure: PairingFailure};
-
-/** POSTs the signed request and returns the parsed reply or a typed failure. */
 async function post(
   fetchImpl: typeof fetch,
   station: Station,
-  body: PairRequestWire,
-): Promise<PostResult> {
-  const url = `http://${station.host}:${station.port}${PAIR_PATH}`;
+  path: string,
+  body: StartWire | FinishWire,
+): Promise<Answer> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   let res: Response;
   try {
-    res = await fetchImpl(url, {
+    res = await fetchImpl(`http://${station.host}:${station.port}${path}`, {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
       body: JSON.stringify(body),
       signal: controller.signal,
     });
   } catch (e) {
-    // A refused connection, a DNS miss, or our own timeout abort all land here:
-    // the station was not reachable at that address.
-    return {
-      ok: false,
-      failure: {
-        ok: false,
-        error: 'network',
-        detail: e instanceof Error ? e.message : String(e),
-      },
-    };
+    return {ok: false, error: 'network', detail: e instanceof Error ? e.message : String(e)};
   } finally {
     clearTimeout(timer);
   }
 
+  if (res.status === 404) {
+    return {ok: false, error: 'station-outdated'};
+  }
   if (!res.ok) {
-    // The station reached us and said no — its body is a short, safe reason
-    // (`pairing.rs::PairError::as_str`), which the screen shows the user.
     const detail = (await safeText(res)).trim();
-    return {
-      ok: false,
-      failure: {ok: false, error: 'rejected', detail: detail || `HTTP ${res.status}`},
-    };
+    return {ok: false, error: 'rejected', detail: detail || `HTTP ${res.status}`};
   }
-
-  let parsed: unknown;
   try {
-    parsed = await res.json();
+    return {ok: true, body: await res.json()};
   } catch {
-    return {ok: false, failure: {ok: false, error: 'malformed'}};
+    return {ok: false, error: 'malformed'};
   }
-  if (!isPairResponseWire(parsed)) {
-    return {ok: false, failure: {ok: false, error: 'malformed'}};
-  }
-  return {ok: true, wire: parsed};
-}
-
-/**
- * Verifies the station's reply: its signature must prove it holds the key behind
- * the address it claims, over exactly this request's token. Returns the success
- * with the derived code, or `unverified`.
- */
-function verifyResponse(
-  wire: PairResponseWire,
-  station: Station,
-  token: Uint8Array,
-  mobilePk: Uint8Array,
-): PairingResult {
-  const parsedKey = parseAddress(wire.station_address);
-  if ('error' in parsedKey) {
-    return {ok: false, error: 'unverified'};
-  }
-  const stationPk = parsedKey.toBytes();
-
-  let verified = false;
-  try {
-    const signature = getRrnCryptoFfi().Signature.fromBytes(
-      hexToBytes(wire.signature),
-    );
-    verified = parsedKey.verify(responseSignedBytes(stationPk, token), signature);
-  } catch {
-    // A malformed signature (bad hex, wrong length) is not a verifiable proof —
-    // fold it into the same "could not verify the station" outcome.
-    verified = false;
-  }
-  if (!verified) {
-    return {ok: false, error: 'unverified'};
-  }
-
-  return {
-    ok: true,
-    // Canonicalise from the verified key rather than trusting the wire string.
-    stationAddress: parsedKey.toAddress(),
-    sas: confirmationCode(stationPk, mobilePk),
-    host: station.host,
-    port: station.port,
-  };
 }
 
 /** Reads a response body as text, never throwing (a body may be absent). */
@@ -327,37 +270,28 @@ async function safeText(res: Response): Promise<string> {
   }
 }
 
-/** Whether an unknown parsed body has the two string fields of a reply. */
-function isPairResponseWire(value: unknown): value is PairResponseWire {
+const HEX = /^[0-9a-fA-F]*$/;
+
+function isHexOfLength(value: unknown, length: number): value is string {
+  return typeof value === 'string' && value.length === length && HEX.test(value);
+}
+
+function isOfferWire(value: unknown): value is OfferWire {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
   const v = value as Record<string, unknown>;
   return (
     typeof v.station_address === 'string' &&
-    v.station_address.length > 0 &&
-    typeof v.signature === 'string' &&
-    v.signature.length > 0
+    isHexOfLength(v.station_nonce, NONCE_HEX_LEN) &&
+    isHexOfLength(v.signature, SIGNATURE_HEX_LEN)
   );
 }
 
-/** Encodes a Unix-seconds value as 8 big-endian bytes (an i64, two's complement). */
-function bigEndianI64(value: number): Uint8Array {
-  const out = new Uint8Array(8);
-  new DataView(out.buffer).setBigInt64(0, BigInt(value), false);
-  return out;
+function isAwaitingOperator(value: unknown): boolean {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    (value as Record<string, unknown>).status === AWAITING_OPERATOR
+  );
 }
-
-/** Concatenates byte arrays into one. */
-function concat(...parts: Uint8Array[]): Uint8Array {
-  const total = parts.reduce((n, p) => n + p.length, 0);
-  const out = new Uint8Array(total);
-  let offset = 0;
-  for (const part of parts) {
-    out.set(part, offset);
-    offset += part.length;
-  }
-  return out;
-}
-
-export {PUBKEY_LEN, TOKEN_LEN};

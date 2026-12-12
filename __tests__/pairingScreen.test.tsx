@@ -92,7 +92,7 @@ beforeEach(() => {
   mockRequestPairing.mockResolvedValue({
     ok: true,
     stationAddress: 'rrn1evening',
-    sas: 'a1b2c3d4',
+    code: 'a1b2c3d4',
     host: station.host,
     port: station.port,
   });
