@@ -1,15 +1,8 @@
 /**
- * Pair with a station (T1.3.3), step two of joining a community.
+ * Pair with a station, step two of joining a community.
  *
  * The station chosen on {@link Find} (or typed by hand) arrives here as a route
- * param; nothing about it is trusted yet. Pairing is the in-person step that
- * changes that, per ADR-0008: the app signs a request with the wallet key, the
- * station signs back, and both derive the same 8-hex code from the two public
- * keys. The user compares that code against the one the operator reads from
- * `station pair-mobile`. Only if they match — and only when the user says so —
- * does the app remember the station. A network attacker would have to present
- * its own key, which changes the code, so the human comparison is the actual
- * security boundary; the transport underneath is plain HTTP by design.
+ * param; nothing about it is trusted yet.
  *
  * Signing needs the wallet secret, so — as in Send — the wallet is re-opened
  * here with the passphrase (the OS biometric prompt fires on the keychain read).
@@ -80,7 +73,7 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
   const [error, setError] = useState<string | null>(null);
 
   // Set once the handshake succeeds; drives the confirm step.
-  const [sas, setSas] = useState('');
+  const [code, setCode] = useState('');
   const [stationAddress, setStationAddress] = useState('');
   // Held across the confirm step so an onboarding pair can adopt it into the app
   // without a second unlock. Discarded on unmount; the app already holds the
@@ -115,7 +108,7 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
         return;
       }
       setWallet(opened);
-      setSas(result.code);
+      setCode(result.code);
       setStationAddress(result.stationAddress);
       setPassphrase('');
       setStep('confirm');
@@ -271,6 +264,7 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
 
   // Step: confirm the code ---------------------------------------------------
   if (step === 'confirm') {
+    const mobileAddress = wallet?.address ?? '';
     return (
       <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
         <ScreenHeader title="Check the code" />
@@ -278,17 +272,30 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
           On the station, the operator runs{' '}
           <Text variant="mono" color={theme.colors.text}>
             station pair-mobile
-          </Text>{' '}
-          and reads out a code. It should match this one exactly:
+          </Text>
+          . Show the operator this code and your phone’s address. They find your
+          address in the station’s list and type the code; the station checks it
+          against its own.
         </Text>
-        <Card style={styles.sasCard}>
+        <Card style={styles.codeCard}>
           <Text
             variant="mono"
             color={theme.colors.text}
-            style={styles.sas}
-            accessibilityLabel={`Confirmation code ${sas.split('').join(' ')}`}>
-            {sas}
+            style={styles.code}
+            accessibilityLabel={`Confirmation code ${code.replace('-', '').split('').join(' ')}`}>
+            {code}
           </Text>
+          <View style={styles.phone}>
+            <Text variant="label" color={theme.colors.textSecondary}>
+              Your phone
+            </Text>
+            <Text variant="mono" color={theme.colors.text} style={styles.phoneShort}>
+              {shortAddress(mobileAddress)}
+            </Text>
+            <Text variant="caption" color={theme.colors.textMuted} selectable>
+              {mobileAddress}
+            </Text>
+          </View>
         </Card>
         {error !== null ? (
           <Banner variant="warning" title="Couldn’t save">
@@ -362,7 +369,9 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
 const styles = StyleSheet.create({
   stationHeader: {flexDirection: 'row', alignItems: 'center', gap: 12},
   stationText: {flex: 1, minWidth: 0, gap: 2},
-  sasCard: {alignItems: 'center', paddingVertical: 28},
-  sas: {fontSize: 40, letterSpacing: 8, fontWeight: '600'},
+  codeCard: {alignItems: 'center', paddingVertical: 28, gap: 20},
+  code: {fontSize: 32, letterSpacing: 4, fontWeight: '600'},
+  phone: {alignItems: 'center', gap: 4},
+  phoneShort: {fontSize: 22, fontWeight: '600'},
   centered: {textAlign: 'center'},
 });
