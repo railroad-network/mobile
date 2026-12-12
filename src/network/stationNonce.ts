@@ -1,30 +1,14 @@
 /**
- * Per-station request nonces for the authenticated channel (T1.3.4).
+ * Per-station request nonces for the authenticated channel (ADR-0008).
  *
  * Every request a mobile sends over the channel carries a nonce that must be
  * **strictly greater** than the last the station saw from it; the station
- * rejects anything else as a replay (see the station's `paired.rs`). So the
- * mobile must remember the highest nonce it has used for each station and never
- * reuse one — across app restarts included, or the first request after a restart
- * would collide with a burned nonce and be refused.
- *
- * This is a monotonic counter keyed by station address, persisted through
- * {@link SecureStore}. It is not secret (a counter reveals nothing), so it is
- * stored without a biometric gate, like {@link network/pairedStation}. The
- * counter resets implicitly when a station is re-paired: the station resets its
- * high-water mark to 0 on a fresh pair, and a re-pair that also clears this
- * device's stored nonce (or simply a value that stays ahead) keeps the two in
- * step. To stay safe under races, {@link nextNonce} reads, increments, and
- * writes before the request is sent — a nonce is burned even if the request then
- * fails, which only ever *skips* a value (allowed), never reuses one.
- *
- * The read-modify-write is over a genuinely async store, so two overlapping
- * callers (e.g. a background poll firing while the user sends) could otherwise
- * both load the same high-water mark, both compute the same `+1`, and both send
- * it — the station accepts the first and rejects the second as a replay. Every
- * mutation therefore runs through {@link withLock}, a single in-process promise
- * chain, so reservations can never interleave and no value is ever handed out
- * twice.
+ * rejects anything else as a replay. The station never lowers that high-water
+ * mark, on re-pair or after an unpair (ADR-0008 Clarification, Part B), so the
+ * device must never restart below it either, even after a restore, a recovery,
+ * or a factory reset wiped its own counter. Each nonce is therefore
+ * `max(last + 1, Unix time in milliseconds)`: a device that lost its counter
+ * jumps straight above any mark it set before, with no extra round trip.
  */
 import {SecureStoreKeys} from '../crypto/constants';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
@@ -83,18 +67,20 @@ function withLock<T>(op: () => Promise<T>): Promise<T> {
 }
 
 /**
- * Reserves and returns the next nonce for the station at `address` (the previous
- * high-water mark + 1, starting at 1), persisting it **before** the caller sends
- * the request. Burning it up front means a failed send skips a nonce rather than
- * risking reuse of one the station may already have accepted.
+ * Reserves and returns the next nonce for the station at `address`,
+ * `max(last + 1, now())`, persisting it **before** the caller sends the request.
  */
 export function nextNonce(
   address: string,
   store: SecureStore = getSecureStore(),
+  now: () => number = Date.now,
 ): Promise<number> {
   return withLock(async () => {
     const map = await load(store);
-    const next = (map[address] ?? 0) + 1;
+    const next = Math.max((map[address] ?? 0) + 1, now());
+    if (!Number.isSafeInteger(next)) {
+      throw new Error(`station nonce ${next} is not a safe integer`);
+    }
     map[address] = next;
     await persist(map, store);
     return next;
