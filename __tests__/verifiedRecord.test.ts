@@ -155,6 +155,12 @@ registerRrnCryptoFfi({
   RecoverySession: {create: unused},
   respondToRecovery: unused,
   signedRecordOpen: fakeOpen,
+  pairingNonce: unused,
+  pairingCommitment: unused,
+  pairingStartSignedBytes: unused,
+  pairingOfferSignedBytes: unused,
+  pairingFinishSignedBytes: unused,
+  pairingCode: unused,
 } satisfies RrnCryptoFfi);
 
 function served(v: ProposalVector, overrides: Partial<StationSignedRecord> = {}) {
