@@ -112,8 +112,10 @@ export interface RequestPairingOptions {
  * Resolves to a {@link PairingSuccess} carrying the code to show. It does
  * **not** persist anything: remembering the station is a separate, deliberate
  * step the user takes once the operator has confirmed (see `pairedStation`).
- * Never rejects: every failure is a typed {@link PairingFailure} so the screen
- * can say what to do about it.
+ * Every network or protocol failure is a typed {@link PairingFailure} so the
+ * screen can say what to do about it. It rejects only if signing or a native
+ * crypto call throws, which an unlocked wallet is not expected to do; the
+ * screen's catch handles that case.
  */
 export async function requestPairing(
   station: Station,

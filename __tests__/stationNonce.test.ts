@@ -4,7 +4,7 @@
 import {SecureStoreKeys} from '../src/crypto/constants';
 import type {SecureStore} from '../src/crypto/SecureStore';
 import {utf8ToBytes} from '../src/crypto/utf8';
-import {clearNonce, nextNonce} from '../src/network/stationNonce';
+import {nextNonce} from '../src/network/stationNonce';
 
 const ZERO = () => 0;
 
@@ -69,14 +69,6 @@ describe('stationNonce', () => {
     await nextNonce('rrn1a', store, ZERO);
     // A brand-new call sharing the same backing store must not reuse 1 or 2.
     expect(await nextNonce('rrn1a', store, ZERO)).toBe(3);
-  });
-
-  test('clearing resets the window for a re-pair', async () => {
-    const store = new MemStore();
-    await nextNonce('rrn1a', store, ZERO);
-    await nextNonce('rrn1a', store, ZERO);
-    await clearNonce('rrn1a', store);
-    expect(await nextNonce('rrn1a', store, ZERO)).toBe(1);
   });
 
   test('overlapping reservations never hand out the same value', async () => {

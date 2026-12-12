@@ -7,8 +7,14 @@
  * mark, on re-pair or after an unpair (ADR-0008 Clarification, Part B), so the
  * device must never restart below it either, even after a restore, a recovery,
  * or a factory reset wiped its own counter. Each nonce is therefore
- * `max(last + 1, Unix time in milliseconds)`: a device that lost its counter
- * jumps straight above any mark it set before, with no extra round trip.
+ * `max(last + 1, Unix time in milliseconds)`, so a device that lost its counter
+ * resumes from the clock with no extra round trip. With an honest clock that
+ * lands above any mark it set before, or below it by at most the station's skew
+ * window, which passes within minutes. If the clock ran far ahead while the app
+ * was in use, the mark sits in the future and a device that then loses its
+ * counter is refused as a replay until real time catches up. That fails closed:
+ * a lockout, never a replay (station threat model, "Mobile–station transport",
+ * Replay residual risk).
  */
 import {SecureStoreKeys} from '../crypto/constants';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
@@ -84,23 +90,5 @@ export function nextNonce(
     map[address] = next;
     await persist(map, store);
     return next;
-  });
-}
-
-/**
- * Forgets the nonce counter for `address` — called when unpairing, so a later
- * re-pair starts the window cleanly from 1 (matching the station's reset).
- */
-export function clearNonce(
-  address: string,
-  store: SecureStore = getSecureStore(),
-): Promise<void> {
-  return withLock(async () => {
-    const map = await load(store);
-    if (!(address in map)) {
-      return;
-    }
-    delete map[address];
-    await persist(map, store);
   });
 }
