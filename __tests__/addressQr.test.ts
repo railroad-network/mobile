@@ -34,6 +34,7 @@ const fakeFfi: RrnCryptoFfi = {
   parseShardPayload: () => throwUnused(),
   parseRecoveryRequest: () => throwUnused(),
   respondToRecovery: () => throwUnused(),
+  signedRecordOpen: () => throwUnused(),
   Keypair: {generate: () => throwUnused()},
   Signature: {fromBytes: () => throwUnused()},
   Hash: {of: () => throwUnused()},

@@ -16,6 +16,7 @@
 import * as gen from '../index';
 
 import {
+  RecordOpenError,
   registerRrnCryptoFfi,
   type EncryptedWallet,
   type Hash,
@@ -25,6 +26,7 @@ import {
   type RecoverySession,
   type RrnCryptoFfi,
   type Signature,
+  type VerifiedRecord,
   type WalletContents,
 } from './ffi';
 
@@ -115,6 +117,32 @@ function wrapRecoverySession(session: gen.RecoverySessionLike): RecoverySession 
   };
 }
 
+function toVerifiedRecord(record: gen.VerifiedRecord): VerifiedRecord {
+  if (gen.VerifiedRecord.TransactionProposal.instanceOf(record)) {
+    const p = record.inner;
+    return {
+      tag: 'TransactionProposal',
+      inner: {
+        ...p,
+        amountCenti: Number(p.amountCenti),
+        nonce: Number(p.nonce),
+        proposedAt: Number(p.proposedAt),
+        expiresAt: Number(p.expiresAt),
+      },
+    };
+  }
+  const p = record.inner;
+  return {
+    tag: 'GovernanceProposal',
+    inner: {
+      ...p,
+      emergencyExpiresAt:
+        p.emergencyExpiresAt === undefined ? undefined : Number(p.emergencyExpiresAt),
+      createdAt: Number(p.createdAt),
+    },
+  };
+}
+
 // --- the seam implementation ------------------------------------------------
 
 const nativeFfi: RrnCryptoFfi = {
@@ -181,6 +209,24 @@ const nativeFfi: RrnCryptoFfi = {
         toArrayBuffer(request),
       ),
     );
+  },
+  signedRecordOpen: (kind, body, signer, signature, expectedId) => {
+    let record: gen.VerifiedRecord;
+    try {
+      record = gen.signedRecordOpen(
+        kind,
+        toArrayBuffer(body),
+        toArrayBuffer(signer),
+        toArrayBuffer(signature),
+        toArrayBuffer(expectedId),
+      );
+    } catch (e) {
+      if (gen.RecordError.instanceOf(e)) {
+        throw new RecordOpenError(e.tag);
+      }
+      throw e;
+    }
+    return toVerifiedRecord(record);
   },
 };
 

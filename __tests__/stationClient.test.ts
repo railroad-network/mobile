@@ -613,6 +613,42 @@ describe('StationClient', () => {
     expect(detail.cosigners).toEqual(['rrn1a']);
   });
 
+  test('signedRecord asks for the id and returns the envelope', async () => {
+    const store = await pairedStore();
+    let seen: {method: string; params: string} | null = null;
+    const id = 'dd'.repeat(32);
+    const envelope = {
+      kind: 'rrn.tx.proposal',
+      body_hex: 'a1',
+      signer_hex: 'b2'.repeat(32),
+      signature_hex: 'c3'.repeat(64),
+      seq: 42,
+    };
+    const fetchImpl = (async (_url: string, init: {body: Uint8Array}) => {
+      const {method, params} = readRequest(init.body);
+      seen = {method, params};
+      return okResponse(stationReply(init.body, () => ({result: JSON.stringify(envelope)})));
+    }) as unknown as typeof fetch;
+
+    const record = await clientWith(store, fetchImpl).signedRecord(id);
+    expect(seen).toEqual({method: 'signed_record', params: JSON.stringify({id})});
+    expect(record).toEqual(envelope);
+  });
+
+  test('signedRecord refuses a reply missing a field', async () => {
+    const store = await pairedStore();
+    const fetchImpl = (async (_url: string, init: {body: Uint8Array}) =>
+      okResponse(
+        stationReply(init.body, () => ({
+          result: JSON.stringify({kind: 'rrn.tx.proposal', body_hex: 'a1', seq: 1}),
+        })),
+      )) as unknown as typeof fetch;
+
+    await expect(clientWith(store, fetchImpl).signedRecord('dd'.repeat(32))).rejects.toMatchObject({
+      kind: 'malformed',
+    });
+  });
+
   test('submitCosign posts governance_submit_cosign and returns the count (T1.9.8)', async () => {
     const store = await pairedStore();
     let seenMethod = '';

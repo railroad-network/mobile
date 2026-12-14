@@ -97,6 +97,7 @@ const fakeFfi: RrnCryptoFfi = {
   parseShardPayload: unused,
   parseRecoveryRequest: unused,
   respondToRecovery: unused,
+  signedRecordOpen: unused,
 };
 
 function fakeWallet(address: string): Wallet {
