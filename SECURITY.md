@@ -51,8 +51,12 @@ Every audit report is published, and the threat model states plainly what is
   in-person code comparison, and the opt-in background-sync credential being a
   full-power signing wallet while the device is unlocked.
 
-The phone signs only over records it has verified: it fetches the signed bytes,
-the Rust core recomputes the id and checks the author's signature, and the
-screen shows the decoded fields.
+A confirmation, juror verdict, escalation ballot, vote or co-sign is signed only
+over a record the phone has verified. The phone fetches the signed bytes, the
+Rust core recomputes the id and checks the author's signature, and the screen
+shows the decoded fields. Raising a dispute, responding to one and opening an
+escalation still commit to a transaction id whose meaning comes from the
+station's reply; for those three, a member trusts their station operator at
+signing time.
 
 Thank you for helping keep Railroad Network and its users safe.
