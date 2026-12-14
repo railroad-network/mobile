@@ -209,6 +209,21 @@ test('reading the new version shows it and signs that one', async () => {
   expect(mockSign).toHaveBeenCalledWith(changed);
 });
 
+test('a no-ceremony read between two bodies still shows the change', async () => {
+  const r = await renderScreen();
+  await pollReturns(r, pending({exists: false}));
+  expect(hasText(r, 'No founding ceremony yet')).toBe(true);
+  await pollReturns(
+    r,
+    pending({founding_principles: ['Obey the coordinator'], body_hex: 'ef'.repeat(8)}),
+  );
+
+  expect(hasText(r, 'The charter changed while you were reading it')).toBe(true);
+  expect(hasText(r, 'Mutual aid')).toBe(true);
+  expect(hasText(r, 'Obey the coordinator')).toBe(false);
+  expect(isDisabled(findButton(r, 'Sign the founding charter')!)).toBe(true);
+});
+
 test('signing passes the displayed snapshot to the signer', async () => {
   mockSign.mockResolvedValue({ok: true, pending: pending()});
   const shown = pending();

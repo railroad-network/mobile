@@ -37,6 +37,7 @@ export function SignCharter({navigation}: MainStackScreenProps<'SignCharter'>) {
   const insets = useSafeAreaInsets();
   const identity = useIdentity();
   const pending = usePendingCharter();
+  const [reviewed, setReviewed] = useFirstCeremonyRead(pending.data);
 
   const contentPad = {
     paddingTop: insets.top + theme.spacing.sm,
@@ -82,10 +83,12 @@ export function SignCharter({navigation}: MainStackScreenProps<'SignCharter'>) {
         </Card>
       )}
 
-      {pending.data !== undefined && pending.data.exists && (
+      {pending.data?.exists && reviewed !== undefined && (
         <CeremonyBody
           theme={theme}
           live={pending.data}
+          reviewed={reviewed}
+          onReview={setReviewed}
           ownAddress={identity.data?.address}
           onSigned={() => pending.refetch()}
         />
@@ -94,21 +97,32 @@ export function SignCharter({navigation}: MainStackScreenProps<'SignCharter'>) {
   );
 }
 
+function useFirstCeremonyRead(live: StationPendingCharter | undefined) {
+  const [reviewed, setReviewed] = useState<StationPendingCharter>();
+  if (reviewed === undefined && live?.exists) {
+    setReviewed(live);
+  }
+  return [reviewed, setReviewed] as const;
+}
+
 type CharterStatus = 'ready' | 'changed';
 
 function CeremonyBody({
   theme,
   live,
+  reviewed,
+  onReview,
   ownAddress,
   onSigned,
 }: {
   theme: Theme;
   live: StationPendingCharter;
+  reviewed: StationPendingCharter;
+  onReview: (charter: StationPendingCharter) => void;
   ownAddress: string | undefined;
   onSigned: () => void;
 }) {
   const signCharter = useSignFoundingCharter();
-  const [reviewed, setReviewed] = useState(live);
   const status: CharterStatus = live.body_hex === reviewed.body_hex ? 'ready' : 'changed';
   // Hold the just-signed confirmation locally: the refetch that follows may lag,
   // and if this signature published the charter we want to say so immediately.
@@ -136,7 +150,7 @@ function CeremonyBody({
   }
 
   function readNewVersion() {
-    setReviewed(live);
+    onReview(live);
     setError(null);
   }
 
