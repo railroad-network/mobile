@@ -398,8 +398,15 @@ function useSignedRecord<T>(
     queryFn: async (): Promise<T> => open(await client!.signedRecord(idHex), idHex),
     // Only a record the core opened is cached, and its bytes are fixed by its id.
     staleTime: Infinity,
-    retry: (failures, error) => !(error instanceof RecordUnverifiedError) && failures < 3,
+    retry: (failures, error) => !isFinalRecordReadError(error) && failures < 3,
   });
+}
+
+function isFinalRecordReadError(error: Error): boolean {
+  return (
+    error instanceof RecordUnverifiedError ||
+    (error instanceof StationClientError && error.kind === 'method-error')
+  );
 }
 
 export function useVerifiedProposal(idHex: string): UseQueryResult<VerifiedProposal> {
