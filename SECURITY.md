@@ -51,9 +51,8 @@ Every audit report is published, and the threat model states plainly what is
   in-person code comparison, and the opt-in background-sync credential being a
   full-power signing wallet while the device is unlocked.
 
-Until the app verifies the signed record bytes the station returns, a
-confirmation, verdict, ballot, vote or co-sign commits to an id whose displayed
-meaning comes from the station's reply; a member trusts their station operator
-at signing time.
+The phone signs only over records it has verified: it fetches the signed bytes,
+the Rust core recomputes the id and checks the author's signature, and the
+screen shows the decoded fields.
 
 Thank you for helping keep Railroad Network and its users safe.
