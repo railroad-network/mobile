@@ -37,6 +37,7 @@ import {
   type StationProposalDetail,
   type StationProposalSummary,
   type StationReputation,
+  type StationSignedRecord,
   type StationStatuteSummary,
   type StationTransactionRow,
   type StationVouchCounts,
@@ -58,6 +59,14 @@ import {
   type VoteChoice,
 } from '../wallet/governance';
 import {createSendProposal} from '../wallet/proposal';
+import {
+  confirmRefusal,
+  openGovernanceProposal,
+  openTransactionProposal,
+  RecordUnverifiedError,
+  type VerifiedGovProposal,
+  type VerifiedProposal,
+} from '../wallet/verifiedRecord';
 import {createSignedVouch} from '../wallet/vouch';
 import {saveVouchNickname} from '../wallet/vouchNicknames';
 import {applyDecisions, recordDecision, type Decision} from './decisions';
@@ -376,6 +385,31 @@ export function useProposals(): UseQueryResult<StationProposalSummary[]> {
   });
 }
 
+function useSignedRecord<T>(
+  variant: 'transaction' | 'governance',
+  idHex: string,
+  open: (fetched: StationSignedRecord, idHex: string) => T,
+): UseQueryResult<T> {
+  const client = useStationClient();
+  const {wallet} = useWalletSession();
+  return useQuery({
+    queryKey: [...ledgerKeys.root, 'signedRecord', variant, idHex],
+    enabled: client !== null && wallet !== null,
+    queryFn: async (): Promise<T> => open(await client!.signedRecord(idHex), idHex),
+    // Only a record the core opened is cached, and its bytes are fixed by its id.
+    staleTime: Infinity,
+    retry: (failures, error) => !(error instanceof RecordUnverifiedError) && failures < 3,
+  });
+}
+
+export function useVerifiedProposal(idHex: string): UseQueryResult<VerifiedProposal> {
+  return useSignedRecord('transaction', idHex, openTransactionProposal);
+}
+
+export function useVerifiedGovProposal(idHex: string): UseQueryResult<VerifiedGovProposal> {
+  return useSignedRecord('governance', idHex, openGovernanceProposal);
+}
+
 /**
  * One proposal in full (T1.9.8) for the detail screen: summary, markdown body,
  * and co-signers. Keyed by the proposal id; fetched fresh so a co-sign or vote
@@ -421,19 +455,19 @@ export function useStatutes(): UseQueryResult<StationStatuteSummary[]> {
  * success returns the distinct co-signer count the station now counts.
  */
 export function useCosignProposal(): (
-  proposalId: string,
+  v: VerifiedGovProposal,
 ) => Promise<WriteResult<{cosignerCount: number}>> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
   return useCallback(
-    async proposalId => {
+    async v => {
       if (client === null || wallet === null) {
         return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
       }
       try {
         const cosignedAt = Math.floor(Date.now() / 1000);
-        const cosign = await createSignedCosign(wallet, proposalId, cosignedAt);
+        const cosign = await createSignedCosign(wallet, v.id, cosignedAt);
         const {cosignerCount} = await client.submitCosign(
           cosign.payloadBytes,
           cosign.signature,
@@ -457,20 +491,20 @@ export function useCosignProposal(): (
  * detail screen treats a successful cast as final.
  */
 export function useCastVote(): (
-  proposalId: string,
+  v: VerifiedGovProposal,
   choice: VoteChoice,
 ) => Promise<WriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
   return useCallback(
-    async (proposalId, choice) => {
+    async (v, choice) => {
       if (client === null || wallet === null) {
         return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
       }
       try {
         const castAt = Math.floor(Date.now() / 1000);
-        const vote = await createSignedVote(wallet, proposalId, choice, castAt);
+        const vote = await createSignedVote(wallet, v.id, choice, castAt);
         await client.submitVote(vote.payloadBytes, vote.signature);
         await queryClient.invalidateQueries({queryKey: ledgerKeys.proposals(client.stationAddress)});
         await queryClient.invalidateQueries({queryKey: ledgerKeys.proposal(client.stationAddress)});
@@ -649,20 +683,20 @@ export function useRespondToDispute(): (
  * detail screen treats a successful verdict as final.
  */
 export function useCastVerdict(): (
-  txId: string,
+  v: VerifiedProposal,
   uphold: boolean,
 ) => Promise<WriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
   return useCallback(
-    async (txId, uphold) => {
+    async (v, uphold) => {
       if (client === null || wallet === null) {
         return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
       }
       try {
         const castAt = Math.floor(Date.now() / 1000);
-        const verdict = await createSignedVerdict(wallet, txId, uphold, castAt);
+        const verdict = await createSignedVerdict(wallet, v.id, uphold, castAt);
         await client.submitVerdict(verdict.payloadBytes, verdict.signature);
         await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
         return {ok: true};
@@ -716,20 +750,20 @@ export function useOpenEscalation(): (
  * ballot, so the detail screen treats a successful ballot as final.
  */
 export function useCastEscalationBallot(): (
-  txId: string,
+  v: VerifiedProposal,
   uphold: boolean,
 ) => Promise<WriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
   return useCallback(
-    async (txId, uphold) => {
+    async (v, uphold) => {
       if (client === null || wallet === null) {
         return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
       }
       try {
         const castAt = Math.floor(Date.now() / 1000);
-        const ballot = await createSignedEscalationBallot(wallet, txId, uphold, castAt);
+        const ballot = await createSignedEscalationBallot(wallet, v.id, uphold, castAt);
         await client.submitEscalationBallot(ballot.payloadBytes, ballot.signature);
         await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
         return {ok: true};
@@ -861,7 +895,11 @@ export type WriteResult<T = void> =
   | ({ok: true} & T)
   | {ok: false; error: WriteErrorKind; message: string};
 
-export type WriteErrorKind = StationErrorKind | 'locked' | 'charter-changed';
+export type WriteErrorKind =
+  | StationErrorKind
+  | 'locked'
+  | 'charter-changed'
+  | 'record-unverified';
 
 /**
  * Returns a function that sends a payment: it reads the authoritative ledger
@@ -1008,25 +1046,29 @@ export function useSettleAgreement(): (args: {
  * `confirmed` state until the station reflects it. Rejecting is a purely local
  * decision (see {@link useRecordDecision}) — only confirmation is transmitted.
  */
-export function useConfirmProposal(): (proposalId: string) => Promise<WriteResult> {
+export function useConfirmProposal(): (v: VerifiedProposal) => Promise<WriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const record = useRecordDecision();
   return useCallback(
-    async proposalId => {
+    async v => {
       if (client === null || wallet === null) {
         return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
       }
       try {
         const confirmedAt = Math.floor(Date.now() / 1000);
-        const confirmation = await createConfirmation(wallet, proposalId, confirmedAt);
+        const refusal = confirmRefusal(v, wallet.address, confirmedAt);
+        if (refusal !== undefined) {
+          throw new RecordUnverifiedError(refusal);
+        }
+        const confirmation = await createConfirmation(wallet, v.id, confirmedAt);
         await client.submitSignedRecord(
           'submit_confirmation',
           'signed_confirmation',
           confirmation.payloadBytes,
           confirmation.signature,
         );
-        await record(proposalId, {state: 'confirmed', confirmedAt});
+        await record(v.id, {state: 'confirmed', confirmedAt});
         return {ok: true};
       } catch (e) {
         return asWriteError(e);
@@ -1097,6 +1139,9 @@ export function useSubmitVouch(): (
 function asWriteError(e: unknown): {ok: false; error: WriteErrorKind; message: string} {
   if (e instanceof StationClientError) {
     return {ok: false, error: e.kind, message: e.message};
+  }
+  if (e instanceof RecordUnverifiedError) {
+    return {ok: false, error: 'record-unverified', message: e.reason};
   }
   return {ok: false, error: 'malformed', message: e instanceof Error ? e.message : String(e)};
 }

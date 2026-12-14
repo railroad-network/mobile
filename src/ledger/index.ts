@@ -68,6 +68,8 @@ export {
   useSignFoundingCharter,
   useStatutes,
   useSubmitVouch,
+  useVerifiedGovProposal,
+  useVerifiedProposal,
   useVouchCounts,
   useVouches,
   type Connectivity,

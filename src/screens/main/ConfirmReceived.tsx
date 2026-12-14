@@ -36,31 +36,52 @@ import {
   Text,
 } from '../../components';
 import {
-  isExpired,
+  paymentCopy,
   paymentRole,
   settlementAt,
   shortAddress,
   tierBadge,
-  txPaymentCopy,
   useActivity,
   useConfirmProposal,
   useRecordDecision,
+  useVerifiedProposal,
 } from '../../ledger';
 import {useTheme} from '../../theme';
+import {useWalletSession} from '../../wallet/WalletSession';
+import {
+  confirmRefusal,
+  RecordUnverifiedError,
+  type VerifiedProposal,
+} from '../../wallet/verifiedRecord';
 import type {MainStackScreenProps} from '../../navigation/types';
+import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
 
-type Step = 'detail' | 'confirmed' | 'rejected';
+type Step =
+  | {kind: 'detail'}
+  | {kind: 'confirmed'; v: VerifiedProposal; at: number}
+  | {kind: 'rejected'};
+
+function describe(v: VerifiedProposal) {
+  const counterparty = shortAddress(v.sender);
+  const role = paymentRole({direction: 'in', amountCenti: v.amountCenti});
+  return {
+    counterparty,
+    isRequest: role === 'requesting_from_you',
+    copy: paymentCopy(role, counterparty, v.amountCenti),
+  };
+}
 
 export function ConfirmReceived({route, navigation}: MainStackScreenProps<'ConfirmReceived'>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const {data} = useActivity();
+  const verified = useVerifiedProposal(route.params.id);
+  const {wallet} = useWalletSession();
   const recordDecision = useRecordDecision();
   const confirmProposal = useConfirmProposal();
   const tx = data?.find(t => t.id === route.params.id);
 
-  const [step, setStep] = useState<Step>('detail');
-  const [confirmedAt, setConfirmedAt] = useState(0);
+  const [step, setStep] = useState<Step>({kind: 'detail'});
   const [confirmError, setConfirmError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -86,18 +107,16 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
     );
   }
 
-  const expired = isExpired(tx);
-  const isRequest = paymentRole(tx) === 'requesting_from_you';
-  const copy = txPaymentCopy(tx);
+  const v = verified.data;
 
   async function reject() {
     if (tx === undefined) return;
     await recordDecision(tx.id, {state: 'cancelled', reason: 'rejected_by_receiver'});
-    setStep('rejected');
+    setStep({kind: 'rejected'});
   }
 
-  async function confirmReceipt() {
-    if (tx === undefined || busy) {
+  async function confirmReceipt(proposal: VerifiedProposal) {
+    if (busy) {
       return;
     }
     setBusy(true);
@@ -106,11 +125,10 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
     // and transmits the confirmation with no further prompt. The hook records the
     // local `confirmed` overlay on success.
     const when = Math.floor(Date.now() / 1000);
-    const result = await confirmProposal(tx.id);
+    const result = await confirmProposal(proposal);
     setBusy(false);
     if (result.ok) {
-      setConfirmedAt(when);
-      setStep('confirmed');
+      setStep({kind: 'confirmed', v: proposal, at: when});
       return;
     }
     setConfirmError(
@@ -121,12 +139,17 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   }
 
   // Step: confirmed (success) ------------------------------------------------
-  if (step === 'confirmed') {
+  if (step.kind === 'confirmed') {
+    const {counterparty, isRequest, copy} = describe(step.v);
     // The status block reads the *live* transaction (`useActivity` is refreshed by
     // the station subscribe channel), so if the payment is disputed, voided, or
     // simply settles while this screen is still open, we show its real state
     // instead of counting down to a settlement that may never happen.
-    const settleAt = settlementAt({...tx, confirmedAt});
+    const settleAt = settlementAt({
+      ...tx,
+      confirmedAt: step.at,
+      oracleTier: step.v.effectiveTier,
+    });
     return (
       <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
         <View style={styles.center}>
@@ -135,8 +158,8 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
           </Heading>
           <Text variant="body" color={theme.colors.textSecondary} style={styles.centerText}>
             {isRequest
-              ? `You signed to pay ${copy.magnitude} for “${tx.memo ?? 'this request'}” to ${tx.counterparty}.`
-              : `You signed for “${tx.memo ?? 'this payment'}” from ${tx.counterparty}.`}
+              ? `You signed to pay ${copy.magnitude} for “${step.v.memo ?? 'this request'}” to ${counterparty}.`
+              : `You signed for “${step.v.memo ?? 'this payment'}” from ${counterparty}.`}
           </Text>
         </View>
         {tx.state === 'disputed' ? (
@@ -180,15 +203,18 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   }
 
   // Step: rejected -----------------------------------------------------------
-  if (step === 'rejected') {
+  if (step.kind === 'rejected') {
+    const shown = v === undefined ? undefined : describe(v);
     return (
       <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
         <View style={styles.center}>
           <Heading level="headingLarge">
-            {isRequest ? 'Request declined' : 'Proposal rejected'}
+            {shown?.isRequest ? 'Request declined' : 'Proposal rejected'}
           </Heading>
           <Text variant="body" color={theme.colors.textSecondary} style={styles.centerText}>
-            Nothing moved. {tx.counterparty} can propose again, or you can sort it out in person.
+            {shown === undefined
+              ? 'Nothing moved.'
+              : `Nothing moved. ${shown.counterparty} can propose again, or you can sort it out in person.`}
           </Text>
         </View>
         <Button variant="primary" size="lg" fullWidth onPress={() => navigation.goBack()}>
@@ -199,55 +225,85 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   }
 
   // Step: detail -------------------------------------------------------------
+  if (v === undefined) {
+    return (
+      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+        {back()}
+        {verified.isError ? (
+          <UnverifiedRecordBanner error={verified.error} />
+        ) : (
+          <>
+            <Card>
+              <Text variant="body" color={theme.colors.textSecondary}>
+                Checking the signed proposal…
+              </Text>
+            </Card>
+            <Button variant="primary" size="lg" fullWidth disabled onPress={() => {}}>
+              Checking…
+            </Button>
+          </>
+        )}
+        <Button variant="ghost" size="lg" fullWidth onPress={reject}>
+          Reject
+        </Button>
+      </ScrollView>
+    );
+  }
+
+  const {counterparty, isRequest, copy} = describe(v);
+  const refusal = wallet === null ? undefined : confirmRefusal(v, wallet.address, Date.now() / 1000);
+  const badge = tierBadge(v.effectiveTier);
+
   return (
     <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
       {back()}
       <View style={styles.center}>
-        <Identicon seed={tx.counterpartyAddress} size={56} />
+        <Identicon seed={v.sender} size={56} />
         <Text variant="body" color={theme.colors.textSecondary}>
           {copy.heading}
         </Text>
-        <Amount centi={tx.amountCenti} size="xl" />
-        {tierBadge(tx.oracleTier) !== null && (
-          <Badge variant={tierBadge(tx.oracleTier)!.variant}>
-            {tierBadge(tx.oracleTier)!.label}
-          </Badge>
-        )}
+        <Amount centi={v.amountCenti} size="xl" />
+        {badge !== null && <Badge variant={badge.variant}>{badge.label}</Badge>}
       </View>
       <Card style={{gap: theme.spacing.md}}>
         <Row theme={theme} label="For">
           <Text variant="body" color={theme.colors.text}>
-            {tx.memo !== undefined && tx.memo.length > 0 ? tx.memo : '—'}
+            {v.memo !== undefined && v.memo.length > 0 ? v.memo : '—'}
           </Text>
         </Row>
         <Row theme={theme} label="From">
           <Text variant="mono" color={theme.colors.text}>
-            {shortAddress(tx.counterpartyAddress)}
+            {counterparty}
           </Text>
         </Row>
-        <Row theme={theme} label={expired ? 'Expired' : 'Expires in'}>
-          {expired ? (
+        <Row theme={theme} label={refusal === 'expired' ? 'Expired' : 'Expires in'}>
+          {refusal === 'expired' ? (
             <Text variant="body" color={theme.colors.danger}>
               Expired
             </Text>
           ) : (
-            tx.expiresAt !== undefined && (
-              <Countdown until={tx.expiresAt} color={theme.colors.text} />
-            )
+            <Countdown until={v.expiresAt} color={theme.colors.text} />
           )}
         </Row>
       </Card>
 
-      {expired ? (
+      {refusal === 'expired' ? (
         <Banner variant="warning" title="This proposal expired">
-          It passed its confirmation deadline and can no longer be confirmed. Ask {tx.counterparty}{' '}
+          It passed its confirmation deadline and can no longer be confirmed. Ask {counterparty}{' '}
           to propose it again.
         </Banner>
+      ) : refusal === 'not-addressed-to-you' ? (
+        <>
+          <UnverifiedRecordBanner error={new RecordUnverifiedError('not-addressed-to-you')} />
+          <Button variant="ghost" size="lg" fullWidth onPress={reject}>
+            Reject
+          </Button>
+        </>
       ) : (
         <>
           {isRequest ? (
             <Banner variant="warning" title="This is a request for you to pay">
-              Confirming signs a debit of {copy.magnitude} from your balance to {tx.counterparty}. Only
+              Confirming signs a debit of {copy.magnitude} from your balance to {counterparty}. Only
               pay requests you agreed to.
             </Banner>
           ) : (
@@ -256,7 +312,7 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
               word is part of the ledger.
             </Banner>
           )}
-          {tx.oracleTier === 2 && (
+          {v.effectiveTier === 2 && (
             <Banner variant="warning" title="This one stakes your reputation">
               {isRequest
                 ? 'At this amount, confirming puts your standing behind the payment (Tier 2). Only confirm it if you truly agreed to pay.'
@@ -273,7 +329,8 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
             size="lg"
             fullWidth
             loading={busy}
-            onPress={confirmReceipt}>
+            disabled={wallet === null}
+            onPress={() => confirmReceipt(v)}>
             {isRequest ? `Pay ${copy.magnitude}` : 'All good — I received this'}
           </Button>
           <Button variant="ghost" size="lg" fullWidth onPress={reject}>

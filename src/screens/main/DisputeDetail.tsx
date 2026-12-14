@@ -38,7 +38,10 @@ import {
   type BadgeVariant,
   type BannerVariant,
 } from '../../components';
+import type {UseQueryResult} from '@tanstack/react-query';
+
 import {
+  formatCommons,
   relativeTime,
   shortAddress,
   useCastEscalationBallot,
@@ -47,7 +50,10 @@ import {
   useIdentity,
   useOpenEscalation,
   useRespondToDispute,
+  useVerifiedProposal,
 } from '../../ledger';
+import type {VerifiedProposal} from '../../wallet/verifiedRecord';
+import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
 import {useTheme, type Theme} from '../../theme';
 import type {
   DisputeDetail as DisputeDetailData,
@@ -127,6 +133,7 @@ function DisputeBody({
     ownAddress !== undefined && dispute.responses.some(r => r.responder === ownAddress);
   const seat = dispute.panel.find(p => p.juror === ownAddress);
   const terminal = isTerminal(dispute.resolution);
+  const verified = useVerifiedProposal(dispute.tx_id);
 
   const res = resolutionDisplay(dispute.resolution);
 
@@ -246,6 +253,7 @@ function DisputeBody({
         <EscalationSection
           theme={theme}
           dispute={dispute}
+          verified={verified}
           isParty={isParty}
           onActed={onActed}
         />
@@ -253,6 +261,7 @@ function DisputeBody({
         <DisputeAction
           theme={theme}
           dispute={dispute}
+          verified={verified}
           isCounterparty={isCounterparty}
           hasResponded={hasResponded}
           canRule={seat !== undefined && seat.verdict === 'awaiting'}
@@ -276,6 +285,7 @@ function DisputeBody({
 function DisputeAction({
   theme,
   dispute,
+  verified,
   isCounterparty,
   hasResponded,
   canRule,
@@ -287,6 +297,7 @@ function DisputeAction({
 }: {
   theme: Theme;
   dispute: DisputeDetailData;
+  verified: UseQueryResult<VerifiedProposal>;
   isCounterparty: boolean;
   hasResponded: boolean;
   canRule: boolean;
@@ -322,11 +333,11 @@ function DisputeAction({
     setError(actionErrorMessage('respond', result.error, result.message));
   }
 
-  async function doRule() {
+  async function doRule(v: VerifiedProposal) {
     if (busy || ruling === null) return;
     setBusy(true);
     setError(null);
-    const result = await castVerdict(dispute.tx_id, ruling === 'uphold');
+    const result = await castVerdict(v, ruling === 'uphold');
     setBusy(false);
     if (result.ok) {
       setActed('ruled');
@@ -462,35 +473,40 @@ function DisputeAction({
               Weigh the grievance against the response, then rule. A verdict is
               final — it can’t be changed once cast.
             </Text>
-            <View style={styles.choices}>
-              <ChoiceChip
-                theme={theme}
-                label="Uphold"
-                hint="the dispute"
-                selected={ruling === 'uphold'}
-                onPress={() => setRuling('uphold')}
-              />
-              <ChoiceChip
-                theme={theme}
-                label="Reject"
-                hint="the dispute"
-                selected={ruling === 'reject'}
-                onPress={() => setRuling('reject')}
-              />
-            </View>
-            <Button
-              variant="primary"
-              size="lg"
-              fullWidth
-              loading={busy}
-              disabled={ruling === null}
-              onPress={doRule}>
-              {ruling === null
-                ? 'Pick a verdict'
-                : ruling === 'uphold'
-                  ? 'Cast “Uphold”'
-                  : 'Cast “Reject”'}
-            </Button>
+            <DisputeSubject theme={theme} verified={verified} />
+            {!verified.isError && (
+              <>
+                <View style={styles.choices}>
+                  <ChoiceChip
+                    theme={theme}
+                    label="Uphold"
+                    hint="the dispute"
+                    selected={ruling === 'uphold'}
+                    onPress={() => setRuling('uphold')}
+                  />
+                  <ChoiceChip
+                    theme={theme}
+                    label="Reject"
+                    hint="the dispute"
+                    selected={ruling === 'reject'}
+                    onPress={() => setRuling('reject')}
+                  />
+                </View>
+                <Button
+                  variant="primary"
+                  size="lg"
+                  fullWidth
+                  loading={busy}
+                  disabled={ruling === null || verified.data === undefined}
+                  onPress={() => verified.data !== undefined && doRule(verified.data)}>
+                  {ruling === null
+                    ? 'Pick a verdict'
+                    : ruling === 'uphold'
+                      ? 'Cast “Uphold”'
+                      : 'Cast “Reject”'}
+                </Button>
+              </>
+            )}
           </View>
         </>
       );
@@ -562,11 +578,13 @@ function DisputeAction({
 function EscalationSection({
   theme,
   dispute,
+  verified,
   isParty,
   onActed,
 }: {
   theme: Theme;
   dispute: DisputeDetailData;
+  verified: UseQueryResult<VerifiedProposal>;
   isParty: boolean;
   onActed: () => void;
 }) {
@@ -582,11 +600,11 @@ function EscalationSection({
     return null;
   }
 
-  async function doVote() {
+  async function doVote(v: VerifiedProposal) {
     if (busy || ballot === null) return;
     setBusy(true);
     setError(null);
-    const result = await castBallot(dispute.tx_id, ballot === 'uphold');
+    const result = await castBallot(v, ballot === 'uphold');
     setBusy(false);
     if (result.ok) {
       setActed('voted');
@@ -672,38 +690,89 @@ function EscalationSection({
             Uphold the dispute, or reject it and let the transaction stand. A
             ballot is final.
           </Text>
-          <View style={styles.choices}>
-            <ChoiceChip
-              theme={theme}
-              label="Uphold"
-              hint="the dispute"
-              selected={ballot === 'uphold'}
-              onPress={() => setBallot('uphold')}
-            />
-            <ChoiceChip
-              theme={theme}
-              label="Reject"
-              hint="the dispute"
-              selected={ballot === 'reject'}
-              onPress={() => setBallot('reject')}
-            />
-          </View>
-          <Button
-            variant="primary"
-            size="lg"
-            fullWidth
-            loading={busy}
-            disabled={ballot === null}
-            onPress={doVote}>
-            {ballot === null
-              ? 'Pick a ballot'
-              : ballot === 'uphold'
-                ? 'Cast “Uphold”'
-                : 'Cast “Reject”'}
-          </Button>
+          <DisputeSubject theme={theme} verified={verified} />
+          {!verified.isError && (
+            <>
+              <View style={styles.choices}>
+                <ChoiceChip
+                  theme={theme}
+                  label="Uphold"
+                  hint="the dispute"
+                  selected={ballot === 'uphold'}
+                  onPress={() => setBallot('uphold')}
+                />
+                <ChoiceChip
+                  theme={theme}
+                  label="Reject"
+                  hint="the dispute"
+                  selected={ballot === 'reject'}
+                  onPress={() => setBallot('reject')}
+                />
+              </View>
+              <Button
+                variant="primary"
+                size="lg"
+                fullWidth
+                loading={busy}
+                disabled={ballot === null || verified.data === undefined}
+                onPress={() => verified.data !== undefined && doVote(verified.data)}>
+                {ballot === null
+                  ? 'Pick a ballot'
+                  : ballot === 'uphold'
+                    ? 'Cast “Uphold”'
+                    : 'Cast “Reject”'}
+              </Button>
+            </>
+          )}
         </View>
       )}
     </>
+  );
+}
+
+function DisputeSubject({
+  theme,
+  verified,
+}: {
+  theme: Theme;
+  verified: UseQueryResult<VerifiedProposal>;
+}) {
+  if (verified.isError) {
+    return <UnverifiedRecordBanner error={verified.error} />;
+  }
+  const v = verified.data;
+  if (v === undefined) {
+    return (
+      <Card>
+        <Text variant="body" color={theme.colors.textSecondary}>
+          Checking the signed transaction…
+        </Text>
+      </Card>
+    );
+  }
+  const [payer, payee] = v.amountCenti < 0 ? [v.receiver, v.sender] : [v.sender, v.receiver];
+  const rows: [string, string][] = [
+    ['Amount', formatCommons(Math.abs(v.amountCenti))],
+    ['Payer', shortAddress(payer)],
+    ['Payee', shortAddress(payee)],
+    ['For', v.memo !== undefined && v.memo.length > 0 ? v.memo : '—'],
+  ];
+  return (
+    <Card style={{gap: theme.spacing.sm}}>
+      <Text variant="label" color={theme.colors.text}>
+        What this dispute is about
+      </Text>
+      {rows.map(([label, value]) => (
+        <View key={label} style={styles.metaRow}>
+          <Text variant="body" color={theme.colors.textSecondary}>
+            {label}
+          </Text>
+          <Text variant="body" color={theme.colors.text}>
+            {value}
+          </Text>
+        </View>
+      ))}
+    </Card>
   );
 }
 

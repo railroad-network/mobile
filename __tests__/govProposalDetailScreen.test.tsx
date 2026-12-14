@@ -15,6 +15,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {ThemeProvider} from '../src/theme';
 import {GovProposalDetail} from '../src/screens/main/GovProposalDetail';
 import type {StationProposalDetail} from '../src/network/StationClient';
+import {RecordUnverifiedError, type VerifiedGovProposal} from '../src/wallet/verifiedRecord';
 
 const mockProposal: {
   data?: StationProposalDetail;
@@ -25,6 +26,10 @@ const mockProposal: {
 
 const mockCosignFn = jest.fn();
 const mockCastVoteFn = jest.fn();
+let mockVerified: {data?: VerifiedGovProposal; isError: boolean; error: unknown} = {
+  isError: false,
+  error: null,
+};
 
 // Member context feeding ADR-0015 vote eligibility. Default: an established
 // member not in grace, so the phase→action tests below see the ballot as before.
@@ -40,6 +45,7 @@ jest.mock('../src/ledger', () => ({
   useCastVote: () => mockCastVoteFn,
   useIdentity: () => mockIdentity,
   useReputation: () => mockReputation,
+  useVerifiedGovProposal: () => mockVerified,
 }));
 
 const metrics = {
@@ -75,6 +81,18 @@ function detail(overrides: Partial<StationProposalDetail> = {}): StationProposal
     cosigners: ['rrn1a', 'rrn1b', 'rrn1c'],
     ...overrides,
   };
+}
+
+function verifiedGov(overrides: Partial<VerifiedGovProposal> = {}): VerifiedGovProposal {
+  return {
+    id: 'aa'.repeat(32),
+    author: 'rrn1qauthorabcdefghijklmnop',
+    title: 'Adopt a quiet-hours norm',
+    body: 'The full text of the proposal.',
+    kind: 'statute',
+    createdAt: Math.floor(Date.now() / 1000) - 3600,
+    ...overrides,
+  } as VerifiedGovProposal;
 }
 
 let current: Renderer | undefined;
@@ -148,6 +166,7 @@ beforeEach(() => {
     bootstrap: {inGrace: false, established: 5, threshold: 3},
   };
   mockReputation.data = {band: 'Member'};
+  mockVerified = {data: verifiedGov(), isError: false, error: null};
 });
 
 test('a deliberating, unpublished proposal offers co-sign — not voting', async () => {
@@ -196,7 +215,7 @@ test('casting a vote takes two taps and records success', async () => {
   await press(pressableByLabel(r, 'Yes').onPress);
   await press(pressableByLabel(r, 'Cast “Yes”').onPress);
 
-  expect(mockCastVoteFn).toHaveBeenCalledWith('aa'.repeat(32), 'yes');
+  expect(mockCastVoteFn).toHaveBeenCalledWith(mockVerified.data, 'yes');
   expect(hasText(r, 'Vote cast')).toBe(true);
 });
 
@@ -217,7 +236,7 @@ test('co-signing calls the hook and confirms', async () => {
   mockCosignFn.mockResolvedValue({ok: true, cosignerCount: 2});
   const r = await renderDetail();
   await press(pressableByLabel(r, 'Co-sign this proposal').onPress);
-  expect(mockCosignFn).toHaveBeenCalledWith('aa'.repeat(32));
+  expect(mockCosignFn).toHaveBeenCalledWith(mockVerified.data);
   expect(hasText(r, 'Co-signed')).toBe(true);
 });
 
@@ -296,4 +315,61 @@ test('a New member is not offered a co-sign under grace either', async () => {
   const r = await renderDetail();
   expect(hasText(r, 'Co-sign this proposal')).toBe(false);
   expect(hasText(r, 'Founders decide for now')).toBe(true);
+});
+
+test('vote and co-sign render from the verified proposal and refuse without it', async () => {
+  mockProposal.data = detail({title: 'Station title', body: 'Station body', kind: 'statute'});
+  mockVerified.data = verifiedGov({
+    title: 'Signed title',
+    body: 'Signed body',
+    kind: 'administrative_rule',
+    scope: 'tool library',
+  });
+  mockCastVoteFn.mockResolvedValue({ok: true});
+  let r = await renderDetail();
+  expect(hasText(r, 'Signed title')).toBe(true);
+  expect(hasText(r, 'Signed body')).toBe(true);
+  expect(hasText(r, 'scope: tool library')).toBe(true);
+  expect(hasText(r, 'Admin rule')).toBe(true);
+  expect(hasText(r, 'Station title')).toBe(false);
+  expect(hasText(r, 'Station body')).toBe(false);
+  await press(pressableByLabel(r, 'Yes').onPress);
+  await press(pressableByLabel(r, 'Cast “Yes”').onPress);
+  expect(mockCastVoteFn).toHaveBeenCalledWith(mockVerified.data, 'yes');
+  act(() => r.unmount());
+
+  for (const error of [
+    new Error('method not found: signed_record'),
+    new RecordUnverifiedError('SignerNotAuthor'),
+  ]) {
+    mockVerified = {data: undefined, isError: true, error};
+    for (const data of [
+      detail({phase: 'voting', published: true}),
+      detail({phase: 'deliberation', published: false, cosigner_count: 1}),
+    ]) {
+      mockProposal.data = data;
+      r = await renderDetail();
+      expect(hasText(r, 'This couldn’t be checked')).toBe(true);
+      expect(hasText(r, 'Station title')).toBe(false);
+      expect(hasText(r, 'Cast your vote')).toBe(false);
+      expect(hasText(r, 'Co-sign this proposal')).toBe(false);
+      act(() => r.unmount());
+    }
+  }
+  expect(mockCastVoteFn).toHaveBeenCalledTimes(1);
+  expect(mockCosignFn).not.toHaveBeenCalled();
+});
+
+test('a charter amendment says it replaces the charter', async () => {
+  mockVerified.data = verifiedGov({kind: 'charter_amendment'});
+  const r = await renderDetail();
+  expect(hasText(r, 'This proposal replaces the charter.')).toBe(true);
+});
+
+test('while the proposal is being checked, co-sign is disabled', async () => {
+  mockVerified = {data: undefined, isError: false, error: null};
+  mockProposal.data = detail({phase: 'deliberation', published: false, cosigner_count: 1});
+  const r = await renderDetail();
+  expect(hasText(r, 'Checking the signed proposal')).toBe(true);
+  expect(pressableByLabel(r, 'Co-sign this proposal').onPress).toBeUndefined();
 });
