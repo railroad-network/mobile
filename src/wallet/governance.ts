@@ -198,7 +198,7 @@ export class CharterBodyMismatchError extends Error {
 }
 
 /**
- * Reconstructs the genesis Charter body the founding ceremony fixed
+ * Reconstructs the genesis Charter body in `pending`
  * ({@link StationPendingCharter}) as canonical dCBOR, signs it with `wallet`,
  * and returns the raw signature to submit (`StationClient.submitCharterSignature`).
  *
@@ -209,8 +209,7 @@ export class CharterBodyMismatchError extends Error {
  * each founder's raw 32-byte public key (decoded from its `rrn1…` address).
  * `previous_hash` is omitted at genesis. Because the station's read surface does
  * not echo the rule blocks, we **assert** the reconstructed bytes hash to the
- * ceremony's `body_hex` and throw {@link CharterBodyMismatchError} on any drift,
- * so a founder never signs a body that differs from the one being ratified.
+ * ceremony's `body_hex` and throw {@link CharterBodyMismatchError} on any drift.
  *
  * The wallet's secret never leaves Rust — signing goes through {@link Wallet.sign}.
  */

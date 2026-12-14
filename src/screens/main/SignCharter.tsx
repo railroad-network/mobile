@@ -10,12 +10,13 @@
  * screen is where a phone founder reads the body being ratified and adds their
  * signature; the Charter publishes once `ceil(founders × 0.75)` have signed.
  *
- * The body is rebuilt and verified against the ceremony's `body_hex` before
- * signing (see {@link createSignedCharterSignature}), so a founder can never sign
- * a body that differs from the one on offer. The read surface tells us who has
- * signed, so the screen knows this member's exact state — not yet a founder here,
- * already signed and waiting, or the one signature that publishes it — and shows
- * the right thing without guessing.
+ * The founder signs the body shown on this screen: it is rebuilt and checked
+ * against the `body_hex` of the read on screen, and signing is refused if the
+ * station's current body differs. A poll that brings a different body does not
+ * replace the one on screen until the founder asks to read it. The read surface
+ * tells us who has signed, so the screen knows this member's exact state — not
+ * yet a founder here, already signed and waiting, or the one signature that
+ * publishes it — and shows the right thing without guessing.
  */
 import {useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
@@ -23,7 +24,6 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Badge, Banner, Button, Card, ScreenHeader, Text} from '../../components';
 import {
-  shortAddress,
   useIdentity,
   usePendingCharter,
   useSignFoundingCharter,
@@ -85,7 +85,7 @@ export function SignCharter({navigation}: MainStackScreenProps<'SignCharter'>) {
       {pending.data !== undefined && pending.data.exists && (
         <CeremonyBody
           theme={theme}
-          pending={pending.data}
+          live={pending.data}
           ownAddress={identity.data?.address}
           onSigned={() => pending.refetch()}
         />
@@ -94,34 +94,38 @@ export function SignCharter({navigation}: MainStackScreenProps<'SignCharter'>) {
   );
 }
 
+type CharterStatus = 'ready' | 'changed';
+
 function CeremonyBody({
   theme,
-  pending,
+  live,
   ownAddress,
   onSigned,
 }: {
   theme: Theme;
-  pending: StationPendingCharter;
+  live: StationPendingCharter;
   ownAddress: string | undefined;
   onSigned: () => void;
 }) {
   const signCharter = useSignFoundingCharter();
+  const [reviewed, setReviewed] = useState(live);
+  const status: CharterStatus = live.body_hex === reviewed.body_hex ? 'ready' : 'changed';
   // Hold the just-signed confirmation locally: the refetch that follows may lag,
   // and if this signature published the charter we want to say so immediately.
   const [justSigned, setJustSigned] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isFounder = ownAddress !== undefined && pending.founders.includes(ownAddress);
+  const isFounder = ownAddress !== undefined && reviewed.founders.includes(ownAddress);
   const alreadySigned =
-    ownAddress !== undefined && pending.signed_founders.includes(ownAddress);
-  const published = pending.published;
+    ownAddress !== undefined && live.signed_founders.includes(ownAddress);
+  const published = live.published;
 
   async function doSign() {
-    if (busy) return;
+    if (busy || status !== 'ready') return;
     setBusy(true);
     setError(null);
-    const result = await signCharter();
+    const result = await signCharter(reviewed);
     setBusy(false);
     if (result.ok) {
       setJustSigned(true);
@@ -131,11 +135,16 @@ function CeremonyBody({
     setError(signErrorMessage(result.error, result.message));
   }
 
+  function readNewVersion() {
+    setReviewed(live);
+    setError(null);
+  }
+
   return (
     <>
       <View style={{gap: theme.spacing.sm}}>
         <View style={styles.badges}>
-          <Badge variant="neutral" size="sm">{`v${pending.version}`}</Badge>
+          <Badge variant="neutral" size="sm">{`v${reviewed.version}`}</Badge>
           {published ? (
             <Badge variant="success" size="sm">
               Ratified
@@ -147,7 +156,7 @@ function CeremonyBody({
           )}
         </View>
         <Text variant="headingMedium" color={theme.colors.text}>
-          {pending.community_id}
+          {reviewed.community_id}
         </Text>
         <Text variant="caption" color={theme.colors.textMuted}>
           A community’s constitution. Its founders authorize it by each signing
@@ -155,18 +164,18 @@ function CeremonyBody({
         </Text>
       </View>
 
-      {pending.founding_principles.length > 0 && (
+      {reviewed.founding_principles.length > 0 && (
         <Card style={{gap: theme.spacing.xs}}>
           <CharterList
             theme={theme}
             title="Founding principles"
-            items={pending.founding_principles}
+            items={reviewed.founding_principles}
           />
         </Card>
       )}
-      {pending.rights_floor.length > 0 && (
+      {reviewed.rights_floor.length > 0 && (
         <Card style={{gap: theme.spacing.xs}}>
-          <CharterList theme={theme} title="Rights floor" items={pending.rights_floor} />
+          <CharterList theme={theme} title="Rights floor" items={reviewed.rights_floor} />
         </Card>
       )}
 
@@ -177,22 +186,22 @@ function CeremonyBody({
             Signatures
           </Text>
           <Text variant="body" color={theme.colors.text}>
-            {pending.signed_founders.length} of {pending.threshold} needed
+            {live.signed_founders.length} of {live.threshold} needed
           </Text>
         </View>
         <Text variant="caption" color={theme.colors.textSecondary}>
-          Founded by {pending.founders.length}{' '}
-          {pending.founders.length === 1 ? 'member' : 'members'}; it publishes once{' '}
-          {pending.threshold} have signed.
+          Founded by {reviewed.founders.length}{' '}
+          {reviewed.founders.length === 1 ? 'member' : 'members'}; it publishes once{' '}
+          {live.threshold} have signed.
         </Text>
         <View style={{gap: theme.spacing.xs}}>
-          {pending.founders.map(f => {
-            const signed = pending.signed_founders.includes(f);
+          {reviewed.founders.map(f => {
+            const signed = live.signed_founders.includes(f);
             const isYou = ownAddress !== undefined && f === ownAddress;
             return (
               <View key={f} style={styles.metaRow}>
-                <Text variant="body" color={theme.colors.text}>
-                  {shortAddress(f)}
+                <Text variant="mono" color={theme.colors.text} selectable style={styles.founder}>
+                  {f}
                   {isYou ? ' (you)' : ''}
                 </Text>
                 <Text
@@ -205,6 +214,20 @@ function CeremonyBody({
           })}
         </View>
       </Card>
+
+      {status === 'changed' && (
+        <Banner
+          variant="danger"
+          title="The charter changed while you were reading it"
+          action={
+            <Button variant="secondary" size="sm" onPress={readNewVersion}>
+              Read the new version
+            </Button>
+          }>
+          The station is now collecting signatures on a different charter. Read it
+          before you sign.
+        </Banner>
+      )}
 
       {error !== null && (
         <Banner variant="danger" title="That didn’t go through">
@@ -233,7 +256,7 @@ function CeremonyBody({
       return (
         <Banner variant="success" title="Your signature is in">
           Waiting for the other founders. The charter publishes once{' '}
-          {pending.threshold} have signed.
+          {live.threshold} have signed.
         </Banner>
       );
     }
@@ -247,7 +270,13 @@ function CeremonyBody({
             whose principles and rights you stand behind — it’s the community’s
             constitution.
           </Banner>
-          <Button variant="primary" size="lg" fullWidth loading={busy} onPress={doSign}>
+          <Button
+            variant="primary"
+            size="lg"
+            fullWidth
+            loading={busy}
+            disabled={status !== 'ready'}
+            onPress={doSign}>
             Sign the founding charter
           </Button>
         </>
@@ -298,6 +327,9 @@ function signErrorMessage(error: string, message: string): string {
   if (error === 'unreachable') {
     return 'Couldn’t reach your station. Connect to it and try again.';
   }
+  if (error === 'charter-changed') {
+    return message;
+  }
   if (/already/i.test(message)) {
     return 'You’ve already signed this charter.';
   }
@@ -318,6 +350,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
+  founder: {flexShrink: 1},
   bulletRow: {flexDirection: 'row', gap: 8},
   bulletText: {flex: 1},
 });
