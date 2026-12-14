@@ -19,6 +19,10 @@
  * exist so the mobile code type-checks before the native bindings are wired,
  * and the generated classes structurally satisfy them.
  */
+import type {
+  RecordError_Tags,
+  VerifiedRecord as GeneratedVerifiedRecord,
+} from '../generated/rrn_mobile_ffi';
 
 /** Opaque handle to an Ed25519 public key (a native object). */
 export interface PublicKey {
@@ -181,6 +185,35 @@ export interface RecoveryPackage {
   shardPayload(index: number): Uint8Array;
 }
 
+type WithNumbers<T> = {
+  readonly [K in keyof T]: T[K] extends bigint
+    ? number
+    : T[K] extends bigint | undefined
+      ? number | undefined
+      : T[K];
+};
+
+export type VerifiedTransactionFields = WithNumbers<
+  InstanceType<(typeof GeneratedVerifiedRecord)['TransactionProposal']>['inner']
+>;
+
+export type VerifiedGovernanceFields = WithNumbers<
+  InstanceType<(typeof GeneratedVerifiedRecord)['GovernanceProposal']>['inner']
+>;
+
+export type VerifiedRecord =
+  | {tag: 'TransactionProposal'; inner: VerifiedTransactionFields}
+  | {tag: 'GovernanceProposal'; inner: VerifiedGovernanceFields};
+
+export type RecordErrorName = `${RecordError_Tags}`;
+
+export class RecordOpenError extends Error {
+  constructor(readonly reason: RecordErrorName) {
+    super(`the core refused the record: ${reason}`);
+    this.name = 'RecordOpenError';
+  }
+}
+
 /**
  * The native module surface. Mirrors the shape uniffi generates: static
  * constructors grouped under each type, plus free functions. Fallible
@@ -262,6 +295,20 @@ export interface RrnCryptoFfi {
     storedShardPayload: Uint8Array,
     request: Uint8Array,
   ): Uint8Array;
+  /**
+   * Opens a record the station's `signed_record` read served, before the phone
+   * signs over its id. Returns the record's fields only if `body` hashes to
+   * `expectedId`, decodes as `kind`, carries a valid `signature`, and `signer`
+   * is the record's sender (a transaction proposal) or author (a governance
+   * proposal). Throws {@link RecordOpenError} otherwise.
+   */
+  signedRecordOpen(
+    kind: string,
+    body: Uint8Array,
+    signer: Uint8Array,
+    signature: Uint8Array,
+    expectedId: Uint8Array,
+  ): VerifiedRecord;
 }
 
 let registered: RrnCryptoFfi | null = null;

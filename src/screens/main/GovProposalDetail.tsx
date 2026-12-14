@@ -42,6 +42,7 @@ import {
   useIdentity,
   useProposal,
   useReputation,
+  useVerifiedGovProposal,
 } from '../../ledger';
 import type {VoteChoice} from '../../wallet/governance';
 import {
@@ -54,6 +55,8 @@ import {
 import {useTheme, type Theme} from '../../theme';
 import type {StationProposalDetail} from '../../network/StationClient';
 import type {MainStackScreenProps} from '../../navigation/types';
+import type {VerifiedGovProposal} from '../../wallet/verifiedRecord';
+import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
 
 /** Local step after a successful write, so the screen reflects it before refetch. */
 type Acted = 'none' | 'cosigned' | 'voted';
@@ -144,6 +147,8 @@ function ProposalBody({
 }) {
   const cosign = useCosignProposal();
   const castVote = useCastVote();
+  const verified = useVerifiedGovProposal(proposal.proposal_id);
+  const v = verified.data;
 
   const [acted, setActed] = useState<Acted>('none');
   const [choice, setChoice] = useState<VoteChoice | null>(null);
@@ -156,11 +161,11 @@ function ProposalBody({
   const phaseAction = proposalAction(proposal);
   const action = eligible ? phaseAction : 'none';
 
-  async function doCosign() {
+  async function doCosign(signed: VerifiedGovProposal) {
     if (busy) return;
     setBusy(true);
     setError(null);
-    const result = await cosign(proposal.proposal_id);
+    const result = await cosign(signed);
     setBusy(false);
     if (result.ok) {
       setActed('cosigned');
@@ -170,11 +175,11 @@ function ProposalBody({
     setError(cosignErrorMessage(result.error, result.message));
   }
 
-  async function doVote() {
+  async function doVote(signed: VerifiedGovProposal) {
     if (busy || choice === null) return;
     setBusy(true);
     setError(null);
-    const result = await castVote(proposal.proposal_id, choice);
+    const result = await castVote(signed, choice);
     setBusy(false);
     if (result.ok) {
       setActed('voted');
@@ -188,28 +193,48 @@ function ProposalBody({
     <>
       <View style={{gap: theme.spacing.sm}}>
         <View style={styles.badges}>
-          <Badge variant="neutral" size="sm">
-            {kindLabel(proposal.kind)}
-          </Badge>
+          {v !== undefined && (
+            <Badge variant="neutral" size="sm">
+              {kindLabel(v.kind)}
+            </Badge>
+          )}
           <Badge variant={phase.variant} size="sm">
             {phase.label}
           </Badge>
         </View>
-        <Text variant="headingMedium" color={theme.colors.text}>
-          {proposal.title}
-        </Text>
-        <Text variant="caption" color={theme.colors.textMuted}>
-          Proposed by {shortAddress(proposal.author)} ·{' '}
-          {relativeTime(proposal.created_at)}
-          {proposal.scope !== undefined ? ` · scope: ${proposal.scope}` : ''}
-        </Text>
+        {v !== undefined && (
+          <>
+            <Text variant="headingMedium" color={theme.colors.text}>
+              {v.title}
+            </Text>
+            <Text variant="caption" color={theme.colors.textMuted}>
+              Proposed by {shortAddress(v.author)} · {relativeTime(proposal.created_at)}
+              {v.scope !== undefined ? ` · scope: ${v.scope}` : ''}
+            </Text>
+          </>
+        )}
       </View>
 
-      <Card>
-        <Text variant="body" color={theme.colors.text}>
-          {proposal.body.trim().length > 0 ? proposal.body.trim() : 'No description.'}
-        </Text>
-      </Card>
+      {verified.isError ? (
+        <UnverifiedRecordBanner error={verified.error} />
+      ) : v === undefined ? (
+        <Card>
+          <Text variant="body" color={theme.colors.textSecondary}>
+            Checking the signed proposal…
+          </Text>
+        </Card>
+      ) : (
+        <Card style={{gap: theme.spacing.sm}}>
+          {v.kind === 'charter_amendment' && (
+            <Text variant="label" color={theme.colors.text}>
+              This proposal replaces the charter.
+            </Text>
+          )}
+          <Text variant="body" color={theme.colors.text}>
+            {v.body.trim().length > 0 ? v.body.trim() : 'No description.'}
+          </Text>
+        </Card>
+      )}
 
       {/* Tally + thresholds. */}
       <Card style={{gap: theme.spacing.sm}}>
@@ -298,6 +323,10 @@ function ProposalBody({
       );
     }
 
+    if (verified.isError) {
+      return null;
+    }
+
     if (action === 'cosign') {
       return (
         <>
@@ -305,7 +334,13 @@ function ProposalBody({
             Co-signing endorses it toward the threshold that opens voting. Co-sign
             only proposals you want the community to consider.
           </Banner>
-          <Button variant="primary" size="lg" fullWidth loading={busy} onPress={doCosign}>
+          <Button
+            variant="primary"
+            size="lg"
+            fullWidth
+            loading={busy}
+            disabled={v === undefined}
+            onPress={() => v !== undefined && doCosign(v)}>
             Co-sign this proposal
           </Button>
         </>
@@ -337,8 +372,8 @@ function ProposalBody({
             size="lg"
             fullWidth
             loading={busy}
-            disabled={choice === null}
-            onPress={doVote}>
+            disabled={choice === null || v === undefined}
+            onPress={() => v !== undefined && doVote(v)}>
             {choice === null ? 'Pick a choice' : `Cast “${choiceLabel(choice)}”`}
           </Button>
         </View>

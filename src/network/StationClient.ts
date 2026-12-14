@@ -717,6 +717,21 @@ export class StationClient {
     );
   }
 
+  async signedRecord(id: string): Promise<StationSignedRecord> {
+    const result = await this.call('signed_record', {id});
+    const {kind, body_hex, signer_hex, signature_hex, seq} = result;
+    if (
+      typeof kind !== 'string' ||
+      typeof body_hex !== 'string' ||
+      typeof signer_hex !== 'string' ||
+      typeof signature_hex !== 'string' ||
+      typeof seq !== 'number'
+    ) {
+      throw new StationClientError('malformed', 'signed_record reply is missing a field');
+    }
+    return {kind, body_hex, signer_hex, signature_hex, seq};
+  }
+
   /**
    * `disputes` — every disputed transaction the station knows (T1.10.6), each as
    * a browse row with its live jury tally and the outcome a resolve pass would
@@ -1273,6 +1288,14 @@ export interface StationPendingCharter {
   version: number;
   /** The Charter body's canonical bytes, hex — what each founder signs. */
   body_hex: string;
+}
+
+export interface StationSignedRecord {
+  kind: string;
+  body_hex: string;
+  signer_hex: string;
+  signature_hex: string;
+  seq: number;
 }
 
 /** What a proposal would do (T1.9.8) — the station's `kind` discriminant. */

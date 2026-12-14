@@ -1,0 +1,130 @@
+import React from 'react';
+import ReactTestRenderer, {act} from 'react-test-renderer';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+
+import {
+  RecordOpenError,
+  registerRrnCryptoFfi,
+  type RrnCryptoFfi,
+  type VerifiedRecord,
+} from '../src/crypto/ffi';
+import {useConfirmProposal, useVerifiedProposal} from '../src/ledger/useLedger';
+import {RecordUnverifiedError, type VerifiedProposal} from '../src/wallet/verifiedRecord';
+
+const mockWalletSign = jest.fn();
+const mockClient = {
+  stationAddress: 'rrn1station',
+  submitSignedRecord: jest.fn(),
+  signedRecord: jest.fn(),
+};
+
+jest.mock('../src/wallet/WalletSession', () => ({
+  ...jest.requireActual('../src/wallet/WalletSession'),
+  useWalletSession: () => ({wallet: {address: 'rrn1self', sign: mockWalletSign}}),
+}));
+
+jest.mock('../src/network/useStation', () => ({
+  ...jest.requireActual('../src/network/useStation'),
+  useStationClient: () => mockClient,
+}));
+
+function proposal(overrides: Partial<VerifiedProposal>): VerifiedProposal {
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    id: 'ab'.repeat(32),
+    sender: 'rrn1maria',
+    receiver: 'rrn1self',
+    amountCenti: -2000,
+    effectiveTier: 1,
+    nonce: 1,
+    proposedAt: now - 60,
+    expiresAt: now + 3600,
+    ...overrides,
+  } as VerifiedProposal;
+}
+
+function renderConfirm(): ReturnType<typeof useConfirmProposal> {
+  let confirm!: ReturnType<typeof useConfirmProposal>;
+  function Probe() {
+    confirm = useConfirmProposal();
+    return null;
+  }
+  act(() => {
+    ReactTestRenderer.create(
+      React.createElement(
+        QueryClientProvider,
+        {client: new QueryClient()},
+        React.createElement(Probe),
+      ),
+    );
+  });
+  return confirm;
+}
+
+test('a proposal not addressed to this member is refused before signing', async () => {
+  const result = await renderConfirm()(proposal({receiver: 'rrn1someoneelse'}));
+  expect(result).toMatchObject({ok: false, error: 'record-unverified'});
+  expect(mockWalletSign).not.toHaveBeenCalled();
+  expect(mockClient.submitSignedRecord).not.toHaveBeenCalled();
+});
+
+test('an expired proposal is refused before signing', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  const result = await renderConfirm()(proposal({expiresAt: now - 1}));
+  expect(result).toMatchObject({ok: false, error: 'record-unverified'});
+  expect(mockWalletSign).not.toHaveBeenCalled();
+  expect(mockClient.submitSignedRecord).not.toHaveBeenCalled();
+});
+
+const ID = 'ab'.repeat(32);
+const ENVELOPE = {
+  kind: 'rrn.tx.proposal',
+  body_hex: 'a1',
+  signer_hex: 'b2',
+  signature_hex: 'c3',
+  seq: 1,
+};
+const mockOpen = jest.fn<VerifiedRecord, unknown[]>();
+registerRrnCryptoFfi({signedRecordOpen: mockOpen} as unknown as RrnCryptoFfi);
+
+async function readVerified(): Promise<ReturnType<typeof useVerifiedProposal>> {
+  let result!: ReturnType<typeof useVerifiedProposal>;
+  function Probe() {
+    result = useVerifiedProposal(ID);
+    return null;
+  }
+  const client = new QueryClient({defaultOptions: {queries: {gcTime: Infinity}}});
+  let renderer!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = ReactTestRenderer.create(
+      React.createElement(QueryClientProvider, {client}, React.createElement(Probe)),
+    );
+  });
+  await act(async () => {
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+  act(() => renderer.unmount());
+  client.clear();
+  return result;
+}
+
+test('a record the core opens is served as a verified proposal', async () => {
+  mockClient.signedRecord.mockResolvedValue(ENVELOPE);
+  const inner = proposal({});
+  mockOpen.mockReturnValue({tag: 'TransactionProposal', inner});
+  const result = await readVerified();
+  expect(mockClient.signedRecord).toHaveBeenCalledWith(ID);
+  expect(result.data).toEqual(inner);
+});
+
+test('a record the core refuses is an error, fetched once and not cached as data', async () => {
+  mockClient.signedRecord.mockReset().mockResolvedValue(ENVELOPE);
+  mockOpen.mockImplementation(() => {
+    throw new RecordOpenError('IdMismatch');
+  });
+  const result = await readVerified();
+  expect(result.data).toBeUndefined();
+  expect(result.error).toBeInstanceOf(RecordUnverifiedError);
+  expect((result.error as RecordUnverifiedError).reason).toBe('IdMismatch');
+  expect(mockClient.signedRecord).toHaveBeenCalledTimes(1);
+});

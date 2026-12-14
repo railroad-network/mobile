@@ -16,6 +16,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {ThemeProvider} from '../src/theme';
 import {DisputeDetail} from '../src/screens/main/DisputeDetail';
 import type {DisputeDetail as DisputeDetailData} from '../src/network/StationClient';
+import {RecordUnverifiedError, type VerifiedProposal} from '../src/wallet/verifiedRecord';
 
 const SELF = 'rrn1self0000000000000000000000000000000';
 const OTHER = 'rrn1other000000000000000000000000000000';
@@ -32,6 +33,10 @@ const mockRespondFn = jest.fn();
 const mockCastVerdictFn = jest.fn();
 const mockOpenEscalationFn = jest.fn();
 const mockCastBallotFn = jest.fn();
+let mockVerified: {data?: VerifiedProposal; isError: boolean; error: unknown} = {
+  isError: false,
+  error: null,
+};
 
 jest.mock('../src/ledger', () => ({
   ...jest.requireActual('../src/ledger'),
@@ -41,6 +46,7 @@ jest.mock('../src/ledger', () => ({
   useCastVerdict: () => mockCastVerdictFn,
   useOpenEscalation: () => mockOpenEscalationFn,
   useCastEscalationBallot: () => mockCastBallotFn,
+  useVerifiedProposal: () => mockVerified,
 }));
 
 const metrics = {
@@ -70,6 +76,21 @@ function detail(overrides: Partial<DisputeDetailData> = {}): DisputeDetailData {
     eligible_pool_size: 8,
     ...overrides,
   };
+}
+
+function verifiedRequest(overrides: Partial<VerifiedProposal> = {}): VerifiedProposal {
+  return {
+    id: TX_ID,
+    sender: OTHER,
+    receiver: JUROR2,
+    amountCenti: -2000,
+    memo: 'Firewood delivery',
+    effectiveTier: 1,
+    nonce: 2,
+    proposedAt: 1_700_000_000,
+    expiresAt: 1_700_086_400,
+    ...overrides,
+  } as VerifiedProposal;
 }
 
 let current: Renderer | undefined;
@@ -138,6 +159,7 @@ beforeEach(() => {
   mockCastVerdictFn.mockReset();
   mockOpenEscalationFn.mockReset();
   mockCastBallotFn.mockReset();
+  mockVerified = {data: verifiedRequest(), isError: false, error: null};
 });
 
 /** An open escalation view, as the station's read surface returns it. */
@@ -221,7 +243,7 @@ test('casting a verdict takes two taps and records success', async () => {
   await press(pressableByLabel(r, 'Uphold').onPress);
   await press(pressableByLabel(r, 'Cast “Uphold”').onPress);
 
-  expect(mockCastVerdictFn).toHaveBeenCalledWith(TX_ID, true);
+  expect(mockCastVerdictFn).toHaveBeenCalledWith(mockVerified.data, true);
   expect(hasText(r, 'Verdict cast')).toBe(true);
 });
 
@@ -308,7 +330,7 @@ test('an eligible non-party member is offered an escalation ballot', async () =>
   await press(pressableByLabel(r, 'Uphold').onPress);
   await press(pressableByLabel(r, 'Cast “Uphold”').onPress);
 
-  expect(mockCastBallotFn).toHaveBeenCalledWith(TX_ID, true);
+  expect(mockCastBallotFn).toHaveBeenCalledWith(mockVerified.data, true);
   expect(hasText(r, 'Ballot cast')).toBe(true);
 });
 
@@ -386,4 +408,83 @@ test('an open escalation shows its live standing at a glance', async () => {
   });
   const r = await renderDetail();
   expect(hasText(r, 'Leaning: uphold')).toBe(true);
+});
+
+const jurorDetail = () =>
+  detail({
+    sender: OTHER,
+    receiver: JUROR2,
+    raiser: OTHER,
+    panel: [{juror: SELF, seated_at: 1, verdict: 'awaiting'}],
+  });
+
+const voterDetail = () =>
+  detail({
+    sender: OTHER,
+    receiver: JUROR2,
+    raiser: OTHER,
+    resolution: 'escalation_pending',
+    escalation: escalation({reason: 'cannot_seat'}),
+  });
+
+test('a juror sees the verified amount before ruling', async () => {
+  mockCastVerdictFn.mockResolvedValue({ok: true});
+  mockDispute.data = jurorDetail();
+  const r = await renderDetail();
+
+  expect(hasText(r, 'What this dispute is about')).toBe(true);
+  expect(hasText(r, '20.00')).toBe(true);
+  expect(hasText(r, 'Firewood delivery')).toBe(true);
+  const row = (label: string) =>
+    r.root.findAll(
+      n =>
+        (n.type as unknown as string) === 'View' &&
+        n.children.length === 2 &&
+        textOf(n).startsWith(label),
+    )[0];
+  expect(textOf(row('Payer'))).toContain('rrn1juror');
+  expect(textOf(row('Payee'))).toContain('rrn1other');
+
+  await press(pressableByLabel(r, 'Reject').onPress);
+  await press(pressableByLabel(r, 'Cast “Reject”').onPress);
+  expect(mockCastVerdictFn).toHaveBeenCalledWith(mockVerified.data, false);
+});
+
+test('a voter sees the verified amount before casting a ballot', async () => {
+  mockDispute.data = voterDetail();
+  const r = await renderDetail();
+  expect(hasText(r, 'Cast your ballot')).toBe(true);
+  expect(hasText(r, 'What this dispute is about')).toBe(true);
+  expect(hasText(r, '20.00')).toBe(true);
+});
+
+test('no verdict or ballot without a verified record', async () => {
+  for (const error of [
+    new Error('method not found: signed_record'),
+    new RecordUnverifiedError('BadSignature'),
+    new RecordUnverifiedError('wrong-variant'),
+  ]) {
+    mockVerified = {data: undefined, isError: true, error};
+    for (const data of [jurorDetail(), voterDetail()]) {
+      mockDispute.data = data;
+      const r = await renderDetail();
+      expect(hasText(r, 'This couldn’t be checked')).toBe(true);
+      expect(hasText(r, 'What this dispute is about')).toBe(false);
+      expect(pressableByLabel(r, 'Uphold').onPress).toBeUndefined();
+      expect(pressableByLabel(r, 'Pick a verdict').onPress).toBeUndefined();
+      expect(pressableByLabel(r, 'Pick a ballot').onPress).toBeUndefined();
+      act(() => r.unmount());
+    }
+  }
+  expect(mockCastVerdictFn).not.toHaveBeenCalled();
+  expect(mockCastBallotFn).not.toHaveBeenCalled();
+});
+
+test('while the record is being checked, a ruling cannot be cast', async () => {
+  mockVerified = {data: undefined, isError: false, error: null};
+  mockDispute.data = jurorDetail();
+  const r = await renderDetail();
+  expect(hasText(r, 'Checking the signed transaction')).toBe(true);
+  await press(pressableByLabel(r, 'Uphold').onPress);
+  expect(pressableByLabel(r, 'Cast “Uphold”').onPress).toBeUndefined();
 });
