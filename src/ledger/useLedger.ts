@@ -485,38 +485,48 @@ export function useCastVote(): (
 
 /**
  * Returns a function that signs the genesis Charter as a founder in a
- * distributed founding ceremony: it reads the ceremony's current body fresh,
- * rebuilds and signs that exact body on-device
- * ({@link createSignedCharterSignature}, which fails safe if the reconstructed
- * body drifts from the station's `body_hex`), and submits only the signature. On
- * success it returns the updated ceremony state (so the caller can show progress
- * or the just-published Charter) and refreshes the ceremony and Charter reads.
- * Online-only — the signature is made at submit time against the live body.
+ * distributed founding ceremony, over `reviewed`: the ceremony read the founder
+ * has on screen. It first re-reads the station's current ceremony and refuses
+ * with `charter-changed`, signing nothing, if that body differs from the one
+ * shown. Otherwise it rebuilds `reviewed` on-device and checks it against
+ * `reviewed.body_hex` ({@link createSignedCharterSignature}), signs it, and
+ * submits only the signature. On success it returns the updated ceremony state
+ * and refreshes the ceremony and Charter reads.
  */
-export function useSignFoundingCharter(): () => Promise<
-  WriteResult<{pending: StationPendingCharter}>
-> {
+export function useSignFoundingCharter(): (
+  reviewed: StationPendingCharter,
+) => Promise<WriteResult<{pending: StationPendingCharter}>> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
-  return useCallback(async () => {
-    if (client === null || wallet === null) {
-      return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
-    }
-    try {
-      // Sign the freshest body the station holds, not a possibly-stale one from
-      // the screen — the body is fixed at ceremony start, but re-reading keeps
-      // the drift check honest against exactly what will be verified server-side.
-      const pending = await client.pendingCharter();
-      const signed = await createSignedCharterSignature(wallet, pending);
-      const updated = await client.submitCharterSignature(signed.signature);
-      await queryClient.invalidateQueries({queryKey: ledgerKeys.pendingCharter(client.stationAddress)});
-      await queryClient.invalidateQueries({queryKey: ledgerKeys.charter(client.stationAddress)});
-      return {ok: true, pending: updated};
-    } catch (e) {
-      return asWriteError(e);
-    }
-  }, [client, wallet, queryClient]);
+  return useCallback(
+    async reviewed => {
+      if (client === null || wallet === null) {
+        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+      }
+      try {
+        const current = await client.pendingCharter();
+        if (current.body_hex !== reviewed.body_hex) {
+          await queryClient.invalidateQueries({
+            queryKey: ledgerKeys.pendingCharter(client.stationAddress),
+          });
+          return {
+            ok: false,
+            error: 'charter-changed',
+            message: 'The charter changed on the station — read the new version before signing.',
+          };
+        }
+        const signed = await createSignedCharterSignature(wallet, reviewed);
+        const updated = await client.submitCharterSignature(signed.signature);
+        await queryClient.invalidateQueries({queryKey: ledgerKeys.pendingCharter(client.stationAddress)});
+        await queryClient.invalidateQueries({queryKey: ledgerKeys.charter(client.stationAddress)});
+        return {ok: true, pending: updated};
+      } catch (e) {
+        return asWriteError(e);
+      }
+    },
+    [client, wallet, queryClient],
+  );
 }
 
 /**
@@ -849,7 +859,9 @@ export function useRecordDecision(): (id: string, decision: Decision) => Promise
 /** The outcome of a station write (send / confirm). Never throws to the screen. */
 export type WriteResult<T = void> =
   | ({ok: true} & T)
-  | {ok: false; error: StationErrorKind | 'locked'; message: string};
+  | {ok: false; error: WriteErrorKind; message: string};
+
+export type WriteErrorKind = StationErrorKind | 'locked' | 'charter-changed';
 
 /**
  * Returns a function that sends a payment: it reads the authoritative ledger
@@ -1082,7 +1094,7 @@ export function useSubmitVouch(): (
 }
 
 /** Normalises a thrown error into a typed {@link WriteResult} failure. */
-function asWriteError(e: unknown): {ok: false; error: StationErrorKind | 'locked'; message: string} {
+function asWriteError(e: unknown): {ok: false; error: WriteErrorKind; message: string} {
   if (e instanceof StationClientError) {
     return {ok: false, error: e.kind, message: e.message};
   }

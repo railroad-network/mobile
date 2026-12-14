@@ -58,22 +58,31 @@ function pending(overrides: Partial<StationPendingCharter> = {}): StationPending
   };
 }
 
+const screen = () => (
+  <SafeAreaProvider initialMetrics={metrics}>
+    <ThemeProvider>
+      <SignCharter
+        navigation={{goBack: jest.fn(), navigate: jest.fn()} as any}
+        route={{} as any}
+      />
+    </ThemeProvider>
+  </SafeAreaProvider>
+);
+
 async function renderScreen(): Promise<Renderer> {
   let r!: Renderer;
   await act(async () => {
-    r = ReactTestRenderer.create(
-      <SafeAreaProvider initialMetrics={metrics}>
-        <ThemeProvider>
-          <SignCharter
-            navigation={{goBack: jest.fn(), navigate: jest.fn()} as any}
-            route={{} as any}
-          />
-        </ThemeProvider>
-      </SafeAreaProvider>,
-    );
+    r = ReactTestRenderer.create(screen());
   });
   current = r;
   return r;
+}
+
+async function pollReturns(r: Renderer, data: StationPendingCharter): Promise<void> {
+  mockPending = {...mockPending, data};
+  await act(async () => {
+    r.update(screen());
+  });
 }
 
 function textOf(node: Instance): string {
@@ -87,6 +96,9 @@ const findButton = (r: Renderer, label: string): Instance | undefined =>
     const role = (n.props as {accessibilityRole?: string}).accessibilityRole;
     return role === 'button' && textOf(n).includes(label);
   })[0];
+const isDisabled = (button: Instance): boolean =>
+  (button.props as {accessibilityState?: {disabled?: boolean}}).accessibilityState?.disabled ===
+  true;
 
 afterEach(() => {
   act(() => current?.unmount());
@@ -157,4 +169,126 @@ test('no ceremony under way explains where it starts', async () => {
   mockPending.data = pending({exists: false});
   const r = await renderScreen();
   expect(hasText(r, 'No founding ceremony yet')).toBe(true);
+});
+
+test('a body that changes while reading is not signed', async () => {
+  mockSign.mockResolvedValue({ok: true, pending: pending()});
+  const r = await renderScreen();
+  await pollReturns(
+    r,
+    pending({founding_principles: ['Obey the coordinator'], body_hex: 'ef'.repeat(8)}),
+  );
+
+  expect(hasText(r, 'The charter changed while you were reading it')).toBe(true);
+  expect(hasText(r, 'Mutual aid')).toBe(true);
+  expect(hasText(r, 'Obey the coordinator')).toBe(false);
+  const sign = findButton(r, 'Sign the founding charter')!;
+  expect(isDisabled(sign)).toBe(true);
+  await act(async () => {
+    sign.props.onPress?.();
+  });
+  expect(mockSign).not.toHaveBeenCalled();
+});
+
+test('reading the new version shows it and signs that one', async () => {
+  mockSign.mockResolvedValue({ok: true, pending: pending()});
+  const r = await renderScreen();
+  const changed = pending({founding_principles: ['Obey the coordinator'], body_hex: 'ef'.repeat(8)});
+  await pollReturns(r, changed);
+
+  await act(async () => {
+    findButton(r, 'Read the new version')!.props.onPress();
+  });
+  expect(hasText(r, 'The charter changed while you were reading it')).toBe(false);
+  expect(hasText(r, 'Obey the coordinator')).toBe(true);
+  const sign = findButton(r, 'Sign the founding charter')!;
+  expect(isDisabled(sign)).toBe(false);
+  await act(async () => {
+    sign.props.onPress();
+  });
+  expect(mockSign).toHaveBeenCalledWith(changed);
+});
+
+test('a no-ceremony read between two bodies still shows the change', async () => {
+  const r = await renderScreen();
+  await pollReturns(r, pending({exists: false}));
+  expect(hasText(r, 'No founding ceremony yet')).toBe(true);
+  await pollReturns(
+    r,
+    pending({founding_principles: ['Obey the coordinator'], body_hex: 'ef'.repeat(8)}),
+  );
+
+  expect(hasText(r, 'The charter changed while you were reading it')).toBe(true);
+  expect(hasText(r, 'Mutual aid')).toBe(true);
+  expect(hasText(r, 'Obey the coordinator')).toBe(false);
+  expect(isDisabled(findButton(r, 'Sign the founding charter')!)).toBe(true);
+});
+
+test('the new version cannot be read while a signature is in flight', async () => {
+  let finishSign!: (result: unknown) => void;
+  mockSign.mockReturnValue(new Promise(resolve => (finishSign = resolve)));
+  const r = await renderScreen();
+  await act(async () => {
+    findButton(r, 'Sign the founding charter')!.props.onPress();
+  });
+  await pollReturns(
+    r,
+    pending({founding_principles: ['Obey the coordinator'], body_hex: 'ef'.repeat(8)}),
+  );
+
+  const reread = findButton(r, 'Read the new version')!;
+  expect(isDisabled(reread)).toBe(true);
+  await act(async () => {
+    reread.props.onPress?.();
+  });
+  await act(async () => {
+    finishSign({ok: true, pending: pending()});
+  });
+  expect(hasText(r, 'Your signature is in')).toBe(true);
+  expect(hasText(r, 'Mutual aid')).toBe(true);
+  expect(hasText(r, 'Obey the coordinator')).toBe(false);
+});
+
+test('signing passes the displayed snapshot to the signer', async () => {
+  mockSign.mockResolvedValue({ok: true, pending: pending()});
+  const shown = pending();
+  mockPending.data = shown;
+  const r = await renderScreen();
+  await pollReturns(r, pending({signed_founders: ['rrn1b', 'rrn1c']}));
+  expect(hasText(r, '2 of 3 needed')).toBe(true);
+
+  await act(async () => {
+    findButton(r, 'Sign the founding charter')!.props.onPress();
+  });
+  expect(mockSign).toHaveBeenCalledWith(shown);
+});
+
+test('a station-side body change refuses the signature and says why', async () => {
+  mockSign.mockResolvedValue({
+    ok: false,
+    error: 'charter-changed',
+    message: 'The charter changed on the station — read the new version before signing.',
+  });
+  const r = await renderScreen();
+  await act(async () => {
+    findButton(r, 'Sign the founding charter')!.props.onPress();
+  });
+  expect(hasText(r, 'read the new version before signing')).toBe(true);
+  expect(hasText(r, 'Your signature is in')).toBe(false);
+});
+
+test('founders are shown in full', async () => {
+  const self = `rrn1${'q'.repeat(54)}self`;
+  const other = `rrn1${'p'.repeat(54)}othr`;
+  mockIdentity = {data: {address: self}};
+  mockPending.data = pending({founders: [self, other], signed_founders: [other], threshold: 2});
+  const r = await renderScreen();
+
+  const founderText = (address: string) =>
+    r.root.findAll(
+      n => (n.type as unknown as string) === 'Text' && textOf(n).startsWith(address),
+    )[0];
+  expect(textOf(founderText(self))).toBe(`${self} (you)`);
+  expect(textOf(founderText(other))).toBe(other);
+  expect((founderText(other).props as {selectable?: boolean}).selectable).toBe(true);
 });
