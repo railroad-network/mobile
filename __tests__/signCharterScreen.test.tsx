@@ -224,6 +224,31 @@ test('a no-ceremony read between two bodies still shows the change', async () =>
   expect(isDisabled(findButton(r, 'Sign the founding charter')!)).toBe(true);
 });
 
+test('the new version cannot be read while a signature is in flight', async () => {
+  let finishSign!: (result: unknown) => void;
+  mockSign.mockReturnValue(new Promise(resolve => (finishSign = resolve)));
+  const r = await renderScreen();
+  await act(async () => {
+    findButton(r, 'Sign the founding charter')!.props.onPress();
+  });
+  await pollReturns(
+    r,
+    pending({founding_principles: ['Obey the coordinator'], body_hex: 'ef'.repeat(8)}),
+  );
+
+  const reread = findButton(r, 'Read the new version')!;
+  expect(isDisabled(reread)).toBe(true);
+  await act(async () => {
+    reread.props.onPress?.();
+  });
+  await act(async () => {
+    finishSign({ok: true, pending: pending()});
+  });
+  expect(hasText(r, 'Your signature is in')).toBe(true);
+  expect(hasText(r, 'Mutual aid')).toBe(true);
+  expect(hasText(r, 'Obey the coordinator')).toBe(false);
+});
+
 test('signing passes the displayed snapshot to the signer', async () => {
   mockSign.mockResolvedValue({ok: true, pending: pending()});
   const shown = pending();

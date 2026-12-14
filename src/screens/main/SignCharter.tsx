@@ -234,7 +234,7 @@ function CeremonyBody({
           variant="danger"
           title="The charter changed while you were reading it"
           action={
-            <Button variant="secondary" size="sm" onPress={readNewVersion}>
+            <Button variant="secondary" size="sm" disabled={busy} onPress={readNewVersion}>
               Read the new version
             </Button>
           }>
