@@ -64,7 +64,8 @@ end to end on a physical Android device against a real station:
   takes part in the genesis ceremony without the key leaving the phone. An
   emergency banner when one is active.
 - **Disputes.** Contest a confirmed payment, respond as the other party, rule
-  as a seated juror, escalate and appeal.
+  as a seated juror, escalate and appeal; rule on or re-seat an equivocation
+  case.
 - **Social recovery, both directions.** Split your key into shards sealed to
   a circle of 3 to 7 holders (any 3 rebuild it); hold shards for others;
   answer a recovery request. On a new phone, **Recover an existing identity**
