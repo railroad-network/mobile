@@ -649,6 +649,33 @@ describe('StationClient', () => {
     });
   });
 
+  test("equivocation reads and writes use the station's method and field names", async () => {
+    const store = await pairedStore();
+    const id = 'ee'.repeat(32);
+    const view = {case_id: id, round: 1, next_reseat_round: null};
+    const seen: {method: string; params: Record<string, unknown>}[] = [];
+    const fetchImpl = (async (_url: string, init: {body: Uint8Array}) => {
+      const {method, params} = readRequest(init.body);
+      seen.push({method, params: JSON.parse(params)});
+      const result = method === 'equivocation_cases' ? {cases: [view]} : view;
+      return okResponse(stationReply(init.body, () => ({result: JSON.stringify(result)})));
+    }) as unknown as typeof fetch;
+    const client = clientWith(store, fetchImpl);
+
+    expect(await client.equivocationCases()).toEqual({cases: [view]});
+    expect(await client.equivocationCase(id)).toEqual(view);
+    await client.submitEquivocationBallot(new Uint8Array([1]), new Uint8Array(64));
+    await client.submitEquivocationReseat(new Uint8Array([2]), new Uint8Array(64));
+
+    expect(seen.map(c => [c.method, Object.keys(c.params)])).toEqual([
+      ['equivocation_cases', []],
+      ['equivocation_case', ['case_id']],
+      ['submit_equivocation_ballot', ['signed_ballot']],
+      ['submit_equivocation_reseat', ['signed_reseat']],
+    ]);
+    expect(seen[1].params.case_id).toBe(id);
+  });
+
   test('submitCosign posts governance_submit_cosign and returns the count (T1.9.8)', async () => {
     const store = await pairedStore();
     let seenMethod = '';

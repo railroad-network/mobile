@@ -31,6 +31,7 @@ import {
   StationClientError,
   type DisputeDetail,
   type DisputeSummary,
+  type EquivocationCaseView,
   type StationCharter,
   type StationErrorKind,
   type StationPendingCharter,
@@ -48,8 +49,11 @@ import {
   createSignedDispute,
   createSignedDisputeResponse,
   createSignedEscalation,
+  createSignedEquivocationBallot,
+  createSignedEquivocationReseat,
   createSignedEscalationBallot,
   createSignedVerdict,
+  type EquivocationDecision,
   type EscalationReason,
 } from '../wallet/dispute';
 import {
@@ -61,9 +65,11 @@ import {
 import {createSendProposal} from '../wallet/proposal';
 import {
   confirmRefusal,
+  openEquivocationRecord,
   openGovernanceProposal,
   openTransactionProposal,
   RecordUnverifiedError,
+  type VerifiedEquivocation,
   type VerifiedGovProposal,
   type VerifiedProposal,
 } from '../wallet/verifiedRecord';
@@ -154,6 +160,10 @@ export const ledgerKeys = {
   statutes: (stationAddress: string | null) => ['ledger', 'statutes', stationAddress] as const,
   disputes: (stationAddress: string | null) => ['ledger', 'disputes', stationAddress] as const,
   dispute: (stationAddress: string | null) => ['ledger', 'dispute', stationAddress] as const,
+  equivocationCases: (stationAddress: string | null) =>
+    ['ledger', 'equivocationCases', stationAddress] as const,
+  equivocationCase: (stationAddress: string | null) =>
+    ['ledger', 'equivocationCase', stationAddress] as const,
 };
 
 export function useIdentity(): UseQueryResult<Identity> {
@@ -386,16 +396,17 @@ export function useProposals(): UseQueryResult<StationProposalSummary[]> {
 }
 
 function useSignedRecord<T>(
-  variant: 'transaction' | 'governance',
+  variant: 'transaction' | 'governance' | 'equivocation',
   idHex: string,
-  open: (fetched: StationSignedRecord, idHex: string) => T,
+  open: (fetched: StationSignedRecord, idHex: string, stationKey: Uint8Array) => T,
 ): UseQueryResult<T> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.root, 'signedRecord', variant, idHex],
+    queryKey: [...ledgerKeys.root, 'signedRecord', client?.stationAddress ?? null, variant, idHex],
     enabled: client !== null && wallet !== null,
-    queryFn: async (): Promise<T> => open(await client!.signedRecord(idHex), idHex),
+    queryFn: async (): Promise<T> =>
+      open(await client!.signedRecord(idHex), idHex, client!.stationKey.toBytes()),
     // Only a record the core opened is cached, and its bytes are fixed by its id.
     staleTime: Infinity,
     retry: (failures, error) => !isFinalRecordReadError(error) && failures < 3,
@@ -415,6 +426,11 @@ export function useVerifiedProposal(idHex: string): UseQueryResult<VerifiedPropo
 
 export function useVerifiedGovProposal(idHex: string): UseQueryResult<VerifiedGovProposal> {
   return useSignedRecord('governance', idHex, openGovernanceProposal);
+}
+
+/** The station-signed equivocation record `caseIdHex`, opened by the core. */
+export function useVerifiedEquivocation(caseIdHex: string): UseQueryResult<VerifiedEquivocation> {
+  return useSignedRecord('equivocation', caseIdHex, openEquivocationRecord);
 }
 
 /**
@@ -780,6 +796,116 @@ export function useCastEscalationBallot(): (
     },
     [client, wallet, queryClient],
   );
+}
+
+/**
+ * Every equivocation case the station knows (ADR-0025), terminal ones
+ * included, fetched fresh so a ballot or re-seat just sent shows on next open.
+ */
+export function useEquivocationCases(): UseQueryResult<EquivocationCaseView[]> {
+  const client = useStationClient();
+  const {wallet} = useWalletSession();
+  return useQuery({
+    queryKey: [...ledgerKeys.equivocationCases(client?.stationAddress ?? null), wallet?.address],
+    enabled: client !== null && wallet !== null,
+    queryFn: async (): Promise<EquivocationCaseView[]> =>
+      (await client!.equivocationCases()).cases,
+    staleTime: 0,
+  });
+}
+
+/**
+ * One equivocation case as the station renders it: its round, panel and
+ * resolution. Polls (every {@link DISPUTE_POLL_MS}) while on screen so seats
+ * and the round's window track the jury acting.
+ */
+export function useEquivocationCase(caseIdHex: string): UseQueryResult<EquivocationCaseView> {
+  const client = useStationClient();
+  const {wallet} = useWalletSession();
+  return useQuery({
+    queryKey: [
+      ...ledgerKeys.equivocationCase(client?.stationAddress ?? null),
+      caseIdHex,
+      wallet?.address,
+    ],
+    enabled: client !== null && wallet !== null,
+    queryFn: (): Promise<EquivocationCaseView> => client!.equivocationCase(caseIdHex),
+    staleTime: 0,
+    refetchInterval: DISPUTE_POLL_MS,
+  });
+}
+
+/**
+ * Returns a function that casts a seated juror's ballot on an equivocation
+ * case. It signs over the verified record's id, never an id from station
+ * JSON. `round` comes from the station's view; the station refuses a ballot
+ * in a round where the juror holds no live seat. Online-only: nothing is
+ * queued.
+ */
+export function useCastEquivocationBallot(): (
+  v: VerifiedEquivocation,
+  round: number,
+  decision: EquivocationDecision,
+) => Promise<WriteResult> {
+  const client = useStationClient();
+  const {wallet} = useWalletSession();
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (v, round, decision) => {
+      if (client === null || wallet === null) {
+        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+      }
+      try {
+        const castAt = Math.floor(Date.now() / 1000);
+        const ballot = await createSignedEquivocationBallot(wallet, v.id, round, decision, castAt);
+        await client.submitEquivocationBallot(ballot.payloadBytes, ballot.signature);
+        await invalidateEquivocation(queryClient, client.stationAddress);
+        return {ok: true};
+      } catch (e) {
+        return asWriteError(e);
+      }
+    },
+    [client, wallet, queryClient],
+  );
+}
+
+/**
+ * Returns a function that asks the station to seat a new jury for a lapsed
+ * equivocation case, signed over the verified record's id. `round` is the
+ * view's `next_reseat_round`; the station refuses any other. Online-only.
+ */
+export function useReseatEquivocation(): (
+  v: VerifiedEquivocation,
+  round: number,
+) => Promise<WriteResult> {
+  const client = useStationClient();
+  const {wallet} = useWalletSession();
+  const queryClient = useQueryClient();
+  return useCallback(
+    async (v, round) => {
+      if (client === null || wallet === null) {
+        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+      }
+      try {
+        const requestedAt = Math.floor(Date.now() / 1000);
+        const reseat = await createSignedEquivocationReseat(wallet, v.id, round, requestedAt);
+        await client.submitEquivocationReseat(reseat.payloadBytes, reseat.signature);
+        await invalidateEquivocation(queryClient, client.stationAddress);
+        return {ok: true};
+      } catch (e) {
+        return asWriteError(e);
+      }
+    },
+    [client, wallet, queryClient],
+  );
+}
+
+async function invalidateEquivocation(
+  queryClient: ReturnType<typeof useQueryClient>,
+  stationAddress: string,
+): Promise<void> {
+  await queryClient.invalidateQueries({queryKey: ledgerKeys.equivocationCases(stationAddress)});
+  await queryClient.invalidateQueries({queryKey: ledgerKeys.equivocationCase(stationAddress)});
 }
 
 /** Current transport state. */

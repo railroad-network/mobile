@@ -148,6 +148,13 @@ export type MainStackParamList = {
    * / rule).
    */
   DisputeDetail: {txId: string};
+  /** Every equivocation case the station knows (ADR-0025). */
+  EquivocationCases: undefined;
+  /**
+   * One equivocation case, by the id of its opening station-signed record:
+   * the record, the current round's panel, and the juror or re-seat action.
+   */
+  EquivocationCase: {caseId: string};
   /** Vouch for someone: scan their address QR, review, sign & submit (T1.4.1). */
   Vouch: undefined;
   /** The vouching browser (T1.4.5): given/received vouch lists, opened on a tab. */

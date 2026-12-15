@@ -118,29 +118,48 @@ function wrapRecoverySession(session: gen.RecoverySessionLike): RecoverySession 
 }
 
 function toVerifiedRecord(record: gen.VerifiedRecord): VerifiedRecord {
-  if (gen.VerifiedRecord.TransactionProposal.instanceOf(record)) {
-    const p = record.inner;
-    return {
-      tag: 'TransactionProposal',
-      inner: {
-        ...p,
-        amountCenti: Number(p.amountCenti),
-        nonce: Number(p.nonce),
-        proposedAt: Number(p.proposedAt),
-        expiresAt: Number(p.expiresAt),
-      },
-    };
+  switch (record.tag) {
+    case gen.VerifiedRecord_Tags.TransactionProposal: {
+      const p = record.inner;
+      return {
+        tag: 'TransactionProposal',
+        inner: {
+          ...p,
+          amountCenti: Number(p.amountCenti),
+          nonce: Number(p.nonce),
+          proposedAt: Number(p.proposedAt),
+          expiresAt: Number(p.expiresAt),
+        },
+      };
+    }
+    case gen.VerifiedRecord_Tags.GovernanceProposal: {
+      const p = record.inner;
+      return {
+        tag: 'GovernanceProposal',
+        inner: {
+          ...p,
+          emergencyExpiresAt:
+            p.emergencyExpiresAt === undefined ? undefined : Number(p.emergencyExpiresAt),
+          createdAt: Number(p.createdAt),
+        },
+      };
+    }
+    case gen.VerifiedRecord_Tags.EquivocationRecord: {
+      const p = record.inner;
+      return {
+        tag: 'EquivocationRecord',
+        inner: {
+          ...p,
+          position: p.position === undefined ? undefined : Number(p.position),
+          recordedAt: Number(p.recordedAt),
+          evidence: p.evidence.map(e => ({
+            ...e,
+            amountCenti: e.amountCenti === undefined ? undefined : Number(e.amountCenti),
+          })),
+        },
+      };
+    }
   }
-  const p = record.inner;
-  return {
-    tag: 'GovernanceProposal',
-    inner: {
-      ...p,
-      emergencyExpiresAt:
-        p.emergencyExpiresAt === undefined ? undefined : Number(p.emergencyExpiresAt),
-      createdAt: Number(p.createdAt),
-    },
-  };
 }
 
 // --- the seam implementation ------------------------------------------------
@@ -210,7 +229,7 @@ const nativeFfi: RrnCryptoFfi = {
       ),
     );
   },
-  signedRecordOpen: (kind, body, signer, signature, expectedId) => {
+  signedRecordOpen: (kind, body, signer, signature, expectedId, stationKey) => {
     let record: gen.VerifiedRecord;
     try {
       record = gen.signedRecordOpen(
@@ -219,6 +238,7 @@ const nativeFfi: RrnCryptoFfi = {
         toArrayBuffer(signer),
         toArrayBuffer(signature),
         toArrayBuffer(expectedId),
+        toArrayBuffer(stationKey),
       );
     } catch (e) {
       if (gen.RecordError.instanceOf(e)) {

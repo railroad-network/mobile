@@ -8,8 +8,9 @@ import {bytesToHex} from '../src/crypto/hex';
 import type {StationSignedRecord} from '../src/network/StationClient';
 import {
   confirmRefusal,
-  openGovernanceProposal,
-  openTransactionProposal,
+  openEquivocationRecord,
+  openGovernanceProposal as openGovernanceProposalAt,
+  openTransactionProposal as openTransactionProposalAt,
   RecordUnverifiedError,
   type RecordUnverifiedReason,
 } from '../src/wallet/verifiedRecord';
@@ -39,11 +40,23 @@ const [PAYMENT, REQUEST, LISTING] = [...BLAKE3_OF_CANONICAL.keys()];
 
 const addressOf = (pubkeyHex: string): string => `rrn1${pubkeyHex.slice(0, 12)}`;
 
+const STATION_KEY = new Uint8Array(32).fill(0x55);
+let seenStationKey: Uint8Array | undefined;
+
+const openTransactionProposal = (fetched: StationSignedRecord, idHex: string) =>
+  openTransactionProposalAt(fetched, idHex, STATION_KEY);
+const openGovernanceProposal = (fetched: StationSignedRecord, idHex: string) =>
+  openGovernanceProposalAt(fetched, idHex, STATION_KEY);
+
 const GOV_BODY = 'a0';
 const GOV_ID = '99'.repeat(32);
 const GOV_SIGNER = '77'.repeat(32);
 const GOV_SIGNATURE = '66'.repeat(64);
 let govKind = 'statute';
+
+const EQUIV_ID = '44'.repeat(32);
+const EQUIV_BODY = 'a2';
+let equivBasis = 'outbox_fork';
 
 function fakeOpen(
   kind: string,
@@ -51,9 +64,28 @@ function fakeOpen(
   signer: Uint8Array,
   signature: Uint8Array,
   expectedId: Uint8Array,
+  stationKey: Uint8Array,
 ): VerifiedRecord {
+  seenStationKey = stationKey;
   const bodyHex = bytesToHex(body);
   const idHex = bytesToHex(expectedId);
+  if (kind === 'rrn.credit.equivocation' && bodyHex === EQUIV_BODY && idHex === EQUIV_ID) {
+    if (bytesToHex(signer) !== bytesToHex(stationKey)) {
+      throw new RecordOpenError('SignerNotStation');
+    }
+    return {
+      tag: 'EquivocationRecord',
+      inner: {
+        id: EQUIV_ID,
+        subject: addressOf(GOV_SIGNER),
+        basis: equivBasis,
+        certId: undefined,
+        position: 4,
+        recordedAt: 1_000,
+        evidence: [],
+      },
+    };
+  }
   if (kind === 'rrn.gov.proposal' && bodyHex === GOV_BODY && idHex === GOV_ID) {
     return {
       tag: 'GovernanceProposal',
@@ -163,6 +195,12 @@ test('a served proposal opens to the fields its sender signed', () => {
   );
 });
 
+test('the paired station key reaches the core', () => {
+  seenStationKey = undefined;
+  openTransactionProposal(served(PAYMENT), BLAKE3_OF_CANONICAL.get(PAYMENT)!);
+  expect(seenStationKey).toEqual(STATION_KEY);
+});
+
 test('each refusal of the core becomes its reason', () => {
   const id = BLAKE3_OF_CANONICAL.get(PAYMENT)!;
   const cases: [RecordUnverifiedReason, () => unknown][] = [
@@ -235,4 +273,52 @@ test('a confirmation is refused when the proposal is not addressed to you or has
     'not-addressed-to-you',
   );
   expect(confirmRefusal(v, receiver, v.expiresAt + 1)).toBe('expired');
+});
+
+describe('an equivocation record', () => {
+  const servedCase = (signerHex: string): StationSignedRecord => ({
+    kind: 'rrn.credit.equivocation',
+    body_hex: EQUIV_BODY,
+    signer_hex: signerHex,
+    signature_hex: GOV_SIGNATURE,
+    seq: 11,
+  });
+  const stationHex = bytesToHex(STATION_KEY);
+
+  afterEach(() => {
+    equivBasis = 'outbox_fork';
+  });
+
+  test('opens when the paired station signed it', () => {
+    expect(openEquivocationRecord(servedCase(stationHex), EQUIV_ID, STATION_KEY)).toMatchObject({
+      id: EQUIV_ID,
+      subject: addressOf(GOV_SIGNER),
+      basis: 'outbox_fork',
+      position: 4,
+    });
+  });
+
+  test('signed by another key is refused', () => {
+    expect(reasonOf(() => openEquivocationRecord(servedCase(GOV_SIGNER), EQUIV_ID, STATION_KEY))).toBe(
+      'SignerNotStation',
+    );
+  });
+
+  test('of an unknown basis is refused, not shown under a fallback label', () => {
+    equivBasis = 'double_vote';
+    expect(reasonOf(() => openEquivocationRecord(servedCase(stationHex), EQUIV_ID, STATION_KEY))).toBe(
+      'Malformed',
+    );
+  });
+
+  test('another variant served under the case id is refused', () => {
+    const gov = {
+      kind: 'rrn.gov.proposal',
+      body_hex: GOV_BODY,
+      signer_hex: GOV_SIGNER,
+      signature_hex: GOV_SIGNATURE,
+      seq: 9,
+    };
+    expect(reasonOf(() => openEquivocationRecord(gov, GOV_ID, STATION_KEY))).toBe('wrong-variant');
+  });
 });

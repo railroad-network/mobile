@@ -1,0 +1,405 @@
+/**
+ * One equivocation case (ADR-0025). The top card is the station-signed record
+ * the phone fetched and opened through the core: who is accused, on what
+ * basis, and the subject-signed evidence. Below it are the current round's
+ * panel and window, read from the station's view.
+ *
+ * - **A seated juror whose ballot is awaited →** picks confirm or overturn,
+ *   then casts it on a second tap. A ballot is final.
+ * - **Any member but the subject, once a round has lapsed →** can ask for a
+ *   new jury. Whether they may is the station's call.
+ * - **The subject, or anyone else →** read-only.
+ *
+ * Both actions sign over the opened record's id, so they are offered only
+ * once that record has opened. `round` comes from the view, and the station
+ * refuses a ballot or re-seat in the wrong round.
+ */
+import {useState} from 'react';
+import {ScrollView, StyleSheet, View} from 'react-native';
+import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import type {UseQueryResult} from '@tanstack/react-query';
+
+import {Badge, Banner, Button, Card, Countdown, ScreenHeader, Text} from '../../components';
+import {
+  formatCommons,
+  relativeTime,
+  shortAddress,
+  useCastEquivocationBallot,
+  useEquivocationCase,
+  useIdentity,
+  useReseatEquivocation,
+  useVerifiedEquivocation,
+} from '../../ledger';
+import type {EquivocationCaseView} from '../../network/StationClient';
+import type {MainStackScreenProps} from '../../navigation/types';
+import {useTheme, type Theme} from '../../theme';
+import type {EquivocationDecision} from '../../wallet/dispute';
+import type {VerifiedEquivocation} from '../../wallet/verifiedRecord';
+import {
+  BASIS_LABEL,
+  evidenceKindLabel,
+  gateErrorMessage,
+  RESOLUTION_BADGE,
+  SEAT_BADGE,
+} from './equivocationDisplay';
+import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
+
+export function EquivocationCase({route, navigation}: MainStackScreenProps<'EquivocationCase'>) {
+  const theme = useTheme();
+  const insets = useSafeAreaInsets();
+  const {caseId} = route.params;
+  const view = useEquivocationCase(caseId);
+  const verified = useVerifiedEquivocation(caseId);
+  const ownAddress = useIdentity().data?.address;
+
+  return (
+    <ScrollView
+      style={{backgroundColor: theme.colors.bg}}
+      contentContainerStyle={{
+        paddingTop: insets.top + theme.spacing.sm,
+        paddingHorizontal: theme.spacing.lg,
+        paddingBottom: insets.bottom + theme.spacing.xl,
+        gap: theme.spacing.lg,
+      }}>
+      <ScreenHeader title="Equivocation case" onBack={() => navigation.goBack()} />
+
+      {view.data !== undefined && (
+        <View style={styles.badges}>
+          <Badge variant={RESOLUTION_BADGE[view.data.resolution].variant} size="sm">
+            {RESOLUTION_BADGE[view.data.resolution].label}
+          </Badge>
+          <Text variant="caption" color={theme.colors.textMuted}>
+            round {view.data.round}
+          </Text>
+        </View>
+      )}
+
+      <CaseRecord theme={theme} verified={verified} />
+
+      {view.data === undefined ? (
+        <Card>
+          <Text variant="body" color={theme.colors.textSecondary}>
+            {view.isError
+              ? 'Your station can’t be reached, or no longer knows this case.'
+              : 'Reading the case from the station…'}
+          </Text>
+        </Card>
+      ) : (
+        <>
+          <Panel theme={theme} view={view.data} ownAddress={ownAddress} />
+          {!verified.isError && (
+            <CaseAction
+              key={view.data.round}
+              theme={theme}
+              view={view.data}
+              verified={verified.data}
+              ownAddress={ownAddress}
+              onActed={() => view.refetch()}
+            />
+          )}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+/** The opened record, or why there is none. Nothing here comes from station JSON. */
+function CaseRecord({
+  theme,
+  verified,
+}: {
+  theme: Theme;
+  verified: UseQueryResult<VerifiedEquivocation>;
+}) {
+  if (verified.isError) {
+    return <UnverifiedRecordBanner error={verified.error} />;
+  }
+  const v = verified.data;
+  if (v === undefined) {
+    return (
+      <Card>
+        <Text variant="body" color={theme.colors.textSecondary}>
+          Checking the signed record…
+        </Text>
+      </Card>
+    );
+  }
+  const rows: [string, string][] = [
+    ['Basis', BASIS_LABEL[v.basis]],
+    ...(v.certId !== undefined ? [['Certificate', `${v.certId.slice(0, 16)}…`] as [string, string]] : []),
+    ...(v.position !== undefined ? [['Position', `#${v.position}`] as [string, string]] : []),
+    ['Recorded', relativeTime(v.recordedAt)],
+  ];
+  return (
+    <Card style={{gap: theme.spacing.sm}}>
+      <Text variant="label" color={theme.colors.text}>
+        What this case is about
+      </Text>
+      <View style={styles.subject}>
+        <Text variant="caption" color={theme.colors.textMuted}>
+          Accused member
+        </Text>
+        <Text variant="mono" color={theme.colors.text} selectable>
+          {v.subject}
+        </Text>
+      </View>
+      {rows.map(([label, value]) => (
+        <View key={label} style={styles.metaRow}>
+          <Text variant="body" color={theme.colors.textSecondary}>
+            {label}
+          </Text>
+          <Text variant="body" color={theme.colors.text} style={styles.metaValue}>
+            {value}
+          </Text>
+        </View>
+      ))}
+      {v.basis === 'cert_overspend' && (
+        <Text variant="caption" color={theme.colors.textMuted}>
+          The app checked that the accused signed each spend below. It can’t check
+          the certificate’s cap: only the certificate shows it, and the app doesn’t
+          have it.
+        </Text>
+      )}
+      <Text variant="label" color={theme.colors.text}>
+        Evidence
+      </Text>
+      {v.evidence.map((e, i) => (
+        <View key={i} style={styles.evidence}>
+          <Text variant="body" color={theme.colors.text}>
+            {e.recordKind !== undefined
+              ? `${evidenceKindLabel(e.kind)} · ${evidenceKindLabel(e.recordKind)}`
+              : evidenceKindLabel(e.kind)}
+            {e.amountCenti !== undefined ? ` · ${formatCommons(e.amountCenti)}` : ''}
+          </Text>
+          {e.receiver !== undefined && (
+            <Text variant="caption" color={theme.colors.textMuted}>
+              to {shortAddress(e.receiver)}
+            </Text>
+          )}
+          {e.recordSigner !== undefined && e.recordSigner !== v.subject && (
+            <Text variant="caption" color={theme.colors.warning}>
+              The record it carries was signed by {shortAddress(e.recordSigner)}, not the
+              accused.
+            </Text>
+          )}
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+/** The current round's seated jury and, while it sits, its window. */
+function Panel({
+  theme,
+  view,
+  ownAddress,
+}: {
+  theme: Theme;
+  view: EquivocationCaseView;
+  ownAddress: string | undefined;
+}) {
+  return (
+    <>
+      <Card style={{gap: theme.spacing.sm}}>
+        <Text variant="label" color={theme.colors.text}>
+          The jury
+        </Text>
+        {view.panel.length === 0 ? (
+          <Text variant="body" color={theme.colors.textSecondary}>
+            No jurors seated this round.
+          </Text>
+        ) : (
+          view.panel.map(seat => (
+            <View key={seat.juror} style={styles.metaRow}>
+              <Text variant="mono" color={theme.colors.text}>
+                {seat.juror === ownAddress ? 'You' : shortAddress(seat.juror)}
+              </Text>
+              <Badge variant={SEAT_BADGE[seat.verdict].variant} size="sm">
+                {SEAT_BADGE[seat.verdict].label}
+              </Badge>
+            </View>
+          ))
+        )}
+      </Card>
+      {view.resolution === 'pending' && (
+        <Card style={styles.metaRow}>
+          <Text variant="body" color={theme.colors.textSecondary}>
+            Round closes in
+          </Text>
+          <Countdown until={view.round_closes_at} color={theme.colors.text} expiredLabel="closing" />
+        </Card>
+      )}
+    </>
+  );
+}
+
+const DECISIONS: readonly {decision: EquivocationDecision; label: string; hint: string}[] = [
+  {decision: 'confirm', label: 'Confirm', hint: 'The evidence holds; the penalty stands.'},
+  {
+    decision: 'overturn',
+    label: 'Overturn',
+    hint: 'The evidence doesn’t hold (for example a fork from a restored wallet); lift the penalty.',
+  },
+];
+
+type Ballot =
+  | {step: 'idle'}
+  | {step: 'chosen'; decision: EquivocationDecision; error?: string}
+  | {step: 'sending'; decision: EquivocationDecision}
+  | {step: 'sent'};
+
+type Reseat = {step: 'idle'; error?: string} | {step: 'sending'} | {step: 'sent'};
+
+/**
+ * The viewer's action, if any. `verified` is undefined while the record is
+ * still being opened: the buttons show, disabled, until it has.
+ */
+function CaseAction({
+  theme,
+  view,
+  verified,
+  ownAddress,
+  onActed,
+}: {
+  theme: Theme;
+  view: EquivocationCaseView;
+  verified: VerifiedEquivocation | undefined;
+  ownAddress: string | undefined;
+  onActed: () => void;
+}) {
+  const cast = useCastEquivocationBallot();
+  const reseat = useReseatEquivocation();
+  const [ballot, setBallot] = useState<Ballot>({step: 'idle'});
+  const [reseating, setReseating] = useState<Reseat>({step: 'idle'});
+
+  if (ownAddress === undefined || ownAddress === verified?.subject || ownAddress === view.subject) {
+    return null;
+  }
+  const seat = view.panel.find(s => s.juror === ownAddress);
+
+  if (ballot.step === 'sent' || (seat !== undefined && seat.verdict !== 'awaiting')) {
+    return (
+      <Banner variant="success" title="Ballot cast">
+        Your ballot is recorded. It can’t be changed.
+      </Banner>
+    );
+  }
+
+  if (view.resolution === 'pending' && seat?.verdict === 'awaiting') {
+    const chosen = ballot.step === 'idle' ? null : ballot.decision;
+    const send = async (v: VerifiedEquivocation, decision: EquivocationDecision) => {
+      setBallot({step: 'sending', decision});
+      const result = await cast(v, view.round, decision);
+      if (result.ok) {
+        setBallot({step: 'sent'});
+        onActed();
+        return;
+      }
+      setBallot({step: 'chosen', decision, error: gateErrorMessage(result.message)});
+    };
+    return (
+      <View style={{gap: theme.spacing.sm}}>
+        {ballot.step === 'chosen' && ballot.error !== undefined && (
+          <Banner variant="danger" title="That didn’t go through">
+            {ballot.error}
+          </Banner>
+        )}
+        <Text variant="label" color={theme.colors.text}>
+          You’ve been drawn onto the jury
+        </Text>
+        <Text variant="caption" color={theme.colors.textMuted}>
+          Weigh the evidence above, then rule. A ballot is final.
+        </Text>
+        {DECISIONS.map(d => (
+          <View key={d.decision} style={styles.choice}>
+            <Button
+              variant={chosen === d.decision ? 'primary' : 'secondary'}
+              size="md"
+              fullWidth
+              disabled={verified === undefined || ballot.step === 'sending'}
+              onPress={() => setBallot({step: 'chosen', decision: d.decision})}>
+              {d.label}
+            </Button>
+            <Text variant="caption" color={theme.colors.textMuted}>
+              {d.hint}
+            </Text>
+          </View>
+        ))}
+        <Button
+          variant="primary"
+          size="lg"
+          fullWidth
+          loading={ballot.step === 'sending'}
+          disabled={chosen === null || verified === undefined}
+          onPress={() => verified !== undefined && chosen !== null && send(verified, chosen)}>
+          {chosen === null
+            ? 'Pick a ruling'
+            : `Cast “${DECISIONS.find(d => d.decision === chosen)!.label}”`}
+        </Button>
+      </View>
+    );
+  }
+
+  if (reseating.step === 'sent') {
+    return (
+      <Banner variant="success" title="A new jury is being seated">
+        The case opens its next round. Jurors are drawn by the station.
+      </Banner>
+    );
+  }
+
+  const nextRound = view.next_reseat_round;
+  if (view.resolution === 'lapsed' && nextRound !== null) {
+    const send = async (v: VerifiedEquivocation, round: number) => {
+      setReseating({step: 'sending'});
+      const result = await reseat(v, round);
+      if (result.ok) {
+        setReseating({step: 'sent'});
+        onActed();
+        return;
+      }
+      setReseating({step: 'idle', error: gateErrorMessage(result.message)});
+    };
+    return (
+      <View style={{gap: theme.spacing.sm}}>
+        {reseating.step === 'idle' && reseating.error !== undefined && (
+          <Banner variant="danger" title="That didn’t go through">
+            {reseating.error}
+          </Banner>
+        )}
+        <Text variant="label" color={theme.colors.text}>
+          This round closed without a ruling
+        </Text>
+        <Text variant="caption" color={theme.colors.textMuted}>
+          The penalty stands until a jury rules. Any established member other than
+          the accused can ask for a new jury.
+        </Text>
+        <Button
+          variant="secondary"
+          size="lg"
+          fullWidth
+          loading={reseating.step === 'sending'}
+          disabled={verified === undefined}
+          onPress={() => verified !== undefined && send(verified, nextRound)}>
+          Seat a new jury
+        </Button>
+      </View>
+    );
+  }
+
+  return null;
+}
+
+const styles = StyleSheet.create({
+  badges: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center'},
+  metaRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 12,
+  },
+  metaValue: {flexShrink: 1, textAlign: 'right'},
+  subject: {gap: 2},
+  evidence: {gap: 2},
+  choice: {gap: 4},
+});

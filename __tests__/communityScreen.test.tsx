@@ -127,3 +127,16 @@ test('the vouch row opens the Vouch flow', async () => {
   });
   expect(navigation.navigate).toHaveBeenCalledWith('Vouch');
 });
+
+test('the Disputes group opens equivocation cases', async () => {
+  const navigation = {navigate: jest.fn()};
+  const r = await renderCommunity(navigation);
+  expect(hasText(r, 'Disputes')).toBe(true);
+  const row = r.root.find(
+    n => n.props.accessibilityLabel === 'Equivocation cases' && typeof n.props.onPress === 'function',
+  );
+  await act(async () => {
+    row.props.onPress();
+  });
+  expect(navigation.navigate).toHaveBeenCalledWith('EquivocationCases');
+});

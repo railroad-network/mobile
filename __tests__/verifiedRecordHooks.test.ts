@@ -8,15 +8,36 @@ import {
   type RrnCryptoFfi,
   type VerifiedRecord,
 } from '../src/crypto/ffi';
-import {useConfirmProposal, useVerifiedProposal} from '../src/ledger/useLedger';
-import {RecordUnverifiedError, type VerifiedProposal} from '../src/wallet/verifiedRecord';
+import {
+  useCastEquivocationBallot,
+  useConfirmProposal,
+  useReseatEquivocation,
+  useVerifiedProposal,
+} from '../src/ledger/useLedger';
+import {
+  RecordUnverifiedError,
+  type VerifiedEquivocation,
+  type VerifiedProposal,
+} from '../src/wallet/verifiedRecord';
 
 const mockWalletSign = jest.fn();
+const STATION_KEY = new Uint8Array(32).fill(0x55);
 const mockClient = {
   stationAddress: 'rrn1station',
+  stationKey: {toBytes: () => STATION_KEY},
   submitSignedRecord: jest.fn(),
   signedRecord: jest.fn(),
+  submitEquivocationBallot: jest.fn(),
+  submitEquivocationReseat: jest.fn(),
 };
+
+const mockSigned = {payloadBytes: new Uint8Array([7]), signature: new Uint8Array([8])};
+jest.mock('../src/wallet/dispute', () => ({
+  ...jest.requireActual('../src/wallet/dispute'),
+  createSignedEquivocationBallot: jest.fn(async () => mockSigned),
+  createSignedEquivocationReseat: jest.fn(async () => mockSigned),
+}));
+const dispute = jest.requireMock('../src/wallet/dispute');
 
 jest.mock('../src/wallet/WalletSession', () => ({
   ...jest.requireActual('../src/wallet/WalletSession'),
@@ -43,10 +64,10 @@ function proposal(overrides: Partial<VerifiedProposal>): VerifiedProposal {
   } as VerifiedProposal;
 }
 
-function renderConfirm(): ReturnType<typeof useConfirmProposal> {
-  let confirm!: ReturnType<typeof useConfirmProposal>;
+function renderHook<T>(hook: () => T): T {
+  let value!: T;
   function Probe() {
-    confirm = useConfirmProposal();
+    value = hook();
     return null;
   }
   act(() => {
@@ -58,8 +79,10 @@ function renderConfirm(): ReturnType<typeof useConfirmProposal> {
       ),
     );
   });
-  return confirm;
+  return value;
 }
+
+const renderConfirm = () => renderHook(useConfirmProposal);
 
 test('a proposal not addressed to this member is refused before signing', async () => {
   const result = await renderConfirm()(proposal({receiver: 'rrn1someoneelse'}));
@@ -114,6 +137,7 @@ test('a record the core opens is served as a verified proposal', async () => {
   mockOpen.mockReturnValue({tag: 'TransactionProposal', inner});
   const result = await readVerified();
   expect(mockClient.signedRecord).toHaveBeenCalledWith(ID);
+  expect(mockOpen.mock.calls[0][5]).toEqual(STATION_KEY);
   expect(result.data).toEqual(inner);
 });
 
@@ -127,4 +151,38 @@ test('a record the core refuses is an error, fetched once and not cached as data
   expect(result.error).toBeInstanceOf(RecordUnverifiedError);
   expect((result.error as RecordUnverifiedError).reason).toBe('IdMismatch');
   expect(mockClient.signedRecord).toHaveBeenCalledTimes(1);
+});
+
+const CASE_ID = 'ce'.repeat(32);
+const VERIFIED_CASE = {id: CASE_ID, subject: 'rrn1bob', basis: 'outbox_fork'} as VerifiedEquivocation;
+
+test('a ballot is signed over the verified case id and the given round', async () => {
+  const result = await renderHook(useCastEquivocationBallot)(VERIFIED_CASE, 2, 'overturn');
+  expect(result).toEqual({ok: true});
+  expect(dispute.createSignedEquivocationBallot).toHaveBeenCalledWith(
+    expect.objectContaining({address: 'rrn1self'}),
+    CASE_ID,
+    2,
+    'overturn',
+    expect.any(Number),
+  );
+  expect(mockClient.submitEquivocationBallot).toHaveBeenCalledWith(
+    mockSigned.payloadBytes,
+    mockSigned.signature,
+  );
+});
+
+test('a re-seat is signed over the verified case id and the given round', async () => {
+  const result = await renderHook(useReseatEquivocation)(VERIFIED_CASE, 3);
+  expect(result).toEqual({ok: true});
+  expect(dispute.createSignedEquivocationReseat).toHaveBeenCalledWith(
+    expect.objectContaining({address: 'rrn1self'}),
+    CASE_ID,
+    3,
+    expect.any(Number),
+  );
+  expect(mockClient.submitEquivocationReseat).toHaveBeenCalledWith(
+    mockSigned.payloadBytes,
+    mockSigned.signature,
+  );
 });
