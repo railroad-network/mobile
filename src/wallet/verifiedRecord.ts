@@ -48,7 +48,11 @@ function decodeHex(hex: string): Uint8Array {
   }
 }
 
-function open(fetched: StationSignedRecord, idHex: string): VerifiedRecord {
+function open(
+  fetched: StationSignedRecord,
+  idHex: string,
+  stationKey: Uint8Array,
+): VerifiedRecord {
   try {
     return getRrnCryptoFfi().signedRecordOpen(
       fetched.kind,
@@ -56,6 +60,7 @@ function open(fetched: StationSignedRecord, idHex: string): VerifiedRecord {
       decodeHex(fetched.signer_hex),
       decodeHex(fetched.signature_hex),
       decodeHex(idHex),
+      stationKey,
     );
   } catch (e) {
     if (e instanceof RecordOpenError) {
@@ -68,8 +73,9 @@ function open(fetched: StationSignedRecord, idHex: string): VerifiedRecord {
 export function openTransactionProposal(
   fetched: StationSignedRecord,
   idHex: string,
+  stationKey: Uint8Array,
 ): VerifiedProposal {
-  const record = open(fetched, idHex);
+  const record = open(fetched, idHex, stationKey);
   if (record.tag !== 'TransactionProposal') {
     throw new RecordUnverifiedError('wrong-variant');
   }
@@ -79,8 +85,9 @@ export function openTransactionProposal(
 export function openGovernanceProposal(
   fetched: StationSignedRecord,
   idHex: string,
+  stationKey: Uint8Array,
 ): VerifiedGovProposal {
-  const record = open(fetched, idHex);
+  const record = open(fetched, idHex, stationKey);
   if (record.tag !== 'GovernanceProposal') {
     throw new RecordUnverifiedError('wrong-variant');
   }

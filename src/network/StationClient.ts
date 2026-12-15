@@ -110,7 +110,11 @@ export class StationClient {
   private readonly fetchImpl: typeof fetch;
   private readonly now: () => number;
   private readonly store: SecureStore;
-  private readonly stationKey: PublicKey;
+  /**
+   * The paired station's key, from its address: requests are sealed to it,
+   * replies are verified against it, and station-signed records must carry it.
+   */
+  readonly stationKey: PublicKey;
 
   /**
    * @param wallet the unlocked signing wallet (this device's identity)

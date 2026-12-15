@@ -388,14 +388,15 @@ export function useProposals(): UseQueryResult<StationProposalSummary[]> {
 function useSignedRecord<T>(
   variant: 'transaction' | 'governance',
   idHex: string,
-  open: (fetched: StationSignedRecord, idHex: string) => T,
+  open: (fetched: StationSignedRecord, idHex: string, stationKey: Uint8Array) => T,
 ): UseQueryResult<T> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
-    queryKey: [...ledgerKeys.root, 'signedRecord', variant, idHex],
+    queryKey: [...ledgerKeys.root, 'signedRecord', client?.stationAddress ?? null, variant, idHex],
     enabled: client !== null && wallet !== null,
-    queryFn: async (): Promise<T> => open(await client!.signedRecord(idHex), idHex),
+    queryFn: async (): Promise<T> =>
+      open(await client!.signedRecord(idHex), idHex, client!.stationKey.toBytes()),
     // Only a record the core opened is cached, and its bytes are fixed by its id.
     staleTime: Infinity,
     retry: (failures, error) => !isFinalRecordReadError(error) && failures < 3,

@@ -8,8 +8,8 @@ import {bytesToHex} from '../src/crypto/hex';
 import type {StationSignedRecord} from '../src/network/StationClient';
 import {
   confirmRefusal,
-  openGovernanceProposal,
-  openTransactionProposal,
+  openGovernanceProposal as openGovernanceProposalAt,
+  openTransactionProposal as openTransactionProposalAt,
   RecordUnverifiedError,
   type RecordUnverifiedReason,
 } from '../src/wallet/verifiedRecord';
@@ -39,6 +39,14 @@ const [PAYMENT, REQUEST, LISTING] = [...BLAKE3_OF_CANONICAL.keys()];
 
 const addressOf = (pubkeyHex: string): string => `rrn1${pubkeyHex.slice(0, 12)}`;
 
+const STATION_KEY = new Uint8Array(32).fill(0x55);
+let seenStationKey: Uint8Array | undefined;
+
+const openTransactionProposal = (fetched: StationSignedRecord, idHex: string) =>
+  openTransactionProposalAt(fetched, idHex, STATION_KEY);
+const openGovernanceProposal = (fetched: StationSignedRecord, idHex: string) =>
+  openGovernanceProposalAt(fetched, idHex, STATION_KEY);
+
 const GOV_BODY = 'a0';
 const GOV_ID = '99'.repeat(32);
 const GOV_SIGNER = '77'.repeat(32);
@@ -51,7 +59,9 @@ function fakeOpen(
   signer: Uint8Array,
   signature: Uint8Array,
   expectedId: Uint8Array,
+  stationKey: Uint8Array,
 ): VerifiedRecord {
+  seenStationKey = stationKey;
   const bodyHex = bytesToHex(body);
   const idHex = bytesToHex(expectedId);
   if (kind === 'rrn.gov.proposal' && bodyHex === GOV_BODY && idHex === GOV_ID) {
@@ -161,6 +171,12 @@ test('a served proposal opens to the fields its sender signed', () => {
   expect(openTransactionProposal(served(LISTING), BLAKE3_OF_CANONICAL.get(LISTING)!).listingId).toBe(
     LISTING.listing_id,
   );
+});
+
+test('the paired station key reaches the core', () => {
+  seenStationKey = undefined;
+  openTransactionProposal(served(PAYMENT), BLAKE3_OF_CANONICAL.get(PAYMENT)!);
+  expect(seenStationKey).toEqual(STATION_KEY);
 });
 
 test('each refusal of the core becomes its reason', () => {

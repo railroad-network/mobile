@@ -201,9 +201,21 @@ export type VerifiedGovernanceFields = WithNumbers<
   InstanceType<(typeof GeneratedVerifiedRecord)['GovernanceProposal']>['inner']
 >;
 
+type GeneratedEquivocationFields = InstanceType<
+  (typeof GeneratedVerifiedRecord)['EquivocationRecord']
+>['inner'];
+
+export type VerifiedEvidenceFields = WithNumbers<GeneratedEquivocationFields['evidence'][number]>;
+
+export type VerifiedEquivocationFields = Omit<
+  WithNumbers<GeneratedEquivocationFields>,
+  'evidence'
+> & {readonly evidence: readonly VerifiedEvidenceFields[]};
+
 export type VerifiedRecord =
   | {tag: 'TransactionProposal'; inner: VerifiedTransactionFields}
-  | {tag: 'GovernanceProposal'; inner: VerifiedGovernanceFields};
+  | {tag: 'GovernanceProposal'; inner: VerifiedGovernanceFields}
+  | {tag: 'EquivocationRecord'; inner: VerifiedEquivocationFields};
 
 export type RecordErrorName = `${RecordError_Tags}`;
 
@@ -299,8 +311,10 @@ export interface RrnCryptoFfi {
    * Opens a record the station's `signed_record` read served, before the phone
    * signs over its id. Returns the record's fields only if `body` hashes to
    * `expectedId`, decodes as `kind`, carries a valid `signature`, and `signer`
-   * is the record's sender (a transaction proposal) or author (a governance
-   * proposal). Throws {@link RecordOpenError} otherwise.
+   * is the record's sender (a transaction proposal), author (a governance
+   * proposal), or `stationKey` (an equivocation record, whose evidence must
+   * also prove the conflict). `stationKey` is the paired community station's
+   * public key. Throws {@link RecordOpenError} otherwise.
    */
   signedRecordOpen(
     kind: string,
@@ -308,6 +322,7 @@ export interface RrnCryptoFfi {
     signer: Uint8Array,
     signature: Uint8Array,
     expectedId: Uint8Array,
+    stationKey: Uint8Array,
   ): VerifiedRecord;
 }
 

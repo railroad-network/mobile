@@ -12,8 +12,10 @@ import {useConfirmProposal, useVerifiedProposal} from '../src/ledger/useLedger';
 import {RecordUnverifiedError, type VerifiedProposal} from '../src/wallet/verifiedRecord';
 
 const mockWalletSign = jest.fn();
+const STATION_KEY = new Uint8Array(32).fill(0x55);
 const mockClient = {
   stationAddress: 'rrn1station',
+  stationKey: {toBytes: () => STATION_KEY},
   submitSignedRecord: jest.fn(),
   signedRecord: jest.fn(),
 };
@@ -114,6 +116,7 @@ test('a record the core opens is served as a verified proposal', async () => {
   mockOpen.mockReturnValue({tag: 'TransactionProposal', inner});
   const result = await readVerified();
   expect(mockClient.signedRecord).toHaveBeenCalledWith(ID);
+  expect(mockOpen.mock.calls[0][5]).toEqual(STATION_KEY);
   expect(result.data).toEqual(inner);
 });
 

@@ -345,6 +345,7 @@ interface NativeModuleInterface {
     signer: Uint8Array,
     signature: Uint8Array,
     expectedId: Uint8Array,
+    stationKey: Uint8Array,
     uniffi_out_err: UniffiRustCallStatus,
   ): Uint8Array;
   ubrn_uniffi_rrn_mobile_ffi_fn_constructor_encryptedwallet_encrypt(

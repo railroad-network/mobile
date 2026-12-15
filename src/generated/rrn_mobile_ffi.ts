@@ -701,6 +701,7 @@ export function signedRecordOpen(
   signer: ArrayBuffer,
   signature: ArrayBuffer,
   expectedId: ArrayBuffer,
+  stationKey: ArrayBuffer,
 ): VerifiedRecord /*throws*/ {
   return ((__rb: Uint8Array) => {
     try {
@@ -727,6 +728,10 @@ export function signedRecordOpen(
           ),
           FfiConverterArrayBuffer.lower(
             expectedId,
+            nativeModule().rustbuffer_alloc,
+          ),
+          FfiConverterArrayBuffer.lower(
+            stationKey,
             nativeModule().rustbuffer_alloc,
           ),
           callStatus,
@@ -956,6 +961,68 @@ const FfiConverterTypeCertificateInfo = (() => {
         FfiConverterInt64.allocationSize(value.issuedAt) +
         FfiConverterInt64.allocationSize(value.expiresAt) +
         FfiConverterString.allocationSize(value.certId)
+      );
+    }
+  }
+  return new FFIConverter();
+})();
+
+export type EquivocationEvidence = {
+  signer: string;
+  kind: string;
+  amountCenti?: bigint;
+  receiver?: string;
+  recordKind?: string;
+  recordSigner?: string;
+};
+
+/**
+ * Generated factory for {@link EquivocationEvidence} record objects.
+ */
+export const EquivocationEvidence = (() => {
+  const defaults = () => ({});
+  const create = (() => {
+    return uniffiCreateRecord<
+      EquivocationEvidence,
+      ReturnType<typeof defaults>
+    >(defaults);
+  })();
+  return Object.freeze({
+    create,
+    new: create,
+    defaults: () => Object.freeze(defaults()) as Partial<EquivocationEvidence>,
+  });
+})();
+
+const FfiConverterTypeEquivocationEvidence = (() => {
+  type TypeName = EquivocationEvidence;
+  class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+    read(from: RustBuffer): TypeName {
+      return {
+        signer: FfiConverterString.read(from),
+        kind: FfiConverterString.read(from),
+        amountCenti: FfiConverterOptionalInt64.read(from),
+        receiver: FfiConverterOptionalString.read(from),
+        recordKind: FfiConverterOptionalString.read(from),
+        recordSigner: FfiConverterOptionalString.read(from),
+      };
+    }
+    write(value: TypeName, into: RustBuffer): void {
+      FfiConverterString.write(value.signer, into);
+      FfiConverterString.write(value.kind, into);
+      FfiConverterOptionalInt64.write(value.amountCenti, into);
+      FfiConverterOptionalString.write(value.receiver, into);
+      FfiConverterOptionalString.write(value.recordKind, into);
+      FfiConverterOptionalString.write(value.recordSigner, into);
+    }
+    allocationSize(value: TypeName): number {
+      return (
+        FfiConverterString.allocationSize(value.signer) +
+        FfiConverterString.allocationSize(value.kind) +
+        FfiConverterOptionalInt64.allocationSize(value.amountCenti) +
+        FfiConverterOptionalString.allocationSize(value.receiver) +
+        FfiConverterOptionalString.allocationSize(value.recordKind) +
+        FfiConverterOptionalString.allocationSize(value.recordSigner)
       );
     }
   }
@@ -1764,6 +1831,9 @@ export enum OfflineSpendVerdict_Tags {
   ProposalInadmissible = 'ProposalInadmissible',
   Overspent = 'Overspent',
   MalformedHistory = 'MalformedHistory',
+  ProposalFutureDated = 'ProposalFutureDated',
+  ProposalExpiresBeforeCertificate = 'ProposalExpiresBeforeCertificate',
+  SpendLimitReached = 'SpendLimitReached',
 }
 export const OfflineSpendVerdict = (() => {
   type Ok__interface = {
@@ -2127,6 +2197,86 @@ export const OfflineSpendVerdict = (() => {
     }
   }
 
+  type ProposalFutureDated__interface = {
+    tag: OfflineSpendVerdict_Tags.ProposalFutureDated;
+  };
+  class ProposalFutureDated_
+    extends UniffiEnum
+    implements ProposalFutureDated__interface
+  {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'OfflineSpendVerdict';
+    readonly tag = OfflineSpendVerdict_Tags.ProposalFutureDated;
+    constructor() {
+      super('OfflineSpendVerdict', 'ProposalFutureDated');
+    }
+
+    static new(): ProposalFutureDated_ {
+      return new ProposalFutureDated_();
+    }
+
+    static instanceOf(obj: any): obj is ProposalFutureDated_ {
+      return obj.tag === OfflineSpendVerdict_Tags.ProposalFutureDated;
+    }
+  }
+
+  type ProposalExpiresBeforeCertificate__interface = {
+    tag: OfflineSpendVerdict_Tags.ProposalExpiresBeforeCertificate;
+  };
+  class ProposalExpiresBeforeCertificate_
+    extends UniffiEnum
+    implements ProposalExpiresBeforeCertificate__interface
+  {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'OfflineSpendVerdict';
+    readonly tag = OfflineSpendVerdict_Tags.ProposalExpiresBeforeCertificate;
+    constructor() {
+      super('OfflineSpendVerdict', 'ProposalExpiresBeforeCertificate');
+    }
+
+    static new(): ProposalExpiresBeforeCertificate_ {
+      return new ProposalExpiresBeforeCertificate_();
+    }
+
+    static instanceOf(obj: any): obj is ProposalExpiresBeforeCertificate_ {
+      return (
+        obj.tag === OfflineSpendVerdict_Tags.ProposalExpiresBeforeCertificate
+      );
+    }
+  }
+
+  type SpendLimitReached__interface = {
+    tag: OfflineSpendVerdict_Tags.SpendLimitReached;
+  };
+  class SpendLimitReached_
+    extends UniffiEnum
+    implements SpendLimitReached__interface
+  {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'OfflineSpendVerdict';
+    readonly tag = OfflineSpendVerdict_Tags.SpendLimitReached;
+    constructor() {
+      super('OfflineSpendVerdict', 'SpendLimitReached');
+    }
+
+    static new(): SpendLimitReached_ {
+      return new SpendLimitReached_();
+    }
+
+    static instanceOf(obj: any): obj is SpendLimitReached_ {
+      return obj.tag === OfflineSpendVerdict_Tags.SpendLimitReached;
+    }
+  }
+
   function instanceOf(obj: any): obj is OfflineSpendVerdict {
     return obj[uniffiTypeNameSymbol] === 'OfflineSpendVerdict';
   }
@@ -2147,6 +2297,9 @@ export const OfflineSpendVerdict = (() => {
     ProposalInadmissible: ProposalInadmissible_,
     Overspent: Overspent_,
     MalformedHistory: MalformedHistory_,
+    ProposalFutureDated: ProposalFutureDated_,
+    ProposalExpiresBeforeCertificate: ProposalExpiresBeforeCertificate_,
+    SpendLimitReached: SpendLimitReached_,
   });
 })();
 export type OfflineSpendVerdict = InstanceType<
@@ -2164,7 +2317,10 @@ export type OfflineSpendVerdict = InstanceType<
     | 'ProposalExpired'
     | 'ProposalInadmissible'
     | 'Overspent'
-    | 'MalformedHistory']
+    | 'MalformedHistory'
+    | 'ProposalFutureDated'
+    | 'ProposalExpiresBeforeCertificate'
+    | 'SpendLimitReached']
 >;
 
 // FfiConverter for enum OfflineSpendVerdict
@@ -2208,6 +2364,12 @@ const FfiConverterTypeOfflineSpendVerdict = (() => {
           });
         case 14:
           return new OfflineSpendVerdict.MalformedHistory();
+        case 15:
+          return new OfflineSpendVerdict.ProposalFutureDated();
+        case 16:
+          return new OfflineSpendVerdict.ProposalExpiresBeforeCertificate();
+        case 17:
+          return new OfflineSpendVerdict.SpendLimitReached();
         default:
           throw new UniffiInternalError.UnexpectedEnumCase();
       }
@@ -2276,6 +2438,18 @@ const FfiConverterTypeOfflineSpendVerdict = (() => {
           ordinalConverter.write(14, into);
           return;
         }
+        case OfflineSpendVerdict_Tags.ProposalFutureDated: {
+          ordinalConverter.write(15, into);
+          return;
+        }
+        case OfflineSpendVerdict_Tags.ProposalExpiresBeforeCertificate: {
+          ordinalConverter.write(16, into);
+          return;
+        }
+        case OfflineSpendVerdict_Tags.SpendLimitReached: {
+          ordinalConverter.write(17, into);
+          return;
+        }
         default:
           // Throwing from here means that OfflineSpendVerdict_Tags hasn't matched an ordinal.
           throw new UniffiInternalError.UnexpectedEnumCase();
@@ -2332,6 +2506,15 @@ const FfiConverterTypeOfflineSpendVerdict = (() => {
         }
         case OfflineSpendVerdict_Tags.MalformedHistory: {
           return ordinalConverter.allocationSize(14);
+        }
+        case OfflineSpendVerdict_Tags.ProposalFutureDated: {
+          return ordinalConverter.allocationSize(15);
+        }
+        case OfflineSpendVerdict_Tags.ProposalExpiresBeforeCertificate: {
+          return ordinalConverter.allocationSize(16);
+        }
+        case OfflineSpendVerdict_Tags.SpendLimitReached: {
+          return ordinalConverter.allocationSize(17);
         }
         default:
           throw new UniffiInternalError.UnexpectedEnumCase();
@@ -2530,6 +2713,8 @@ export enum RecordError_Tags {
   BadSignature = 'BadSignature',
   SignerNotSender = 'SignerNotSender',
   SignerNotAuthor = 'SignerNotAuthor',
+  SignerNotStation = 'SignerNotStation',
+  BadEvidence = 'BadEvidence',
 }
 export const RecordError = (() => {
   class UnknownKind extends UniffiError {
@@ -2664,6 +2849,50 @@ export const RecordError = (() => {
       return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 6;
     }
   }
+  class SignerNotStation extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'RecordError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 7;
+
+    readonly tag = RecordError_Tags.SignerNotStation;
+
+    constructor(message: string) {
+      super('RecordError', 'SignerNotStation', message);
+    }
+
+    static instanceOf(e: any): e is SignerNotStation {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 7;
+    }
+  }
+  class BadEvidence extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'RecordError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 8;
+
+    readonly tag = RecordError_Tags.BadEvidence;
+
+    constructor(message: string) {
+      super('RecordError', 'BadEvidence', message);
+    }
+
+    static instanceOf(e: any): e is BadEvidence {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 8;
+    }
+  }
 
   // Utility function which does not rely on instanceof.
   function instanceOf(e: any): e is RecordError {
@@ -2676,6 +2905,8 @@ export const RecordError = (() => {
     BadSignature,
     SignerNotSender,
     SignerNotAuthor,
+    SignerNotStation,
+    BadEvidence,
     instanceOf,
   };
 })();
@@ -2688,7 +2919,9 @@ export type RecordError = InstanceType<
     | 'Malformed'
     | 'BadSignature'
     | 'SignerNotSender'
-    | 'SignerNotAuthor']
+    | 'SignerNotAuthor'
+    | 'SignerNotStation'
+    | 'BadEvidence']
 >;
 
 const FfiConverterTypeRecordError = (() => {
@@ -2714,6 +2947,14 @@ const FfiConverterTypeRecordError = (() => {
 
         case 6:
           return new RecordError.SignerNotAuthor(FfiConverterString.read(from));
+
+        case 7:
+          return new RecordError.SignerNotStation(
+            FfiConverterString.read(from),
+          );
+
+        case 8:
+          return new RecordError.BadEvidence(FfiConverterString.read(from));
 
         default:
           throw new UniffiInternalError.UnexpectedEnumCase();
@@ -3040,6 +3281,7 @@ const FfiConverterTypeRecoveryError = (() => {
 export enum VerifiedRecord_Tags {
   TransactionProposal = 'TransactionProposal',
   GovernanceProposal = 'GovernanceProposal',
+  EquivocationRecord = 'EquivocationRecord',
 }
 export const VerifiedRecord = (() => {
   type TransactionProposal__interface = {
@@ -3184,6 +3426,67 @@ export const VerifiedRecord = (() => {
     }
   }
 
+  type EquivocationRecord__interface = {
+    tag: VerifiedRecord_Tags.EquivocationRecord;
+    inner: Readonly<{
+      id: string;
+      subject: string;
+      basis: string;
+      certId?: string;
+      position?: bigint;
+      recordedAt: bigint;
+      evidence: Array<EquivocationEvidence>;
+    }>;
+  };
+  class EquivocationRecord_
+    extends UniffiEnum
+    implements EquivocationRecord__interface
+  {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'VerifiedRecord';
+    readonly tag = VerifiedRecord_Tags.EquivocationRecord;
+    readonly inner: Readonly<{
+      id: string;
+      subject: string;
+      basis: string;
+      certId?: string;
+      position?: bigint;
+      recordedAt: bigint;
+      evidence: Array<EquivocationEvidence>;
+    }>;
+    constructor(inner: {
+      id: string;
+      subject: string;
+      basis: string;
+      certId?: string;
+      position?: bigint;
+      recordedAt: bigint;
+      evidence: Array<EquivocationEvidence>;
+    }) {
+      super('VerifiedRecord', 'EquivocationRecord');
+
+      this.inner = Object.freeze(inner);
+    }
+    static new(inner: {
+      id: string;
+      subject: string;
+      basis: string;
+      certId?: string;
+      position?: bigint;
+      recordedAt: bigint;
+      evidence: Array<EquivocationEvidence>;
+    }): EquivocationRecord_ {
+      return new EquivocationRecord_(inner);
+    }
+
+    static instanceOf(obj: any): obj is EquivocationRecord_ {
+      return obj.tag === VerifiedRecord_Tags.EquivocationRecord;
+    }
+  }
+
   function instanceOf(obj: any): obj is VerifiedRecord {
     return obj[uniffiTypeNameSymbol] === 'VerifiedRecord';
   }
@@ -3192,10 +3495,14 @@ export const VerifiedRecord = (() => {
     instanceOf,
     TransactionProposal: TransactionProposal_,
     GovernanceProposal: GovernanceProposal_,
+    EquivocationRecord: EquivocationRecord_,
   });
 })();
 export type VerifiedRecord = InstanceType<
-  (typeof VerifiedRecord)['TransactionProposal' | 'GovernanceProposal']
+  (typeof VerifiedRecord)[
+    | 'TransactionProposal'
+    | 'GovernanceProposal'
+    | 'EquivocationRecord']
 >;
 
 // FfiConverter for enum VerifiedRecord
@@ -3230,6 +3537,16 @@ const FfiConverterTypeVerifiedRecord = (() => {
             emergencyExpiresAt: FfiConverterOptionalInt64.read(from),
             createdAt: FfiConverterInt64.read(from),
           });
+        case 3:
+          return new VerifiedRecord.EquivocationRecord({
+            id: FfiConverterString.read(from),
+            subject: FfiConverterString.read(from),
+            basis: FfiConverterString.read(from),
+            certId: FfiConverterOptionalString.read(from),
+            position: FfiConverterOptionalUInt64.read(from),
+            recordedAt: FfiConverterInt64.read(from),
+            evidence: FfiConverterSequenceTypeEquivocationEvidence.read(from),
+          });
         default:
           throw new UniffiInternalError.UnexpectedEnumCase();
       }
@@ -3263,6 +3580,21 @@ const FfiConverterTypeVerifiedRecord = (() => {
           FfiConverterOptionalString.write(inner.scope, into);
           FfiConverterOptionalInt64.write(inner.emergencyExpiresAt, into);
           FfiConverterInt64.write(inner.createdAt, into);
+          return;
+        }
+        case VerifiedRecord_Tags.EquivocationRecord: {
+          ordinalConverter.write(3, into);
+          const inner = value.inner;
+          FfiConverterString.write(inner.id, into);
+          FfiConverterString.write(inner.subject, into);
+          FfiConverterString.write(inner.basis, into);
+          FfiConverterOptionalString.write(inner.certId, into);
+          FfiConverterOptionalUInt64.write(inner.position, into);
+          FfiConverterInt64.write(inner.recordedAt, into);
+          FfiConverterSequenceTypeEquivocationEvidence.write(
+            inner.evidence,
+            into,
+          );
           return;
         }
         default:
@@ -3301,6 +3633,20 @@ const FfiConverterTypeVerifiedRecord = (() => {
             inner.emergencyExpiresAt,
           );
           size += FfiConverterInt64.allocationSize(inner.createdAt);
+          return size;
+        }
+        case VerifiedRecord_Tags.EquivocationRecord: {
+          const inner = value.inner;
+          let size = ordinalConverter.allocationSize(3);
+          size += FfiConverterString.allocationSize(inner.id);
+          size += FfiConverterString.allocationSize(inner.subject);
+          size += FfiConverterString.allocationSize(inner.basis);
+          size += FfiConverterOptionalString.allocationSize(inner.certId);
+          size += FfiConverterOptionalUInt64.allocationSize(inner.position);
+          size += FfiConverterInt64.allocationSize(inner.recordedAt);
+          size += FfiConverterSequenceTypeEquivocationEvidence.allocationSize(
+            inner.evidence,
+          );
           return size;
         }
         default:
@@ -4997,13 +5343,18 @@ const FfiConverterSequenceTypeBundleEntryInfo = new FfiConverterArray(
 );
 
 // FfiConverter for bigint | undefined
-const FfiConverterOptionalUInt64 = new FfiConverterOptional(FfiConverterUInt64);
+const FfiConverterOptionalInt64 = new FfiConverterOptional(FfiConverterInt64);
 
 // FfiConverter for string | undefined
 const FfiConverterOptionalString = new FfiConverterOptional(FfiConverterString);
 
 // FfiConverter for bigint | undefined
-const FfiConverterOptionalInt64 = new FfiConverterOptional(FfiConverterInt64);
+const FfiConverterOptionalUInt64 = new FfiConverterOptional(FfiConverterUInt64);
+
+// FfiConverter for Array<EquivocationEvidence>
+const FfiConverterSequenceTypeEquivocationEvidence = new FfiConverterArray(
+  FfiConverterTypeEquivocationEvidence,
+);
 
 // FfiConverter for Map<string, string>
 const FfiConverterMapStringString = new FfiConverterMap(
@@ -5205,7 +5556,7 @@ function uniffiEnsureInitialized() {
   }
   if (
     nativeModule().ubrn_uniffi_rrn_mobile_ffi_checksum_func_signed_record_open() !==
-    55606
+    57502
   ) {
     throw new UniffiInternalError.ApiChecksumMismatch(
       'uniffi_rrn_mobile_ffi_checksum_func_signed_record_open',
@@ -5511,6 +5862,7 @@ export default Object.freeze({
     FfiConverterTypeCryptoError,
     FfiConverterTypeDtnError,
     FfiConverterTypeEncryptedWallet,
+    FfiConverterTypeEquivocationEvidence,
     FfiConverterTypeHash,
     FfiConverterTypeKeypair,
     FfiConverterTypeOfflineSpendVerdict,
