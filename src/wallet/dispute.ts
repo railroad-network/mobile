@@ -42,6 +42,10 @@ const VERDICT_KIND = 'rrn.dispute.verdict';
 const ESCALATION_KIND = 'rrn.dispute.escalation';
 /** The `kind` discriminant on an escalation ballot's canonical CBOR. */
 const ESCALATION_BALLOT_KIND = 'rrn.dispute.escalation_ballot';
+/** The `kind` discriminant on an equivocation juror's ballot's canonical CBOR. */
+const EQUIVOCATION_BALLOT_KIND = 'rrn.dispute.equivocation_ballot';
+/** The `kind` discriminant on an equivocation re-seat request's canonical CBOR. */
+const EQUIVOCATION_RESEAT_KIND = 'rrn.dispute.equivocation_reseat';
 
 /**
  * Why a dispute is put to the electorate (ADR-0014 §5): a party contests the
@@ -298,6 +302,116 @@ export async function createSignedEscalationBallot(
     voterAddress: wallet.address,
     uphold,
     castAt,
+    payloadBytes: canonical,
+    signature: signature.toBytes(),
+  };
+}
+
+/**
+ * An equivocation juror's ruling (ADR-0025): `confirm` affirms the evidence
+ * and the penalty stands; `overturn` invalidates it and lifts the penalty.
+ * Matches the text the station's `VerdictDecision` encodes to.
+ */
+export type EquivocationDecision = 'confirm' | 'overturn';
+
+/** A signed equivocation ballot, ready to transmit to the paired station. */
+export interface SignedEquivocationBallot {
+  /** The equivocation record id the ballot names, hex. */
+  caseId: string;
+  /** The juror's (this wallet's) bech32m `rrn1…` address. */
+  jurorAddress: string;
+  /** The round the ballot is cast in. */
+  round: number;
+  decision: EquivocationDecision;
+  /** Unix seconds when the ballot was cast (testimony only, ADR-0022). */
+  castAt: number;
+  /** The canonical dCBOR bytes that were signed. */
+  payloadBytes: Uint8Array;
+  /** The juror's Ed25519 signature over {@link payloadBytes}. */
+  signature: Uint8Array;
+}
+
+/** A signed equivocation re-seat request, ready to transmit to the paired station. */
+export interface SignedEquivocationReseat {
+  /** The equivocation record id the request names, hex. */
+  caseId: string;
+  /** The requester's (this wallet's) bech32m `rrn1…` address. */
+  requesterAddress: string;
+  /** The round the request opens: one past the lapsed round. */
+  round: number;
+  /** Unix seconds when the request was made (testimony only, ADR-0022). */
+  requestedAt: number;
+  /** The canonical dCBOR bytes that were signed. */
+  payloadBytes: Uint8Array;
+  /** The requester's Ed25519 signature over {@link payloadBytes}. */
+  signature: Uint8Array;
+}
+
+/**
+ * Builds and signs a {@link SignedEquivocationBallot}: a seated juror's ruling
+ * in `round` of the equivocation case over record `caseIdHex` (ADR-0025 §4).
+ */
+export async function createSignedEquivocationBallot(
+  wallet: Wallet,
+  caseIdHex: string,
+  round: number,
+  decision: EquivocationDecision,
+  castAt: number,
+): Promise<SignedEquivocationBallot> {
+  // Matches the station's `From<EquivocationBallot> for CBOR` (rrn-dispute
+  // `equivocation.rs`): the record id and juror key as byte strings, the
+  // decision as text.
+  const payload: CborValue = map([
+    ['kind', text(EQUIVOCATION_BALLOT_KIND)],
+    ['equivocation_id', bytes(hexToBytes(caseIdHex))],
+    ['juror', bytes(wallet.publicKey().toBytes())],
+    ['round', int(round)],
+    ['decision', text(decision)],
+    ['cast_at', int(castAt)],
+  ]);
+
+  const canonical = canonicalBytes(payload);
+  const signature = await wallet.sign(canonical);
+
+  return {
+    caseId: caseIdHex,
+    jurorAddress: wallet.address,
+    round,
+    decision,
+    castAt,
+    payloadBytes: canonical,
+    signature: signature.toBytes(),
+  };
+}
+
+/**
+ * Builds and signs a {@link SignedEquivocationReseat}: a request to seat a new
+ * jury for the lapsed equivocation case over record `caseIdHex`, opening
+ * `round` (ADR-0025 §5).
+ */
+export async function createSignedEquivocationReseat(
+  wallet: Wallet,
+  caseIdHex: string,
+  round: number,
+  requestedAt: number,
+): Promise<SignedEquivocationReseat> {
+  // Matches the station's `From<EquivocationReseat> for CBOR`.
+  const payload: CborValue = map([
+    ['kind', text(EQUIVOCATION_RESEAT_KIND)],
+    ['equivocation_id', bytes(hexToBytes(caseIdHex))],
+    ['requester', bytes(wallet.publicKey().toBytes())],
+    ['round', int(round)],
+    ['requested_at', int(requestedAt)],
+  ]);
+
+  const canonical = canonicalBytes(payload);
+  const signature = await wallet.sign(canonical);
+
+  return {
+    caseId: caseIdHex,
+    requesterAddress: wallet.address,
+    round,
+    requestedAt,
     payloadBytes: canonical,
     signature: signature.toBytes(),
   };
