@@ -89,6 +89,7 @@ export function EquivocationCase({route, navigation}: MainStackScreenProps<'Equi
           <Panel theme={theme} view={view.data} ownAddress={ownAddress} />
           {!verified.isError && (
             <CaseAction
+              key={view.data.round}
               theme={theme}
               view={view.data}
               verified={verified.data}

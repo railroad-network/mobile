@@ -217,6 +217,33 @@ test('while the record is being opened the ruling buttons are disabled', async (
   expect(button(r, 'Pick a ruling')?.onPress).toBeUndefined();
 });
 
+test('a juror redrawn in the next round can rule again', async () => {
+  const r = await render();
+  await press(button(r, 'Overturn')?.onPress);
+  await press(button(r, 'Cast “Overturn”')?.onPress);
+  expect(hasText(r, 'Ballot cast')).toBe(true);
+
+  // The round lapses, a new jury is seated, and this member is drawn again.
+  mockView.data = view({round: 1});
+  await act(async () => {
+    r.update(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ThemeProvider>
+          <EquivocationCase
+            navigation={{goBack: jest.fn()} as any}
+            route={{params: {caseId: CASE_ID}} as any}
+          />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+  });
+
+  expect(hasText(r, 'Ballot cast')).toBe(false);
+  await press(button(r, 'Confirm')?.onPress);
+  await press(button(r, 'Cast “Confirm”')?.onPress);
+  expect(mockCast).toHaveBeenLastCalledWith(mockVerified.data, 1, 'confirm');
+});
+
 test('a lapsed case offers re-seat at next_reseat_round to a non-subject only', async () => {
   mockView.data = view({resolution: 'lapsed', round: 1, next_reseat_round: 2, panel: []});
   let r = await render();
