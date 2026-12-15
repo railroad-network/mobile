@@ -49,8 +49,8 @@ end to end on a physical Android device against a real station:
   balance, send and receive, transaction history, wallet export, change
   passphrase, factory reset.
 - **Joining a community.** mDNS discovery of the station, or add by address,
-  then the in-person pairing ceremony: an 8-character code compared aloud
-  with the operator. Background sync with local notifications, opt-in for
+  then the in-person pairing ceremony: a 10-character code the operator
+  types into the station, which checks it. Background sync with local notifications, opt-in for
   when the app is closed.
 - **Vouching and standing.** Browse the community, vouch for people you know,
   device-local nicknames, and a Standing screen backed by the station's

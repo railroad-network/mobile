@@ -2,15 +2,6 @@
  * @format
  *
  * Authenticated request-channel client tests (T1.3.4, ADR-0008).
- *
- * The real sealing/signing lives in Rust (proven by the station's integration
- * test and the on-device run); here we register an in-memory FFI that models the
- * *contract* — seal binds a recipient key, open rejects a box not meant for us,
- * sign/verify are consistent — and stand up a faithful **loopback station** in
- * the fake `fetch`: it opens the sealed request with the station key, echoes the
- * request nonce, and seals a signed JSON reply back to the mobile. That exercises
- * the whole client round-trip (envelope build → frame → seal → POST → open →
- * verify → parse) plus its typed failure mapping, without real crypto.
  */
 import {registerRrnCryptoFfi, type RrnCryptoFfi} from '../src/crypto/ffi';
 import {bytesToHex, hexToBytes} from '../src/crypto/hex';
@@ -60,6 +51,21 @@ function sigFor(pubkey: Uint8Array, message: Uint8Array): Uint8Array {
   for (const b of message) acc = (acc * 31 + b) & 0xff;
   const out = new Uint8Array(64);
   for (let i = 0; i < 64; i++) out[i] = (acc + i) & 0xff;
+  return out;
+}
+
+function fold(data: Uint8Array): Uint8Array {
+  const out = new Uint8Array(32);
+  for (let i = 0; i < data.length; i++) {
+    out[i % 32] = (out[i % 32] * 31 + data[i] + i + 1) % 256;
+  }
+  return out;
+}
+
+function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a, 0);
+  out.set(b, a.length);
   return out;
 }
 
@@ -129,7 +135,7 @@ const fakeFfi = {
     },
   },
   Signature: {fromBytes: (data: Uint8Array) => makeSignature(data)},
-  Hash: {of: () => ({toBytes: () => new Uint8Array(32), toHex: () => '00'})},
+  Hash: {of: (data: Uint8Array) => ({toBytes: () => fold(data), toHex: () => bytesToHex(fold(data))})},
   isValidAddress: (a: string) => tagForAddress.has(a),
   // canonicalBytes: the request envelope is a tagged CBOR model; for the test we
   // encode it as its deterministic JSON so the loopback station can read fields.
@@ -165,35 +171,64 @@ function frameReply(payload: Uint8Array, sig: Uint8Array): Uint8Array {
 }
 
 /** Reads the request envelope's fields from a sealed request. */
-function readRequest(sealed: Uint8Array): {nonce: number; method: string; params: string; signerTag: number} {
+function readRequest(sealed: Uint8Array): {
+  v: number;
+  nonce: number;
+  method: string;
+  params: string;
+  signerHex: string;
+  signerTag: number;
+  requestHash: string;
+} {
   const frame = makeKeypair(STATION_TAG).open(sealed); // throws if not for us
   const payload = frame.subarray(LEN, LEN + readLen(frame));
   const model = JSON.parse(bytesToUtf8(payload)) as {map: Array<[string, Record<string, string>]>};
   const fields = Object.fromEntries(model.map);
   const signerHex = fields.signer.bytes;
   return {
+    v: Number(fields.v.int),
     nonce: Number(fields.nonce.int),
     method: fields.method.text,
     params: fields.params.text,
+    signerHex,
     signerTag: hexToBytes(signerHex)[0],
+    requestHash: bytesToHex(fold(concat(utf8ToBytes('rrn-channel-request-v2'), payload))),
   };
 }
 
-/** Seals a signed JSON reply back to the mobile that sent `sealed`. */
+interface ReplyOverrides {
+  nonce?: number;
+  version?: number;
+  recipient?: string | null;
+  requestHash?: string | null;
+  signWrong?: boolean;
+  signUntagged?: boolean;
+}
+
 function stationReply(
   sealed: Uint8Array,
   build: (method: string, params: string) => {result?: string; error?: {code: number; message: string}},
-  overrides: {nonce?: number; version?: number; signWrong?: boolean} = {},
+  overrides: ReplyOverrides = {},
 ): Uint8Array {
-  const {nonce, method, params, signerTag} = readRequest(sealed);
-  const body = build(method, params);
-  const payload = utf8ToBytes(
-    JSON.stringify({v: overrides.version ?? 1, nonce: overrides.nonce ?? nonce, ...body}),
-  );
+  const {nonce, method, params, signerHex, signerTag, requestHash} = readRequest(sealed);
+  const reply: Record<string, unknown> = {
+    v: overrides.version ?? 2,
+    nonce: overrides.nonce ?? nonce,
+    recipient: overrides.recipient === undefined ? signerHex : overrides.recipient,
+    request_hash: overrides.requestHash === undefined ? requestHash : overrides.requestHash,
+    ...build(method, params),
+  };
+  for (const key of ['recipient', 'request_hash']) {
+    if (reply[key] === null) delete reply[key];
+  }
+  const payload = utf8ToBytes(JSON.stringify(reply));
   const stationPk = pubkeyFor(STATION_TAG);
+  const signed = overrides.signUntagged
+    ? payload
+    : concat(utf8ToBytes('rrn-channel-resp-v2'), payload);
   const sig = overrides.signWrong
     ? new Uint8Array(64) // a signature that will not verify
-    : sigFor(stationPk, payload);
+    : sigFor(stationPk, signed);
   const frame = frameReply(payload, sig);
   return makePublicKey(signerTag).seal(frame);
 }
@@ -311,7 +346,8 @@ describe('StationClient', () => {
     await client.whoami();
     await client.whoami();
     await client.whoami();
-    expect(nonces).toEqual([1, 2, 3]);
+    expect(nonces[1]).toBeGreaterThan(nonces[0]);
+    expect(nonces[2]).toBeGreaterThan(nonces[1]);
   });
 
   test('a method error becomes a method-error', async () => {
@@ -367,6 +403,85 @@ describe('StationClient', () => {
       )) as unknown as typeof fetch;
     const err = await clientWith(store, fetchImpl).whoami().catch(e => e);
     expect(err.kind).toBe('unverified');
+  });
+
+  test('requests carry v: 2', async () => {
+    const store = await pairedStore();
+    let version = 0;
+    const fetchImpl = (async (_url: string, init: {body: Uint8Array}) => {
+      version = readRequest(init.body).v;
+      return okResponse(stationReply(init.body, () => ({result: '{}'})));
+    }) as unknown as typeof fetch;
+
+    await clientWith(store, fetchImpl).whoami();
+    expect(version).toBe(2);
+  });
+
+  test('a v1 reply is a request-mismatch', async () => {
+    const store = await pairedStore();
+    const fetchImpl = (async (_url: string, init: {body: Uint8Array}) =>
+      okResponse(
+        stationReply(init.body, () => ({result: '{}'}), {
+          version: 1,
+          recipient: null,
+          requestHash: null,
+        }),
+      )) as unknown as typeof fetch;
+    const err = await clientWith(store, fetchImpl).whoami().catch(e => e);
+    expect(err).toBeInstanceOf(StationClientError);
+    expect(err.kind).toBe('request-mismatch');
+    expect(err.message).toBe('station reply does not answer this request');
+  });
+
+  test('a reply naming another recipient is a request-mismatch', async () => {
+    const store = await pairedStore();
+    const other = bytesToHex(pubkeyFor(0x33));
+    for (const recipient of [other, null]) {
+      const fetchImpl = (async (_url: string, init: {body: Uint8Array}) =>
+        okResponse(
+          stationReply(init.body, () => ({result: '{}'}), {recipient}),
+        )) as unknown as typeof fetch;
+      const err = await clientWith(store, fetchImpl).whoami().catch(e => e);
+      expect(err.kind).toBe('request-mismatch');
+    }
+  });
+
+  test('a reply without the request hash is a request-mismatch', async () => {
+    const store = await pairedStore();
+    const fetchImpl = (async (_url: string, init: {body: Uint8Array}) =>
+      okResponse(
+        stationReply(init.body, () => ({result: '{}'}), {requestHash: null}),
+      )) as unknown as typeof fetch;
+    const err = await clientWith(store, fetchImpl).whoami().catch(e => e);
+    expect(err.kind).toBe('request-mismatch');
+  });
+
+  test('a reply signed without the tag is unverified', async () => {
+    const store = await pairedStore();
+    const fetchImpl = (async (_url: string, init: {body: Uint8Array}) =>
+      okResponse(
+        stationReply(init.body, () => ({result: '{}'}), {signUntagged: true}),
+      )) as unknown as typeof fetch;
+    const err = await clientWith(store, fetchImpl).whoami().catch(e => e);
+    expect(err.kind).toBe('unverified');
+  });
+
+  test('subscribe heartbeats are checked the same way', async () => {
+    const store = await pairedStore();
+    const heartbeat = () => ({result: JSON.stringify({last_seen_event_id: 7, events: []})});
+    const replayed = (async (_url: string, init: {body: Uint8Array}) =>
+      okResponse(
+        stationReply(init.body, heartbeat, {requestHash: 'ab'.repeat(32)}),
+      )) as unknown as typeof fetch;
+    const err = await clientWith(store, replayed).subscribe(7).catch(e => e);
+    expect(err.kind).toBe('request-mismatch');
+
+    const genuine = (async (_url: string, init: {body: Uint8Array}) =>
+      okResponse(stationReply(init.body, heartbeat))) as unknown as typeof fetch;
+    expect(await clientWith(store, genuine).subscribe(7)).toEqual({
+      lastSeenEventId: 7,
+      events: [],
+    });
   });
 
   test('a reply echoing the wrong nonce is rejected as malformed', async () => {

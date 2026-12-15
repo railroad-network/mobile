@@ -1269,9 +1269,13 @@ export function useSubmitVouch(): (
 }
 
 /** Normalises a thrown error into a typed {@link WriteResult} failure. */
-function asWriteError(e: unknown): {ok: false; error: WriteErrorKind; message: string} {
+export function asWriteError(e: unknown): {ok: false; error: WriteErrorKind; message: string} {
   if (e instanceof StationClientError) {
-    return {ok: false, error: e.kind, message: e.message};
+    const message =
+      e.kind === 'request-mismatch'
+        ? 'The station’s reply didn’t match this request, so nothing is confirmed. Try again.'
+        : e.message;
+    return {ok: false, error: e.kind, message};
   }
   if (e instanceof RecordUnverifiedError) {
     return {ok: false, error: 'record-unverified', message: e.reason};

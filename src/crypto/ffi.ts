@@ -324,6 +324,40 @@ export interface RrnCryptoFfi {
     expectedId: Uint8Array,
     stationKey: Uint8Array,
   ): VerifiedRecord;
+  /**
+   * A fresh 32-byte pairing nonce from the OS CSPRNG. This and the five
+   * `pairing*` functions below are the commit-then-reveal handshake (ADR-0008
+   * Clarification, 2026-10-14). Keys, nonces, and the commitment are 32 bytes;
+   * any other length throws (crypto error).
+   */
+  pairingNonce(): Uint8Array;
+  pairingCommitment(mobilePk: Uint8Array, mobileNonce: Uint8Array): Uint8Array;
+  /** The bytes the device signs for `POST /pair/start`; `requestedAt` is Unix seconds. */
+  pairingStartSignedBytes(
+    mobilePk: Uint8Array,
+    commitment: Uint8Array,
+    requestedAt: number,
+  ): Uint8Array;
+  pairingOfferSignedBytes(
+    stationPk: Uint8Array,
+    mobilePk: Uint8Array,
+    commitment: Uint8Array,
+    stationNonce: Uint8Array,
+  ): Uint8Array;
+  pairingFinishSignedBytes(
+    stationPk: Uint8Array,
+    mobilePk: Uint8Array,
+    commitment: Uint8Array,
+    stationNonce: Uint8Array,
+    mobileNonce: Uint8Array,
+  ): Uint8Array;
+  /** The confirmation code, rendered `XXXXX-XXXXX`. */
+  pairingCode(
+    stationPk: Uint8Array,
+    mobilePk: Uint8Array,
+    mobileNonce: Uint8Array,
+    stationNonce: Uint8Array,
+  ): string;
 }
 
 let registered: RrnCryptoFfi | null = null;

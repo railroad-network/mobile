@@ -1,13 +1,6 @@
 /**
  * @format
  *
- * The Pairing screen (T1.3.3). Drives the real screen with the wallet, the
- * handshake, and persistence mocked (all reach native, which cannot load under
- * Jest), asserting: unlocking runs the handshake and shows the code; confirming
- * persists the station and lands on the paired step; a rejected/unverified
- * handshake shows the right warning and persists nothing; and "they don't match"
- * backs out without saving.
- *
  * Uses `react-test-renderer` directly (as the other screen tests do).
  */
 import React from 'react';
@@ -82,8 +75,9 @@ const mockNav = {
   getParent: () => mockParentNav,
 };
 
-/** A wallet stand-in — the screen only passes it through to requestPairing. */
-const fakeWallet = {} as never;
+const PHONE_ADDRESS = 'rrn190u2l6jrruaq2qzr4h0uwv6x8xa7cvjxnl03vc4z7d3jtk8zutrqcl67ar';
+
+const fakeWallet = {address: PHONE_ADDRESS} as never;
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -92,7 +86,7 @@ beforeEach(() => {
   mockRequestPairing.mockResolvedValue({
     ok: true,
     stationAddress: 'rrn1evening',
-    sas: 'a1b2c3d4',
+    code: 'E60BP-QR3NW',
     host: station.host,
     port: station.port,
   });
@@ -199,9 +193,30 @@ describe('Pairing screen', () => {
     expect(mockRequestPairing).toHaveBeenCalledWith(station, fakeWallet);
     const text = textOf(tree);
     expect(text).toContain('Check the code');
-    expect(text).toContain('a1b2c3d4');
+    expect(text).toContain('E60BP-QR3NW');
     // Nothing is persisted until the user confirms.
     expect(mockAddPairedStation).not.toHaveBeenCalled();
+  });
+
+  it('the confirm step shows the code and the phone’s own address', async () => {
+    const tree = render();
+    await unlock(tree);
+
+    const text = textOf(tree);
+    expect(text).toContain('Show the operator this code and your phone’s address.');
+    expect(text).toContain('Your phone');
+    expect(text).toContain('rrn190u2l…l67ar');
+    expect(text).toContain(PHONE_ADDRESS);
+    expect(
+      tree.root.find(node => node.props.children === PHONE_ADDRESS && node.props.selectable)
+        .props.selectable,
+    ).toBe(true);
+    expect(
+      tree.root.find(
+        node =>
+          node.props.accessibilityLabel === 'Confirmation code E 6 0 B P Q R 3 N W',
+      ).props.children,
+    ).toBe('E60BP-QR3NW');
   });
 
   it('persists the station on confirm and lands on the paired step', async () => {
@@ -330,6 +345,28 @@ describe('Pairing screen', () => {
     expect(text).toContain('didn’t prove it holds its identity key');
     expect(text).not.toContain('Check the code');
     expect(mockAddPairedStation).not.toHaveBeenCalled();
+  });
+
+  it('warns not to pair when a different station answered', async () => {
+    mockRequestPairing.mockResolvedValue({ok: false, error: 'station-mismatch'});
+    const tree = render();
+    await unlock(tree);
+
+    const text = textOf(tree);
+    expect(text).toContain(
+      'A different station answered than the one you chose. Don’t pair — check the network and try again.',
+    );
+    expect(text).not.toContain('Check the code');
+  });
+
+  it('says the station needs updating when it predates this pairing', async () => {
+    mockRequestPairing.mockResolvedValue({ok: false, error: 'station-outdated'});
+    const tree = render();
+    await unlock(tree);
+
+    expect(textOf(tree)).toContain(
+      'This station needs updating before it can pair with this app.',
+    );
   });
 
   it('says to choose the station again when its host is not valid', async () => {

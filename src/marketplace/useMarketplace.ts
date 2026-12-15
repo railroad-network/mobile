@@ -44,11 +44,10 @@ import {
   type ContractTerminatedBy,
   type ContractTermsInput,
 } from '../wallet/contract';
+import {asWriteError, type WriteErrorKind} from '../ledger/useLedger';
 import {
-  StationClientError,
   type StationContractDetail,
   type StationContractRow,
-  type StationErrorKind,
   type StationInquiryThread,
   type StationListingCard,
   type StationListingDetail,
@@ -102,7 +101,7 @@ export const marketplaceKeys = {
 /** The outcome of a listing write. Never throws to the screen (mirrors the ledger's). */
 export type ListingWriteResult<T = unknown> =
   | ({ok: true} & T)
-  | {ok: false; error: StationErrorKind | 'locked'; message: string};
+  | {ok: false; error: WriteErrorKind; message: string};
 
 /**
  * A ranked, paged browse search. Disabled when locked / unpaired. Any change to
@@ -204,7 +203,7 @@ export function useCreateListing(): (
         await queryClient.invalidateQueries({queryKey: marketplaceKeys.root});
         return {ok: true, listingId: listingId.length > 0 ? listingId : signed.listingId};
       } catch (e) {
-        return asListingWriteError(e);
+        return asWriteError(e);
       }
     },
     [client, wallet, queryClient],
@@ -235,7 +234,7 @@ export function useEditListing(): (
         await queryClient.invalidateQueries({queryKey: marketplaceKeys.root});
         return {ok: true, listingId: result.listingId.length > 0 ? result.listingId : listingId};
       } catch (e) {
-        return asListingWriteError(e);
+        return asWriteError(e);
       }
     },
     [client, wallet, queryClient],
@@ -263,7 +262,7 @@ export function useCloseListing(): (listingId: string) => Promise<ListingWriteRe
         await queryClient.invalidateQueries({queryKey: marketplaceKeys.root});
         return {ok: true};
       } catch (e) {
-        return asListingWriteError(e);
+        return asWriteError(e);
       }
     },
     [client, wallet, queryClient],
@@ -334,7 +333,7 @@ export function useOpenInquiry(): (args: {
         await queryClient.invalidateQueries({queryKey: marketplaceKeys.inquiries(client.stationAddress)});
         return {ok: true, inquiryId: inquiryId.length > 0 ? inquiryId : signed.inquiryId};
       } catch (e) {
-        return asListingWriteError(e);
+        return asWriteError(e);
       }
     },
     [client, wallet, queryClient],
@@ -371,7 +370,7 @@ export function useSendInquiryMessage(): (args: {
         await refreshInquiry(queryClient, client.stationAddress, inquiryId);
         return {ok: true};
       } catch (e) {
-        return asListingWriteError(e);
+        return asWriteError(e);
       }
     },
     [client, wallet, queryClient],
@@ -401,7 +400,7 @@ export function useCloseInquiry(): (args: {
         await refreshInquiry(queryClient, client.stationAddress, inquiryId);
         return {ok: true};
       } catch (e) {
-        return asListingWriteError(e);
+        return asWriteError(e);
       }
     },
     [client, wallet, queryClient],
@@ -488,7 +487,7 @@ export function useCreateContract(): (args: {
         await queryClient.invalidateQueries({queryKey: marketplaceKeys.contracts(client.stationAddress)});
         return {ok: true, contractId: contractId.length > 0 ? contractId : signed.contractId};
       } catch (e) {
-        return asListingWriteError(e);
+        return asWriteError(e);
       }
     },
     [client, wallet, queryClient],
@@ -524,7 +523,7 @@ export function useTerminateContract(): (args: {
         await refreshContract(queryClient, client.stationAddress, contractId);
         return {ok: true};
       } catch (e) {
-        return asListingWriteError(e);
+        return asWriteError(e);
       }
     },
     [client, wallet, queryClient],
@@ -541,18 +540,6 @@ async function refreshContract(
     queryClient.invalidateQueries({queryKey: marketplaceKeys.contract(stationAddress, contractId)}),
     queryClient.invalidateQueries({queryKey: marketplaceKeys.contracts(stationAddress)}),
   ]);
-}
-
-/** Normalises a thrown error into a typed {@link ListingWriteResult} failure. */
-function asListingWriteError(e: unknown): {
-  ok: false;
-  error: StationErrorKind | 'locked';
-  message: string;
-} {
-  if (e instanceof StationClientError) {
-    return {ok: false, error: e.kind, message: e.message};
-  }
-  return {ok: false, error: 'malformed', message: e instanceof Error ? e.message : String(e)};
 }
 
 /** Refetches all marketplace reads — wired to browse's pull-to-refresh. */

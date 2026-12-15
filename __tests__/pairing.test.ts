@@ -1,24 +1,19 @@
 /**
  * @format
  *
- * Pairing seam tests (T1.3.3).
+ * The pairing handshake's control flow: what the device sends, in what order,
+ * and which station answers it refuses.
  *
- * The native crypto cannot load under Jest, so this registers a small in-memory
- * FFI — a toy signature scheme (not Ed25519, not Blake3) whose only job is to be
- * internally consistent: a signature made with one key verifies only against
- * that key and that message. That is enough to exercise the seam's control flow
- * and, crucially, the byte layouts — which are asserted directly against the
- * documented `TAG ‖ … ` concatenation, since those are the cross-implementation
- * contract with the station and must not drift.
- *
- * The real cross-platform agreement (that these exact bytes and this SAS match
- * the station's Rust) is a separate, station-generated fixture concern; here we
- * lock the layout the fixture will check against.
+ * The native core cannot load under Jest, so this registers a toy FFI that is
+ * only internally consistent: a signature made with one key verifies only
+ * against that key and that message, and each pairing layout is a distinct
+ * concatenation. A toy station in the fake `fetch` plays both rounds the way the
+ * real one does, including refusing a finish whose nonce does not open the
+ * commitment. Byte-for-byte agreement with the station is
+ * `pairingV2CrossPlatform.test.ts`'s job.
  */
 import {
   registerRrnCryptoFfi,
-  type Hash,
-  type Keypair,
   type PublicKey,
   type RrnCryptoFfi,
   type Signature,
@@ -26,17 +21,19 @@ import {
 import {bytesToHex, hexToBytes} from '../src/crypto/hex';
 import {utf8ToBytes} from '../src/crypto/utf8';
 import type {Station} from '../src/network/Discovery';
-import {
-  confirmationCode,
-  requestPairing,
-  requestSignedBytes,
-  responseSignedBytes,
-} from '../src/network/Pairing';
+import {requestPairing} from '../src/network/Pairing';
 import type {Wallet} from '../src/wallet/Wallet';
 
-// --- toy, internally-consistent crypto --------------------------------------
+function concat(...parts: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.length;
+  }
+  return out;
+}
 
-/** A message-sensitive 32-byte fold — stands in for a hash / signature core. */
 function fold(msg: Uint8Array): Uint8Array {
   const out = new Uint8Array(32);
   for (let i = 0; i < msg.length; i++) {
@@ -47,71 +44,55 @@ function fold(msg: Uint8Array): Uint8Array {
 
 /** A 64-byte "signature": the signer's key, then a fold of the message. */
 function toySign(pk: Uint8Array, msg: Uint8Array): Uint8Array {
-  const sig = new Uint8Array(64);
-  sig.set(pk, 0);
-  sig.set(fold(msg), 32);
-  return sig;
+  return concat(pk, fold(msg));
 }
 
-function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
-  return true;
-}
+const tag = (s: string) => utf8ToBytes(s);
+const i64 = (n: number) => {
+  const out = new Uint8Array(8);
+  new DataView(out.buffer).setBigInt64(0, BigInt(n), false);
+  return out;
+};
+
+const layout = {
+  commitment: (mpk: Uint8Array, mn: Uint8Array) => fold(concat(tag('commit'), mpk, mn)),
+  start: (mpk: Uint8Array, c: Uint8Array, at: number) => concat(tag('start'), mpk, c, i64(at)),
+  offer: (spk: Uint8Array, mpk: Uint8Array, c: Uint8Array, sn: Uint8Array) =>
+    concat(tag('offer'), spk, mpk, c, sn),
+  finish: (spk: Uint8Array, mpk: Uint8Array, c: Uint8Array, sn: Uint8Array, mn: Uint8Array) =>
+    concat(tag('finish'), spk, mpk, c, sn, mn),
+  code: (spk: Uint8Array, mpk: Uint8Array, mn: Uint8Array, sn: Uint8Array) => {
+    const hex = bytesToHex(fold(concat(tag('code'), spk, mpk, mn, sn))).toUpperCase();
+    return `${hex.slice(0, 5)}-${hex.slice(5, 10)}`;
+  },
+};
 
 function makeSignature(bytes: Uint8Array): Signature {
   return {toBytes: () => bytes};
 }
+
+const verifyCalls: string[] = [];
 
 function makePublicKey(bytes: Uint8Array): PublicKey {
   return {
     toBytes: () => bytes,
     toAddress: () => `rrn1${bytesToHex(bytes)}`,
     verify: (message, signature) => {
-      const sig = signature.toBytes();
-      // Valid iff the signature was made by *this* key over *this* message.
-      return (
-        sig.length === 64 &&
-        bytesEqual(sig.slice(0, 32), bytes) &&
-        bytesEqual(sig.slice(32), fold(message))
-      );
+      verifyCalls.push(bytesToHex(bytes));
+      return bytesToHex(signature.toBytes()) === bytesToHex(toySign(bytes, message));
     },
     seal: () => {
-      throw new Error('seal not exercised by pairing tests');
+      throw new Error('seal is not part of pairing');
     },
   };
 }
 
-function makeKeypair(pk: Uint8Array): Keypair {
-  return {
-    publicKey: () => makePublicKey(pk),
-    sign: message => makeSignature(toySign(pk, message)),
-    open: () => {
-      throw new Error('open not exercised by pairing tests');
-    },
-  };
-}
-
-let generateCounter = 0;
-function makeHash(bytes: Uint8Array): Hash {
-  const h = fold(bytes);
-  return {toBytes: () => h, toHex: () => bytesToHex(h)};
-}
+let nonceCounter = 0;
 
 const ffi = {
-  Keypair: {
-    generate: () => {
-      // Distinct, deterministic bytes per call, so tokens differ across requests.
-      generateCounter += 1;
-      const pk = new Uint8Array(32);
-      for (let i = 0; i < 32; i++) pk[i] = (generateCounter * 97 + i * 13) % 256;
-      return makeKeypair(pk);
-    },
-  },
   PublicKey: {
-    fromBytes: (data: Uint8Array) => makePublicKey(data),
     fromAddress: (address: string) => {
-      if (!address.startsWith('rrn1')) throw new Error('bad address');
+      if (!/^rrn1[0-9a-f]{64}$/.test(address)) throw new Error('bad address');
       return makePublicKey(hexToBytes(address.slice(4)));
     },
   },
@@ -121,17 +102,28 @@ const ffi = {
       return makeSignature(data);
     },
   },
-  Hash: {of: (data: Uint8Array) => makeHash(data)},
-  isValidAddress: (address: string) => address.startsWith('rrn1'),
+  pairingNonce: () => {
+    nonceCounter += 1;
+    return Uint8Array.from({length: 32}, (_, i) => (nonceCounter * 97 + i * 13) % 256);
+  },
+  pairingCommitment: layout.commitment,
+  pairingStartSignedBytes: layout.start,
+  pairingOfferSignedBytes: layout.offer,
+  pairingFinishSignedBytes: layout.finish,
+  pairingCode: layout.code,
 } as unknown as RrnCryptoFfi;
 
 beforeAll(() => registerRrnCryptoFfi(ffi));
-
-// --- fixtures ---------------------------------------------------------------
+beforeEach(() => {
+  verifyCalls.length = 0;
+});
 
 const MOBILE_PK = Uint8Array.from({length: 32}, (_, i) => i + 1);
 const STATION_PK = Uint8Array.from({length: 32}, (_, i) => 200 - i);
+const IMPOSTER_PK = Uint8Array.from({length: 32}, () => 42);
 const STATION_ADDRESS = `rrn1${bytesToHex(STATION_PK)}`;
+const IMPOSTER_ADDRESS = `rrn1${bytesToHex(IMPOSTER_PK)}`;
+const STATION_NONCE = Uint8Array.from({length: 32}, (_, i) => 7 * i);
 
 const wallet = {
   address: `rrn1${bytesToHex(MOBILE_PK)}`,
@@ -149,11 +141,7 @@ const station: Station = {
 };
 
 /** A minimal duck-typed Response, since Jest's env has no global `Response`. */
-function fakeResponse(
-  status: number,
-  body: unknown,
-  opts: {jsonThrows?: boolean} = {},
-): Response {
+function fakeResponse(status: number, body: unknown, opts: {jsonThrows?: boolean} = {}): Response {
   return {
     ok: status >= 200 && status < 300,
     status,
@@ -165,146 +153,211 @@ function fakeResponse(
   } as unknown as Response;
 }
 
-/** A station that answers correctly, signing over this request's token. */
-function goodFetch(): typeof fetch {
-  return (async (_url: string, init: RequestInit) => {
-    const req = JSON.parse(init.body as string) as {token: string};
-    const token = hexToBytes(req.token);
-    const signature = toySign(STATION_PK, responseSignedBytes(STATION_PK, token));
-    return fakeResponse(200, {
-      station_address: STATION_ADDRESS,
-      signature: bytesToHex(signature),
-    });
-  }) as unknown as typeof fetch;
+interface StartBody {
+  v: number;
+  mobile_address: string;
+  commitment: string;
+  requested_at: number;
+  signature: string;
+}
+interface FinishBody {
+  v: number;
+  mobile_address: string;
+  station_address: string;
+  mobile_nonce: string;
+  signature: string;
 }
 
-// --- byte layouts (the cross-impl contract) ---------------------------------
+interface ToyStation {
+  fetchImpl: typeof fetch;
+  urls: string[];
+  start: () => StartBody;
+  finish: () => FinishBody | undefined;
+}
 
-describe('requestSignedBytes', () => {
-  it('is TAG ‖ mobilePk(32) ‖ token(32) ‖ requested_at(8, big-endian)', () => {
-    const token = Uint8Array.from({length: 32}, (_, i) => 100 + i);
-    const bytes = requestSignedBytes(MOBILE_PK, token, 1000);
-
-    const tag = utf8ToBytes('rrn-pair-req-v1');
-    expect(bytes.length).toBe(tag.length + 32 + 32 + 8);
-    expect(Array.from(bytes.slice(0, tag.length))).toEqual(Array.from(tag));
-    expect(Array.from(bytes.slice(tag.length, tag.length + 32))).toEqual(
-      Array.from(MOBILE_PK),
-    );
-    expect(Array.from(bytes.slice(tag.length + 32, tag.length + 64))).toEqual(
-      Array.from(token),
-    );
-    // 1000 = 0x00000000000003E8.
-    expect(Array.from(bytes.slice(tag.length + 64))).toEqual([0, 0, 0, 0, 0, 0, 3, 232]);
-  });
-});
-
-describe('responseSignedBytes', () => {
-  it('is TAG ‖ stationPk(32) ‖ token(32)', () => {
-    const token = Uint8Array.from({length: 32}, (_, i) => i);
-    const bytes = responseSignedBytes(STATION_PK, token);
-
-    const tag = utf8ToBytes('rrn-pair-resp-v1');
-    expect(bytes.length).toBe(tag.length + 32 + 32);
-    expect(Array.from(bytes.slice(0, tag.length))).toEqual(Array.from(tag));
-    expect(Array.from(bytes.slice(tag.length, tag.length + 32))).toEqual(
-      Array.from(STATION_PK),
-    );
-    expect(Array.from(bytes.slice(tag.length + 32))).toEqual(Array.from(token));
-  });
-});
-
-describe('confirmationCode', () => {
-  it('is 8 hex chars and deterministic for a pair', () => {
-    const code = confirmationCode(STATION_PK, MOBILE_PK);
-    expect(code).toMatch(/^[0-9a-f]{8}$/);
-    expect(confirmationCode(STATION_PK, MOBILE_PK)).toBe(code);
-  });
-
-  it('depends on the order of the keys (station first)', () => {
-    expect(confirmationCode(STATION_PK, MOBILE_PK)).not.toBe(
-      confirmationCode(MOBILE_PK, STATION_PK),
-    );
-  });
-
-  it('differs when either key changes', () => {
-    const other = Uint8Array.from({length: 32}, () => 9);
-    expect(confirmationCode(STATION_PK, MOBILE_PK)).not.toBe(
-      confirmationCode(other, MOBILE_PK),
-    );
-    expect(confirmationCode(STATION_PK, MOBILE_PK)).not.toBe(
-      confirmationCode(STATION_PK, other),
-    );
-  });
-});
-
-// --- the handshake ----------------------------------------------------------
+function toyStation(
+  opts: {
+    offer?: (genuine: {station_address: string; station_nonce: string; signature: string}, commitment: Uint8Array) => unknown;
+    startResponse?: Response;
+    finishResponse?: Response;
+  } = {},
+): ToyStation {
+  const urls: string[] = [];
+  let start: StartBody | undefined;
+  let finish: FinishBody | undefined;
+  const fetchImpl = (async (url: string, init: RequestInit) => {
+    urls.push(url);
+    const body = JSON.parse(init.body as string);
+    if (url.endsWith('/pair/start')) {
+      start = body as StartBody;
+      if (opts.startResponse !== undefined) return opts.startResponse;
+      const commitment = hexToBytes(start.commitment);
+      const genuine = {
+        station_address: STATION_ADDRESS,
+        station_nonce: bytesToHex(STATION_NONCE),
+        signature: bytesToHex(
+          toySign(STATION_PK, layout.offer(STATION_PK, MOBILE_PK, commitment, STATION_NONCE)),
+        ),
+      };
+      return fakeResponse(200, opts.offer ? opts.offer(genuine, commitment) : genuine);
+    }
+    if (url.endsWith('/pair/finish')) {
+      finish = body as FinishBody;
+      if (opts.finishResponse !== undefined) return opts.finishResponse;
+      const commitment = hexToBytes(start!.commitment);
+      const mobileNonce = hexToBytes(finish.mobile_nonce);
+      if (bytesToHex(layout.commitment(MOBILE_PK, mobileNonce)) !== start!.commitment) {
+        return fakeResponse(400, 'revealed nonce does not open the commitment');
+      }
+      const signed = layout.finish(STATION_PK, MOBILE_PK, commitment, STATION_NONCE, mobileNonce);
+      if (finish.signature !== bytesToHex(toySign(MOBILE_PK, signed))) {
+        return fakeResponse(400, 'signature does not verify');
+      }
+      return fakeResponse(200, {status: 'awaiting-operator'});
+    }
+    return fakeResponse(410, 'pairing protocol v1 is retired; update the app');
+  }) as unknown as typeof fetch;
+  return {fetchImpl, urls, start: () => start!, finish: () => finish};
+}
 
 describe('requestPairing', () => {
-  it('returns the verified station address, code, and where it was reached', async () => {
-    const result = await requestPairing(station, wallet, {
-      now: 1000,
-      fetchImpl: goodFetch(),
-    });
+  it('returns the verified station address, the code, and where it was reached', async () => {
+    const s = toyStation();
+    const result = await requestPairing(station, wallet, {now: 1000, fetchImpl: s.fetchImpl});
+
+    const mobileNonce = hexToBytes(s.finish()!.mobile_nonce);
     expect(result).toEqual({
       ok: true,
       stationAddress: STATION_ADDRESS,
-      sas: confirmationCode(STATION_PK, MOBILE_PK),
+      code: layout.code(STATION_PK, MOBILE_PK, mobileNonce, STATION_NONCE),
       host: 'station.local',
       port: 7500,
     });
   });
 
-  it('POSTs a request signed over the exact request bytes', async () => {
-    let captured: {url: string; body: Record<string, unknown>} | null = null;
-    const spyFetch = (async (url: string, init: RequestInit) => {
-      captured = {url, body: JSON.parse(init.body as string)};
-      const req = captured.body as {token: string};
-      const token = hexToBytes(req.token);
-      return fakeResponse(200, {
-        station_address: STATION_ADDRESS,
-        signature: bytesToHex(
-          toySign(STATION_PK, responseSignedBytes(STATION_PK, token)),
-        ),
-      });
-    }) as unknown as typeof fetch;
+  it('commits in the start and reveals the opening nonce only in the finish', async () => {
+    const s = toyStation();
+    await requestPairing(station, wallet, {now: 4242, fetchImpl: s.fetchImpl});
 
-    await requestPairing(station, wallet, {now: 4242, fetchImpl: spyFetch});
-
-    expect(captured!.url).toBe('http://station.local:7500/pair');
-    const body = captured!.body as {
-      mobile_address: string;
-      token: string;
-      requested_at: number;
-      signature: string;
-    };
-    expect(body.mobile_address).toBe(wallet.address);
-    expect(body.requested_at).toBe(4242);
-    // The signature must verify against the mobile key over the request bytes.
-    const token = hexToBytes(body.token);
-    const signed = requestSignedBytes(MOBILE_PK, token, 4242);
-    const sig = ffi.Signature.fromBytes(hexToBytes(body.signature));
-    expect(makePublicKey(MOBILE_PK).verify(signed, sig)).toBe(true);
+    expect(s.urls).toEqual([
+      'http://station.local:7500/pair/start',
+      'http://station.local:7500/pair/finish',
+    ]);
+    const start = s.start();
+    expect(start).toEqual({
+      v: 2,
+      mobile_address: wallet.address,
+      commitment: expect.any(String),
+      requested_at: 4242,
+      signature: bytesToHex(
+        toySign(MOBILE_PK, layout.start(MOBILE_PK, hexToBytes(start.commitment), 4242)),
+      ),
+    });
+    expect(JSON.stringify(start)).not.toContain(s.finish()!.mobile_nonce);
+    expect(s.finish()).toMatchObject({v: 2, mobile_address: wallet.address, station_address: STATION_ADDRESS});
+    expect(
+      bytesToHex(layout.commitment(MOBILE_PK, hexToBytes(s.finish()!.mobile_nonce))),
+    ).toBe(start.commitment);
   });
 
-  it('uses a fresh 32-byte token each request', async () => {
-    const tokens: string[] = [];
-    const spyFetch = (async (_url: string, init: RequestInit) => {
-      const req = JSON.parse(init.body as string) as {token: string};
-      tokens.push(req.token);
-      const token = hexToBytes(req.token);
-      return fakeResponse(200, {
-        station_address: STATION_ADDRESS,
-        signature: bytesToHex(
-          toySign(STATION_PK, responseSignedBytes(STATION_PK, token)),
-        ),
-      });
-    }) as unknown as typeof fetch;
+  it('commits to a fresh nonce on every attempt', async () => {
+    const a = toyStation();
+    const b = toyStation();
+    await requestPairing(station, wallet, {fetchImpl: a.fetchImpl});
+    await requestPairing(station, wallet, {fetchImpl: b.fetchImpl});
+    expect(a.start().commitment).not.toBe(b.start().commitment);
+  });
 
-    await requestPairing(station, wallet, {fetchImpl: spyFetch});
-    await requestPairing(station, wallet, {fetchImpl: spyFetch});
-    expect(tokens[0]).toHaveLength(64);
-    expect(tokens[0]).not.toBe(tokens[1]);
+  it('a station whose address differs from the advertised one is refused before verification', async () => {
+    const s = toyStation({
+      offer: (_genuine, commitment) => ({
+        station_address: IMPOSTER_ADDRESS,
+        station_nonce: bytesToHex(STATION_NONCE),
+        signature: bytesToHex(
+          toySign(IMPOSTER_PK, layout.offer(IMPOSTER_PK, MOBILE_PK, commitment, STATION_NONCE)),
+        ),
+      }),
+    });
+    const result = await requestPairing(station, wallet, {fetchImpl: s.fetchImpl});
+
+    expect(result).toEqual({ok: false, error: 'station-mismatch'});
+    expect(verifyCalls).toEqual([]);
+    expect(s.finish()).toBeUndefined();
+  });
+
+  it('a manually entered station, which advertises no address, still pairs', async () => {
+    const manual: Station = {name: '192.168.1.5', host: '192.168.1.5', port: 7500, origin: 'manual'};
+    const s = toyStation();
+    const result = await requestPairing(manual, wallet, {fetchImpl: s.fetchImpl});
+    expect(result).toMatchObject({ok: true, stationAddress: STATION_ADDRESS});
+  });
+
+  it('an offer signed over another commitment is unverified', async () => {
+    const s = toyStation({
+      offer: genuine => ({
+        ...genuine,
+        signature: bytesToHex(
+          toySign(
+            STATION_PK,
+            layout.offer(STATION_PK, MOBILE_PK, new Uint8Array(32).fill(9), STATION_NONCE),
+          ),
+        ),
+      }),
+    });
+    expect(await requestPairing(station, wallet, {fetchImpl: s.fetchImpl})).toEqual({
+      ok: false,
+      error: 'unverified',
+    });
+  });
+
+  it('an offer signed by a key other than the one it names is unverified', async () => {
+    const s = toyStation({
+      offer: (genuine, commitment) => ({
+        ...genuine,
+        signature: bytesToHex(
+          toySign(IMPOSTER_PK, layout.offer(STATION_PK, MOBILE_PK, commitment, STATION_NONCE)),
+        ),
+      }),
+    });
+    expect(await requestPairing(station, wallet, {fetchImpl: s.fetchImpl})).toEqual({
+      ok: false,
+      error: 'unverified',
+    });
+  });
+
+  it('the finish is not sent when the offer fails', async () => {
+    const s = toyStation({
+      offer: genuine => ({...genuine, signature: bytesToHex(new Uint8Array(64))}),
+    });
+    const result = await requestPairing(station, wallet, {fetchImpl: s.fetchImpl});
+
+    expect(result).toEqual({ok: false, error: 'unverified'});
+    expect(s.urls).toEqual(['http://station.local:7500/pair/start']);
+  });
+
+  it('404 on /pair/start is station-outdated', async () => {
+    const s = toyStation({startResponse: fakeResponse(404, 'Not Found')});
+    expect(await requestPairing(station, wallet, {fetchImpl: s.fetchImpl})).toEqual({
+      ok: false,
+      error: 'station-outdated',
+    });
+    expect(s.urls).toEqual(['http://station.local:7500/pair/start']);
+  });
+
+  it('/pair is never called', async () => {
+    const urls: string[] = [];
+    for (const opts of [
+      {},
+      {startResponse: fakeResponse(404, 'Not Found')},
+      {startResponse: fakeResponse(400, 'unsupported pairing version')},
+      {offer: () => ({})},
+    ]) {
+      const s = toyStation(opts);
+      await requestPairing(station, wallet, {fetchImpl: s.fetchImpl});
+      urls.push(...s.urls);
+    }
+    expect(urls.length).toBeGreaterThan(0);
+    expect(urls.some(url => url.endsWith('/pair'))).toBe(false);
   });
 
   it('an invalid host is refused before any request', async () => {
@@ -326,85 +379,67 @@ describe('requestPairing', () => {
     const failFetch = (async () => {
       throw new Error('Network request failed');
     }) as unknown as typeof fetch;
-    const result = await requestPairing(station, wallet, {fetchImpl: failFetch});
-    expect(result).toEqual({
+    expect(await requestPairing(station, wallet, {fetchImpl: failFetch})).toEqual({
       ok: false,
       error: 'network',
       detail: 'Network request failed',
     });
   });
 
-  it('surfaces the station’s rejection reason', async () => {
-    const rejectFetch = (async () =>
-      fakeResponse(400, 'requested_at outside allowed clock skew')) as unknown as typeof fetch;
-    const result = await requestPairing(station, wallet, {fetchImpl: rejectFetch});
-    expect(result).toEqual({
+  it('surfaces the station’s rejection reason from either round', async () => {
+    const atStart = toyStation({
+      startResponse: fakeResponse(400, 'requested_at outside allowed clock skew'),
+    });
+    expect(await requestPairing(station, wallet, {fetchImpl: atStart.fetchImpl})).toEqual({
       ok: false,
       error: 'rejected',
       detail: 'requested_at outside allowed clock skew',
     });
+
+    const atFinish = toyStation({
+      finishResponse: fakeResponse(400, 'no pairing in progress for this address; start again'),
+    });
+    expect(await requestPairing(station, wallet, {fetchImpl: atFinish.fetchImpl})).toEqual({
+      ok: false,
+      error: 'rejected',
+      detail: 'no pairing in progress for this address; start again',
+    });
   });
 
-  it('treats a reply missing fields as malformed', async () => {
-    const badFetch = (async () =>
-      fakeResponse(200, {station_address: STATION_ADDRESS})) as unknown as typeof fetch;
-    expect(await requestPairing(station, wallet, {fetchImpl: badFetch})).toEqual({
+  it('treats an offer missing fields, or with a short nonce, as malformed', async () => {
+    const missing = toyStation({offer: genuine => ({station_address: genuine.station_address})});
+    expect(await requestPairing(station, wallet, {fetchImpl: missing.fetchImpl})).toEqual({
+      ok: false,
+      error: 'malformed',
+    });
+
+    const short = toyStation({offer: genuine => ({...genuine, station_nonce: 'abcd'})});
+    expect(await requestPairing(station, wallet, {fetchImpl: short.fetchImpl})).toEqual({
       ok: false,
       error: 'malformed',
     });
   });
 
-  it('treats an unparseable body as malformed', async () => {
-    const badFetch = (async () =>
-      fakeResponse(200, null, {jsonThrows: true})) as unknown as typeof fetch;
-    expect(await requestPairing(station, wallet, {fetchImpl: badFetch})).toEqual({
+  it('treats an unparseable offer as malformed', async () => {
+    const s = toyStation({startResponse: fakeResponse(200, null, {jsonThrows: true})});
+    expect(await requestPairing(station, wallet, {fetchImpl: s.fetchImpl})).toEqual({
       ok: false,
       error: 'malformed',
     });
   });
 
-  it('rejects a reply whose address does not parse', async () => {
-    const badFetch = (async () =>
-      fakeResponse(200, {
-        station_address: 'not-an-address',
-        signature: bytesToHex(new Uint8Array(64)),
-      })) as unknown as typeof fetch;
-    expect(await requestPairing(station, wallet, {fetchImpl: badFetch})).toEqual({
+  it('treats a finish answered with anything but awaiting-operator as malformed', async () => {
+    const s = toyStation({finishResponse: fakeResponse(200, {status: 'paired'})});
+    expect(await requestPairing(station, wallet, {fetchImpl: s.fetchImpl})).toEqual({
       ok: false,
-      error: 'unverified',
+      error: 'malformed',
     });
   });
 
-  it('rejects a reply signed by a different key', async () => {
-    const imposterPk = Uint8Array.from({length: 32}, () => 42);
-    const badFetch = (async (_url: string, init: RequestInit) => {
-      const req = JSON.parse(init.body as string) as {token: string};
-      const token = hexToBytes(req.token);
-      // Claims the station's address but signs with the imposter's key.
-      return fakeResponse(200, {
-        station_address: STATION_ADDRESS,
-        signature: bytesToHex(
-          toySign(imposterPk, responseSignedBytes(STATION_PK, token)),
-        ),
-      });
-    }) as unknown as typeof fetch;
-    expect(await requestPairing(station, wallet, {fetchImpl: badFetch})).toEqual({
-      ok: false,
-      error: 'unverified',
-    });
-  });
-
-  it('rejects a reply signed over a different token (no replay)', async () => {
-    const badFetch = (async () => {
-      const otherToken = Uint8Array.from({length: 32}, () => 5);
-      return fakeResponse(200, {
-        station_address: STATION_ADDRESS,
-        signature: bytesToHex(
-          toySign(STATION_PK, responseSignedBytes(STATION_PK, otherToken)),
-        ),
-      });
-    }) as unknown as typeof fetch;
-    expect(await requestPairing(station, wallet, {fetchImpl: badFetch})).toEqual({
+  it('an offer naming an address that does not parse is unverified', async () => {
+    const manual: Station = {name: 'm', host: '192.168.1.5', port: 7500, origin: 'manual'};
+    const s = toyStation({offer: genuine => ({...genuine, station_address: 'not-an-address'})});
+    expect(await requestPairing(manual, wallet, {fetchImpl: s.fetchImpl})).toEqual({
       ok: false,
       error: 'unverified',
     });

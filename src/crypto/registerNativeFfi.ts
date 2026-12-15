@@ -248,6 +248,43 @@ const nativeFfi: RrnCryptoFfi = {
     }
     return toVerifiedRecord(record);
   },
+  pairingNonce: () => toU8(gen.pairingNonce()),
+  pairingCommitment: (mobilePk, mobileNonce) =>
+    toU8(gen.pairingCommitment(toArrayBuffer(mobilePk), toArrayBuffer(mobileNonce))),
+  pairingStartSignedBytes: (mobilePk, commitment, requestedAt) =>
+    toU8(
+      gen.pairingStartSignedBytes(
+        toArrayBuffer(mobilePk),
+        toArrayBuffer(commitment),
+        BigInt(requestedAt),
+      ),
+    ),
+  pairingOfferSignedBytes: (stationPk, mobilePk, commitment, stationNonce) =>
+    toU8(
+      gen.pairingOfferSignedBytes(
+        toArrayBuffer(stationPk),
+        toArrayBuffer(mobilePk),
+        toArrayBuffer(commitment),
+        toArrayBuffer(stationNonce),
+      ),
+    ),
+  pairingFinishSignedBytes: (stationPk, mobilePk, commitment, stationNonce, mobileNonce) =>
+    toU8(
+      gen.pairingFinishSignedBytes(
+        toArrayBuffer(stationPk),
+        toArrayBuffer(mobilePk),
+        toArrayBuffer(commitment),
+        toArrayBuffer(stationNonce),
+        toArrayBuffer(mobileNonce),
+      ),
+    ),
+  pairingCode: (stationPk, mobilePk, mobileNonce, stationNonce) =>
+    gen.pairingCode(
+      toArrayBuffer(stationPk),
+      toArrayBuffer(mobilePk),
+      toArrayBuffer(mobileNonce),
+      toArrayBuffer(stationNonce),
+    ),
 };
 
 /** Registers the native bindings as the app's crypto FFI. Call once at startup. */

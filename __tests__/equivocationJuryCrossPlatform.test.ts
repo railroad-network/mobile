@@ -99,6 +99,12 @@ const fakeFfi: RrnCryptoFfi = {
   RecoverySession: {create: unused},
   respondToRecovery: unused,
   signedRecordOpen: unused,
+  pairingNonce: unused,
+  pairingCommitment: unused,
+  pairingStartSignedBytes: unused,
+  pairingOfferSignedBytes: unused,
+  pairingFinishSignedBytes: unused,
+  pairingCode: unused,
 };
 
 const SIGNATURES = new Map([
