@@ -103,6 +103,15 @@ export function Community({navigation}: MainTabScreenProps<'Community'>) {
         />
       </Group>
 
+      <Group theme={theme} label="Disputes">
+        <NavRow
+          theme={theme}
+          title="Equivocation cases"
+          subtitle="Members who signed two conflicting commitments — rule on or re-seat a case"
+          onPress={() => navigation.navigate('EquivocationCases')}
+        />
+      </Group>
+
       <Group theme={theme} label="Web of trust">
         <NavRow
           theme={theme}
