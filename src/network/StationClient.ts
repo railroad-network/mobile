@@ -242,7 +242,9 @@ export class StationClient {
       | 'submit_dispute_response'
       | 'submit_verdict'
       | 'submit_escalation'
-      | 'submit_escalation_ballot',
+      | 'submit_escalation_ballot'
+      | 'submit_equivocation_ballot'
+      | 'submit_equivocation_reseat',
     field:
       | 'signed_proposal'
       | 'signed_confirmation'
@@ -261,7 +263,8 @@ export class StationClient {
       | 'signed_response'
       | 'signed_verdict'
       | 'signed_escalation'
-      | 'signed_ballot',
+      | 'signed_ballot'
+      | 'signed_reseat',
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<Record<string, unknown>> {
@@ -849,6 +852,60 @@ export class StationClient {
     await this.submitSignedRecord(
       'submit_escalation_ballot',
       'signed_ballot',
+      canonicalPayload,
+      signature,
+    );
+  }
+
+  /**
+   * `equivocation_cases` — every equivocation case on the log, terminal ones
+   * included (ADR-0025), as of the station's admission clock.
+   */
+  async equivocationCases(): Promise<{cases: EquivocationCaseView[]}> {
+    const result = await this.call('equivocation_cases', {});
+    const cases = Array.isArray(result.cases) ? (result.cases as EquivocationCaseView[]) : [];
+    return {cases};
+  }
+
+  /**
+   * `equivocation_case` — the case that equivocation record `caseIdHex` is
+   * attached to. Throws a `method-error` when no case carries it.
+   */
+  async equivocationCase(caseIdHex: string): Promise<EquivocationCaseView> {
+    const result = await this.call('equivocation_case', {case_id: caseIdHex});
+    return result as unknown as EquivocationCaseView;
+  }
+
+  /**
+   * `submit_equivocation_ballot` — a seated juror's ruling on an equivocation
+   * case, from `createSignedEquivocationBallot`. The station checks the juror
+   * holds a live seat in the ballot's round and has not already voted.
+   */
+  async submitEquivocationBallot(
+    canonicalPayload: Uint8Array,
+    signature: Uint8Array,
+  ): Promise<void> {
+    await this.submitSignedRecord(
+      'submit_equivocation_ballot',
+      'signed_ballot',
+      canonicalPayload,
+      signature,
+    );
+  }
+
+  /**
+   * `submit_equivocation_reseat` — a request to seat a new jury for a lapsed
+   * case, from `createSignedEquivocationReseat`. The station checks the case
+   * is lapsed, the round is the next one, and the requester is an established
+   * member other than the subject.
+   */
+  async submitEquivocationReseat(
+    canonicalPayload: Uint8Array,
+    signature: Uint8Array,
+  ): Promise<void> {
+    await this.submitSignedRecord(
+      'submit_equivocation_reseat',
+      'signed_reseat',
       canonicalPayload,
       signature,
     );
@@ -1498,6 +1555,61 @@ export interface DisputeDetail extends DisputeSummary {
   eligible_pool_size: number;
   /** The escalation to the electorate, if a party has opened one. */
   escalation?: EscalationView;
+}
+
+/** What proved an equivocation (ADR-0021 §5), as the station and the core spell it. */
+export type EquivocationBasis = 'cert_overspend' | 'cert_return' | 'outbox_fork';
+
+/**
+ * Where an equivocation case stands (ADR-0025). `lapsed` = the round closed
+ * with no majority, the penalty stands, and the case can be re-seated;
+ * `confirmed` and `overturned` are terminal.
+ */
+export type EquivocationResolution = 'pending' | 'lapsed' | 'confirmed' | 'overturned';
+
+/** A juror's ballot in the current round, or `awaiting`. */
+export type EquivocationSeatVerdict = 'overturn' | 'confirm' | 'awaiting';
+
+/** One occupied seat on an equivocation case's current panel. */
+export interface EquivocationSeatView {
+  /** The juror in this seat, `rrn1…`. */
+  juror: string;
+  /** Unix seconds they took the seat. */
+  seated_at: number;
+  verdict: EquivocationSeatVerdict;
+}
+
+/**
+ * One equivocation case as the station renders it. The phone signs over
+ * nothing here but `round` / `next_reseat_round`, which the station's gate
+ * checks again; the case's subject, basis and evidence are read from the
+ * signed record instead.
+ */
+export interface EquivocationCaseView {
+  /** The case handle: the opening record's id, hex. */
+  case_id: string;
+  /** The member accused of equivocating, `rrn1…`. */
+  subject: string;
+  basis: EquivocationBasis;
+  /** The certificate concerned, hex, for a certificate basis. */
+  cert_id?: string;
+  /** The forked chain position, for an outbox fork. */
+  position?: number;
+  /** Every equivocation record id attached to the case, hex. */
+  attached: string[];
+  /** The current round. */
+  round: number;
+  /** Unix seconds the current round opened. */
+  round_opened_at: number;
+  /** Unix seconds the current round's window closes. */
+  round_closes_at: number;
+  /** The current round's seated jury. */
+  panel: EquivocationSeatView[];
+  /** How many members were eligible for the current round's draw. */
+  eligible_pool_size: number;
+  resolution: EquivocationResolution;
+  /** The round a re-seat must name while the case is lapsed, else `null`. */
+  next_reseat_round: number | null;
 }
 
 /** A marketplace surface tag (T1.7.0): which of the three catalogues a listing sits in. */

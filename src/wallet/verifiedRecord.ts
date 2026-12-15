@@ -2,12 +2,17 @@ import {
   getRrnCryptoFfi,
   RecordOpenError,
   type RecordErrorName,
+  type VerifiedEquivocationFields,
   type VerifiedGovernanceFields,
   type VerifiedRecord,
   type VerifiedTransactionFields,
 } from '../crypto/ffi';
 import {hexToBytes} from '../crypto/hex';
-import type {StationProposalKind, StationSignedRecord} from '../network/StationClient';
+import type {
+  EquivocationBasis,
+  StationProposalKind,
+  StationSignedRecord,
+} from '../network/StationClient';
 
 declare const verified: unique symbol;
 
@@ -18,6 +23,17 @@ export type VerifiedProposal = VerifiedTransactionFields & {
 export type VerifiedGovProposal = Omit<VerifiedGovernanceFields, 'kind'> & {
   readonly kind: StationProposalKind;
   readonly [verified]: 'governance-proposal';
+};
+
+/**
+ * A station-signed equivocation record the core opened: its signer is the
+ * paired station and every evidence item is signed by `subject`. A
+ * `cert_overspend` record does not prove the certificate's cap was crossed;
+ * only the certificate, which the phone is not given, carries the cap.
+ */
+export type VerifiedEquivocation = Omit<VerifiedEquivocationFields, 'basis'> & {
+  readonly basis: EquivocationBasis;
+  readonly [verified]: 'equivocation-record';
 };
 
 export type RecordUnverifiedReason =
@@ -38,6 +54,12 @@ const PROPOSAL_KINDS: readonly StationProposalKind[] = [
   'administrative_rule',
   'charter_amendment',
   'emergency',
+];
+
+const EQUIVOCATION_BASES: readonly EquivocationBasis[] = [
+  'cert_overspend',
+  'cert_return',
+  'outbox_fork',
 ];
 
 function decodeHex(hex: string): Uint8Array {
@@ -95,6 +117,26 @@ export function openGovernanceProposal(
     throw new RecordUnverifiedError('Malformed');
   }
   return record.inner as VerifiedGovProposal;
+}
+
+/**
+ * Opens the equivocation record `caseIdHex` the station served, checking it
+ * was signed by `stationKey`, the paired station. A basis the app does not
+ * know is refused, never shown under a fallback label.
+ */
+export function openEquivocationRecord(
+  fetched: StationSignedRecord,
+  caseIdHex: string,
+  stationKey: Uint8Array,
+): VerifiedEquivocation {
+  const record = open(fetched, caseIdHex, stationKey);
+  if (record.tag !== 'EquivocationRecord') {
+    throw new RecordUnverifiedError('wrong-variant');
+  }
+  if (!EQUIVOCATION_BASES.includes(record.inner.basis as EquivocationBasis)) {
+    throw new RecordUnverifiedError('Malformed');
+  }
+  return record.inner as VerifiedEquivocation;
 }
 
 export function confirmRefusal(
