@@ -112,7 +112,17 @@ class FakeKeypair implements Keypair {
 
 const keypairForRow = (v: Vector): FakeKeypair => new FakeKeypair(v.pubkey);
 
+const notPairing = () => {
+  throw new Error('pairing is not exercised by these tests');
+};
+
 const fakeFfi: RrnCryptoFfi = {
+  pairingNonce: notPairing,
+  pairingCommitment: notPairing,
+  pairingStartSignedBytes: notPairing,
+  pairingOfferSignedBytes: notPairing,
+  pairingFinishSignedBytes: notPairing,
+  pairingCode: notPairing,
   RecoverySession: {
     create: () => {
       throw new Error('recovery ceremony not exercised by these tests');

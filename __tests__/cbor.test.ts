@@ -78,7 +78,17 @@ for (const v of fixture.vectors) {
 const unused = (): never => {
   throw new Error('not exercised by cbor tests');
 };
+const notPairing = () => {
+  throw new Error('pairing is not exercised by these tests');
+};
+
 const fakeFfi: RrnCryptoFfi = {
+  pairingNonce: notPairing,
+  pairingCommitment: notPairing,
+  pairingStartSignedBytes: notPairing,
+  pairingOfferSignedBytes: notPairing,
+  pairingFinishSignedBytes: notPairing,
+  pairingCode: notPairing,
   RecoverySession: {
     create: () => {
       throw new Error('recovery ceremony not exercised by these tests');

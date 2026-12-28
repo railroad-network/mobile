@@ -21,26 +21,31 @@
  *
  * `recipient` is bound *inside* the signed bytes so the envelope cannot be
  * peeled out and re-sealed to another station. The reply comes back sealed to
- * this wallet; the client opens it, verifies it is signed by the station, and
- * returns the result. The reply payload is **JSON**, not dCBOR — the station
- * signs bytes the mobile only needs to verify-then-parse, so no dCBOR *decoder*
- * is needed here (the mobile carries only the encoder).
+ * this wallet. The reply payload is **JSON**, not dCBOR.
+ *
+ * ## Replies are bound to their request (ADR-0008 Clarification, Part B)
+ *
+ * A reply names the member it answers and the hash of the exact request payload
+ * it answers, under a station signature domain-separated from every other one.
  */
 import {bytes, canonicalBytes, int, map, text, type CborValue} from '../crypto/cbor';
 import {getRrnCryptoFfi, type PublicKey} from '../crypto/ffi';
 import type {Wallet} from '../wallet/Wallet';
 import {parseAddress} from '../crypto/address';
+import {hashHex} from '../crypto/hash';
 import {bytesToHex} from '../crypto/hex';
 import {seal} from '../crypto/seal';
-import {bytesToUtf8} from '../crypto/utf8';
+import {bytesToUtf8, utf8ToBytes} from '../crypto/utf8';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {isResolveError, resolveEndpoint} from './resolveEndpoint';
 import {nextNonce} from './stationNonce';
 import {noteReachable} from './connectivityStore';
 import {updatePairedStationHost} from './pairedStation';
 
-/** The envelope version, mirrored from the station's `ENVELOPE_VERSION`. */
-const ENVELOPE_VERSION = 1;
+/** The envelope version, mirrored from the station's `ENVELOPE_V2`. */
+const ENVELOPE_VERSION = 2;
+const REQUEST_HASH_TAG = utf8ToBytes('rrn-channel-request-v2');
+const RESPONSE_SIGN_TAG = utf8ToBytes('rrn-channel-resp-v2');
 /** The station's authenticated-channel route. */
 const RPC_PATH = '/rpc';
 /** The station's long-poll subscribe route (T1.3.5). */
@@ -76,6 +81,11 @@ export type StationErrorKind =
   | 'malformed'
   /** The reply was not verifiably signed by the paired station. */
   | 'unverified'
+  /**
+   * A station-signed reply that is not the answer to this request: an unbound
+   * version-1 reply, or one naming another member or another request.
+   */
+  | 'request-mismatch'
   /** Authenticated and reached the method, but the method returned an error. */
   | 'method-error';
 
@@ -937,6 +947,10 @@ export class StationClient {
     const timestamp = this.now();
 
     const payload = this.buildPayload(method, JSON.stringify(params), nonce, timestamp);
+    const sent: SentRequest = {
+      nonce,
+      requestHash: hashHex(concat(REQUEST_HASH_TAG, payload)),
+    };
     const signature = (await this.wallet.sign(payload)).toBytes();
     const frame = frameWithSig(payload, signature);
     const sealed = await seal(this.stationKey, frame);
@@ -948,7 +962,7 @@ export class StationClient {
       opts.timeoutMs ?? REQUEST_TIMEOUT_MS,
       opts.signal,
     );
-    const reply = await this.openReply(replyBytes, nonce);
+    const reply = await this.openReply(replyBytes, sent);
 
     // A verified reply — even a method-error below — means we reached the
     // station. Mark the connection reachable so the "connecting" indicator
@@ -1053,8 +1067,7 @@ export class StationClient {
     return new Uint8Array(await res.arrayBuffer());
   }
 
-  /** Opens, verifies, and parses the sealed reply frame. */
-  private async openReply(sealedReply: Uint8Array, sentNonce: number): Promise<ResponseEnvelope> {
+  private async openReply(sealedReply: Uint8Array, sent: SentRequest): Promise<ResponseEnvelope> {
     let frame: Uint8Array;
     try {
       frame = await this.wallet.open(sealedReply);
@@ -1077,7 +1090,7 @@ export class StationClient {
     let verified = false;
     try {
       const signature = getRrnCryptoFfi().Signature.fromBytes(sigBytes);
-      verified = this.stationKey.verify(payload, signature);
+      verified = this.stationKey.verify(concat(RESPONSE_SIGN_TAG, payload), signature);
     } catch {
       verified = false;
     }
@@ -1092,11 +1105,16 @@ export class StationClient {
       throw new StationClientError('malformed', 'reply was not valid JSON');
     }
     if (parsed.v !== ENVELOPE_VERSION) {
-      throw new StationClientError('malformed', `unexpected reply version ${parsed.v}`);
+      throw new StationClientError('request-mismatch', REQUEST_MISMATCH);
     }
-    if (parsed.nonce !== sentNonce) {
-      // A reply for a different request — never accept it as this one's answer.
+    if (parsed.nonce !== sent.nonce) {
       throw new StationClientError('malformed', 'reply nonce did not match the request');
+    }
+    if (parsed.recipient !== bytesToHex(this.wallet.publicKey().toBytes())) {
+      throw new StationClientError('request-mismatch', REQUEST_MISMATCH);
+    }
+    if (parsed.request_hash !== sent.requestHash) {
+      throw new StationClientError('request-mismatch', REQUEST_MISMATCH);
     }
     return parsed;
   }
@@ -1978,15 +1996,33 @@ export interface StationEvent {
   vouch?: StationVouchRow;
 }
 
+interface SentRequest {
+  nonce: number;
+  requestHash: string;
+}
+
+const REQUEST_MISMATCH = 'station reply does not answer this request';
+
 /** The station's reply shape (parsed from the JSON reply payload). */
 interface ResponseEnvelope {
   v: number;
   nonce: number;
+  /** Lowercase hex of the member key the reply is for. */
+  recipient?: string;
+  /** Lowercase hex of the request hash the reply answers. */
+  request_hash?: string;
   result?: string | null;
   error?: {code: number; message: string} | null;
 }
 
 // --- framing helpers --------------------------------------------------------
+
+function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
+  const out = new Uint8Array(a.length + b.length);
+  out.set(a, 0);
+  out.set(b, a.length);
+  return out;
+}
 
 /** Frames a signed request: `len(u32 BE) ‖ payload ‖ signature(64)`. */
 function frameWithSig(payload: Uint8Array, signature: Uint8Array): Uint8Array {

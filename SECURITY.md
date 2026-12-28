@@ -47,9 +47,10 @@ Every audit report is published, and the threat model states plainly what is
 - The station repo's
   [threat model](https://github.com/railroad-network/station/blob/main/docs/threat-model.md),
   whose **Mobile client** section and **Known limitations** cover the phone:
-  no forward secrecy on the sealed channel, a TOFU pairing bond secured by the
-  in-person code comparison, and the opt-in background-sync credential being a
-  full-power signing wallet while the device is unlocked.
+  no forward secrecy on the sealed channel, a TOFU pairing bond secured by a
+  commit-then-reveal handshake and a 10-character code the operator checks, and
+  the opt-in background-sync credential being a full-power signing wallet while
+  the device is unlocked. Channel replies are bound to the request they answer.
 
 A confirmation, juror verdict, escalation ballot, vote or co-sign is signed only
 over a record the phone has verified. The phone fetches the signed bytes, the
