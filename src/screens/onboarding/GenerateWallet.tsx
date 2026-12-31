@@ -247,6 +247,7 @@ export function GenerateWallet({
 
   function retry() {
     setError(null);
+    leftApp.current = false;
     startedRef.current = false;
     setAttempt(a => a + 1);
   }

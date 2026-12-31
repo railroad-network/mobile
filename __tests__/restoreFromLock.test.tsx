@@ -86,6 +86,12 @@ async function type(label: string, value: string) {
 
 const shown = () => JSON.stringify(app.toJSON());
 
+const leaveAndReturn = () =>
+  act(async () => {
+    [...appStateListeners].forEach(listener => listener('background'));
+    [...appStateListeners].forEach(listener => listener('active'));
+  });
+
 async function launch() {
   await act(async () => {
     app = ReactTestRenderer.create(<App />);
@@ -246,13 +252,11 @@ test('leaving the app while it restores ends at the lock screen', async () => {
   await lockedOut();
   await restoreUpToNotNow(member.export);
 
-  await act(async () => {
-    [...appStateListeners].forEach(listener => listener('background'));
-    [...appStateListeners].forEach(listener => listener('active'));
-  });
+  await leaveAndReturn();
   await settle(5000);
 
   expect(offered('Unlock')).toBe(true);
+  expect(offered('Confirm passphrase')).toBe(false);
   expect(shown()).not.toContain('Ada Stored');
   phone.boot();
   await unlock(NEW_PASS);
@@ -269,4 +273,17 @@ test('nothing the replaced wallet fetched is kept', async () => {
 
   expect(cleared).toHaveBeenCalled();
   cleared.mockRestore();
+});
+
+test('leaving the app before saying to replace does not lock the restored wallet', async () => {
+  await memberPhone({locked: true});
+  phone.removeScreenLock();
+  await lockedOut();
+  await restoreUpToSave(await exportOfAnotherIdentity());
+
+  await leaveAndReturn();
+  await press('Replace it anyway');
+  await settle(5000);
+
+  expect(offered('Unlock')).toBe(false);
 });
