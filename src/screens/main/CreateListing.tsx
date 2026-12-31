@@ -328,9 +328,6 @@ function formStateFromDetail(d: StationListingDetail): FormState {
     title: d.title,
     description: d.description,
     category: d.category,
-    // The field holds the magnitude — `isSubsidy` carries the sign. The
-    // formatter groups with commas; parseCommons does not accept them, so strip
-    // them for a value that round-trips through the pricing field.
     amountText: centi === 0 ? '' : formatCommonsMagnitude(centi).replace(/,/g, ''),
     isSubsidy: centi < 0,
     negotiable: d.negotiable,
