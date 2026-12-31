@@ -23,12 +23,17 @@ interface SignedBytes {
   signature: Uint8Array;
 }
 
-interface Payment extends SignedBytes {
+interface Sent {
+  /** Set while the station may hold the record and has not said. */
+  unanswered: boolean;
+}
+
+interface Payment extends SignedBytes, Sent {
   requestKey: string;
   row: Transaction;
 }
 
-interface Confirmation extends SignedBytes {
+interface Confirmation extends SignedBytes, Sent {
   confirmedAt: number;
 }
 
@@ -48,18 +53,47 @@ const unansweredByProposal = new Map<string, Confirmation>();
 const arrived = new Set<string>();
 const sendingByStation = new Map<string, {requestKey: string; result: Promise<PayResult>}>();
 
-type Answer = {kind: 'held'} | {kind: 'refused'; message: string} | {kind: 'no-answer'};
+type Answer =
+  | {kind: 'held'}
+  | {kind: 'refused'; message: string}
+  | {kind: 'no-answer'; reason?: string};
 
+/**
+ * Whether the station turned the request away before acting on it, as it does
+ * with a 4xx. Not so for a replay: that is also its answer to a request the
+ * transport sent twice. A busy status (429, 503) can follow a write.
+ */
+function turnedAway(e: unknown): e is StationClientError {
+  if (!(e instanceof StationClientError) || e.status === undefined) {
+    return false;
+  }
+  return e.status >= 400 && e.status < 500 && e.refusal !== 'busy' && e.refusal !== 'replayed';
+}
+
+/**
+ * Submits `record`. Throws only when the station turned away a record it cannot
+ * hold from an earlier press, which is "not sent".
+ */
 async function present(
+  record: Sent,
   submit: () => Promise<unknown>,
   holds: () => Promise<boolean>,
 ): Promise<Answer> {
+  const sentBefore = record.unanswered;
+  record.unanswered = true;
   try {
     await submit();
     return {kind: 'held'};
   } catch (e) {
     if (!(e instanceof StationClientError && e.kind === 'method-error')) {
-      return {kind: 'no-answer'};
+      if (!turnedAway(e)) {
+        return {kind: 'no-answer'};
+      }
+      if (sentBefore) {
+        return {kind: 'no-answer', reason: e.message};
+      }
+      record.unanswered = false;
+      throw e;
     }
     // A record the station already holds is also answered with an error.
     try {
@@ -151,18 +185,22 @@ async function settleAndSubmit(
   const key = client.stationAddress;
   const now = Math.floor(Date.now() / 1000);
   let payment = unansweredByStation.get(key);
-  const repeat = payment?.requestKey === requestKey && now < (payment.row.expiresAt ?? 0);
+  const samePayment = payment?.requestKey === requestKey && now < (payment.row.expiresAt ?? 0);
 
-  if (payment !== undefined && !repeat) {
+  if (payment !== undefined && !samePayment) {
     let held: boolean;
     try {
       held = await holdsProposal(client, payment.row.id);
-    } catch {
+    } catch (e) {
+      if (!payment.unanswered) {
+        throw e;
+      }
       return {
         ok: false,
         error: 'earlier-no-answer',
-        message:
-          'Your earlier payment may still go through. Your station didn’t answer about it, so this one was not sent.',
+        message: turnedAway(e)
+          ? `${e.message} Your earlier payment may still go through, so this one was not sent.`
+          : 'Your earlier payment may still go through. Your station didn’t answer about it, so this one was not sent.',
       };
     }
     unansweredByStation.delete(key);
@@ -195,6 +233,7 @@ async function settleAndSubmit(
     );
     payment = {
       requestKey,
+      unanswered: false,
       payloadBytes: proposal.payloadBytes,
       signature: proposal.signature,
       row: {
@@ -213,8 +252,9 @@ async function settleAndSubmit(
     unansweredByStation.set(key, payment);
   }
 
-  const {payloadBytes, signature, row} = payment;
+  const {payloadBytes, signature, row, unanswered: repeat} = payment;
   const answer = await present(
+    payment,
     () => client.submitSignedRecord('submit_proposal', 'signed_proposal', payloadBytes, signature),
     () => holdsProposal(client, row.id),
   );
@@ -223,7 +263,9 @@ async function settleAndSubmit(
       ok: false,
       error: 'no-answer',
       message:
-        'Your station didn’t answer, so this may have gone through. Checking again can’t send it twice.',
+        answer.reason === undefined
+          ? 'Your station didn’t answer, so this may have gone through. Checking again can’t send it twice.'
+          : `${answer.reason} This may already have gone through.`,
       unanswered: {stationAddress: key, id: row.id},
     };
   }
@@ -249,24 +291,32 @@ export async function confirmOnce(
       throw new RecordUnverifiedError(refusal);
     }
     // Read before signing, so a station out of reach is "not sent", not unanswered.
-    await client.transactions(wallet.address);
+    await client.transactions(wallet.address, 1);
     const {payloadBytes, signature} = await createConfirmation(wallet, v.id, confirmedAt);
-    confirmation = {payloadBytes, signature, confirmedAt};
+    confirmation = {payloadBytes, signature, confirmedAt, unanswered: false};
     unansweredByProposal.set(v.id, confirmation);
   }
 
   const {payloadBytes, signature, confirmedAt} = confirmation;
   const answer = await present(
+    confirmation,
     () =>
       client.submitSignedRecord('submit_confirmation', 'signed_confirmation', payloadBytes, signature),
     () => holdsConfirmation(client, wallet.address, v.id),
-  );
+  ).catch(e => {
+    // Turned away. The station admits one confirmation per proposal, so the next
+    // press can start over, with its read.
+    unansweredByProposal.delete(v.id);
+    throw e;
+  });
   if (answer.kind === 'no-answer') {
     return {
       ok: false,
       error: 'no-answer',
       message:
-        'Your station didn’t answer, so your confirmation may have gone through. Checking again can’t confirm it twice.',
+        answer.reason === undefined
+          ? 'Your station didn’t answer, so your confirmation may have gone through. Checking again can’t confirm it twice.'
+          : `${answer.reason} Your confirmation may already have gone through.`,
     };
   }
   unansweredByProposal.delete(v.id);

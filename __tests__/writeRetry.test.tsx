@@ -9,8 +9,10 @@ import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
+import {isConfirmationUnanswered} from '../src/ledger/attempts';
 import {useConfirmProposal, useSendProposal, useSettleAgreement} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
+import type {StationRefusal} from '../src/network/stationHttp';
 import type {VerifiedProposal} from '../src/wallet/verifiedRecord';
 
 const mockDecode = (bytes: Uint8Array) => JSON.parse(String.fromCharCode(...bytes));
@@ -26,6 +28,8 @@ const mockStation = {
   loseReplies: 0,
   loseRequests: 0,
   refusal: null as string | null,
+  lost: null as Error | null,
+  turnAway: null as Error | null,
 
   async nextNonce() {
     this.reach();
@@ -39,6 +43,9 @@ const mockStation = {
     if (this.loseRequests > 0) {
       this.loseRequests--;
       throw new StationClientError('unreachable', 'Aborted');
+    }
+    if (this.turnAway !== null) {
+      throw this.turnAway;
     }
     const record = mockDecode(payload);
     if (this.refusal !== null) {
@@ -60,7 +67,7 @@ const mockStation = {
     }
     if (this.loseReplies > 0) {
       this.loseReplies--;
-      throw new StationClientError('unreachable', 'Aborted');
+      throw this.lost ?? new StationClientError('unreachable', 'Aborted');
     }
     return {};
   },
@@ -150,6 +157,8 @@ beforeEach(() => {
   mockStation.loseReplies = 0;
   mockStation.loseRequests = 0;
   mockStation.refusal = null;
+  mockStation.lost = null;
+  mockStation.turnAway = null;
   act(() => {
     ReactTestRenderer.create(
       <QueryClientProvider client={new QueryClient()}>
@@ -363,4 +372,61 @@ describe('a day later', () => {
     });
     expect(new Set(mockStation.submitted).size).toBe(1);
   });
+});
+
+const httpError = (status: number, refusal: StationRefusal | null) =>
+  new StationClientError(
+    status === 401 ? 'unauthenticated' : 'rejected',
+    `refused with ${status}`,
+    undefined,
+    refusal,
+    status,
+  );
+
+test.each([
+  ['busy', httpError(503, 'busy')],
+  ['rate-limited', httpError(429, 'busy')],
+  ['replayed', httpError(401, 'replayed')],
+  ['too-large', new StationClientError('too-large', 'too large')],
+  ['unverifiable', new StationClientError('unverified', 'bad signature')],
+])('a %s reply to a write that landed leaves it unanswered', async (_name, reply) => {
+  mockStation.loseReplies = 1;
+  mockStation.lost = reply;
+  await act(async () => {
+    expect(await pay()).toMatchObject({ok: false, error: 'no-answer'});
+    expect(await pay()).toMatchObject({ok: true, repeat: true});
+  });
+  expect(mockStation.payments.size).toBe(1);
+});
+
+test('a send the station turns away is not sent, and keeps its bytes', async () => {
+  mockStation.turnAway = httpError(401, 'clock-skew');
+  await act(async () => {
+    expect(await pay()).toEqual({ok: false, error: 'unauthenticated', message: 'refused with 401'});
+    mockStation.turnAway = null;
+    expect(await pay()).toMatchObject({ok: true, repeat: false});
+  });
+  expect(new Set(mockStation.submitted).size).toBe(1);
+});
+
+test('a turned-away check does not settle the earlier try', async () => {
+  mockStation.loseReplies = 1;
+  await act(async () => {
+    await pay();
+    mockStation.turnAway = httpError(401, 'clock-skew');
+    expect(await pay()).toMatchObject({
+      ok: false,
+      error: 'no-answer',
+      message: 'refused with 401 This may already have gone through.',
+    });
+  });
+});
+
+test('a turned-away confirmation is not held as unanswered', async () => {
+  const proposal = incoming();
+  mockStation.turnAway = httpError(400, null);
+  await act(async () => {
+    expect(await confirm(proposal)).toMatchObject({ok: false, error: 'rejected'});
+  });
+  expect(isConfirmationUnanswered(proposal.id)).toBe(false);
 });

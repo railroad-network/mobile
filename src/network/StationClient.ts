@@ -39,6 +39,14 @@ import {bytesToUtf8, utf8ToBytes} from '../crypto/utf8';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {isResolveError, resolveEndpoint} from './resolveEndpoint';
 import {nextNonce} from './stationNonce';
+import {
+  MAX_CHANNEL_REPLY_BYTES,
+  postToStation,
+  refusalSentence,
+  TOO_LARGE_SENTENCE,
+  UNREACHABLE_SENTENCE,
+  type StationRefusal,
+} from './stationHttp';
 import {noteReachable} from './connectivityStore';
 import {updatePairedStationHost} from './pairedStation';
 
@@ -71,7 +79,10 @@ const SUBSCRIBE_TIMEOUT_MS = 35_000;
 
 /** Why a channel request did not return a result. */
 export type StationErrorKind =
-  /** The station could not be reached (offline, wrong host, timeout, no endpoint). */
+  /**
+   * The station could not be reached (offline, wrong host, timeout, redirect,
+   * no endpoint), or said it is busy.
+   */
   | 'unreachable'
   /** The station rejected authentication (not paired, replayed, stale, bad seal). */
   | 'unauthenticated'
@@ -79,6 +90,8 @@ export type StationErrorKind =
   | 'rejected'
   /** The reply did not have the shape of a station response. */
   | 'malformed'
+  /** The reply was over the size this phone accepts. */
+  | 'too-large'
   /** The reply was not verifiably signed by the paired station. */
   | 'unverified'
   /**
@@ -96,6 +109,8 @@ export class StationClientError extends Error {
     message: string,
     /** The station method's error code, when {@link kind} is `method-error`. */
     readonly code?: number,
+    readonly refusal?: StationRefusal | null,
+    readonly status?: number,
   ) {
     super(message);
     this.name = 'StationClientError';
@@ -1024,47 +1039,38 @@ export class StationClient {
     sealed: Uint8Array,
     path: string,
     timeoutMs: number,
-    externalSignal?: AbortSignal,
+    signal?: AbortSignal,
   ): Promise<Uint8Array> {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    // An external abort (e.g. the app backgrounding) cancels the in-flight poll
-    // immediately rather than waiting out the timeout.
-    const onExternalAbort = () => controller.abort();
-    externalSignal?.addEventListener('abort', onExternalAbort, {once: true});
-    if (externalSignal?.aborted) {
-      controller.abort();
+    const reply = await postToStation({
+      url: `${baseUrl}${path}`,
+      contentType: 'application/octet-stream',
+      body: sealed,
+      timeoutMs,
+      maxReplyBytes: MAX_CHANNEL_REPLY_BYTES,
+      signal,
+      fetchImpl: this.fetchImpl,
+    });
+    if (reply.ok) {
+      return reply.body;
     }
-    let res: Response;
-    try {
-      res = await this.fetchImpl(`${baseUrl}${path}`, {
-        method: 'POST',
-        headers: {'Content-Type': 'application/octet-stream'},
-        body: sealed as unknown as BodyInit_,
-        signal: controller.signal,
-      });
-    } catch (e) {
-      // A refused connection, DNS miss, or our own timeout all mean unreachable.
-      throw new StationClientError(
-        'unreachable',
-        e instanceof Error ? e.message : String(e),
-      );
-    } finally {
-      clearTimeout(timer);
-      externalSignal?.removeEventListener('abort', onExternalAbort);
-    }
-
-    if (!res.ok) {
-      const reason = (await safeText(res)).trim();
-      if (res.status === 401) {
-        throw new StationClientError('unauthenticated', reason || 'not authenticated');
+    switch (reply.kind) {
+      case 'refused': {
+        const {status, refusal} = reply;
+        let kind: StationErrorKind = 'rejected';
+        if (status === 401) {
+          kind = 'unauthenticated';
+        } else if (refusal === 'busy') {
+          kind = 'unreachable';
+        }
+        const message = refusalSentence(status, refusal);
+        throw new StationClientError(kind, message, undefined, refusal, status);
       }
-      if (res.status === 503) {
-        throw new StationClientError('unreachable', reason || 'station unavailable');
-      }
-      throw new StationClientError('rejected', reason || `HTTP ${res.status}`);
+      case 'too-large':
+        throw new StationClientError('too-large', TOO_LARGE_SENTENCE);
+      case 'network':
+      case 'redirected':
+        throw new StationClientError('unreachable', UNREACHABLE_SENTENCE);
     }
-    return new Uint8Array(await res.arrayBuffer());
   }
 
   private async openReply(sealedReply: Uint8Array, sent: SentRequest): Promise<ResponseEnvelope> {
@@ -2085,13 +2091,4 @@ function normalizePendingCharter(
     version: num(result.version),
     body_hex: str(result.body_hex),
   };
-}
-
-/** Reads a response body as text, never throwing. */
-async function safeText(res: Response): Promise<string> {
-  try {
-    return await res.text();
-  } catch {
-    return '';
-  }
 }

@@ -233,7 +233,8 @@ test('an unanswered confirm offers to check again, and nothing that says it did 
   mockConfirmProposal.mockResolvedValue({ok: false, error: 'no-answer', message: 'No reply.'});
   const r = await renderScreen();
   await press(button(r, 'Pay 20.00'));
-  expect(hasText(r, 'may have gone through')).toBe(true);
+  expect(hasText(r, 'No answer from your station')).toBe(true);
+  expect(hasText(r, 'No reply.')).toBe(true);
   expect(hasText(r, 'Not confirmed')).toBe(false);
   expect(buttons(r, 'Decline')).toHaveLength(0);
 

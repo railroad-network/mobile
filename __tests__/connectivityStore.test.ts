@@ -8,6 +8,7 @@
  */
 import {
   getReachability,
+  getUpdatesTooLarge,
   noteReachable,
   OFFLINE_AFTER_CONSECUTIVE_FAILURES,
   reportPass,
@@ -130,5 +131,45 @@ describe('noteReachable (a read confirms reachability)', () => {
     noteReachable(); // a read got through — we are reachable
     reportPass(false); // a fresh lone failure, not the second of a run
     expect(getReachability()).not.toBe('unreachable');
+  });
+});
+
+describe('a subscribe reply too large to accept', () => {
+  test('does not read as online, since nothing in it was verified', () => {
+    reportPass(false, true);
+    expect(getReachability()).toBe('unknown');
+  });
+
+  test('ends the offline state, since something answered', () => {
+    reportPass(false);
+    reportPass(false);
+    reportPass(false, true);
+    expect(getReachability()).toBe('unknown');
+  });
+
+  test('breaks a run of failures', () => {
+    reportPass(true);
+    reportPass(false);
+    reportPass(false, true);
+    reportPass(false);
+    expect(getReachability()).toBe('reachable');
+  });
+
+  test('stays on record through one dropped connection', () => {
+    reportPass(false, true);
+    reportPass(false);
+    expect(getUpdatesTooLarge()).toBe(true);
+  });
+
+  test('is forgotten once a pass succeeds or the station goes offline', () => {
+    reportPass(false, true);
+    reportPass(true);
+    expect(getUpdatesTooLarge()).toBe(false);
+
+    reportPass(false, true);
+    for (let i = 0; i < OFFLINE_AFTER_CONSECUTIVE_FAILURES; i++) {
+      reportPass(false);
+    }
+    expect(getUpdatesTooLarge()).toBe(false);
   });
 });

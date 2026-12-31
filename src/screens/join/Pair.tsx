@@ -29,6 +29,7 @@ import {shortAddress} from '../../ledger';
 import {useTheme} from '../../theme';
 import type {JoinScreenProps, MainStackParamList} from '../../navigation/types';
 import {requestPairing, type PairingFailure} from '../../network/Pairing';
+import {refusalSentence} from '../../network/stationHttp';
 import {addPairedStation, type PairedStation} from '../../network/pairedStation';
 import {useRefreshActiveStation, useSetActiveStation} from '../../network/useStation';
 import {loadWallet, type Wallet} from '../../wallet/Wallet';
@@ -42,8 +43,7 @@ function failureMessage(failure: PairingFailure): string {
     case 'network':
       return 'Couldn’t reach the station. Check that you’re on the same Wi‑Fi and that it’s switched on, then try again.';
     case 'rejected':
-      // The station reached us and declined — show its own short reason.
-      return `The station turned down the request: ${failure.detail}`;
+      return refusalSentence(failure.status, failure.refusal);
     case 'malformed':
       return 'That address answered, but not like a Railroad station. Double‑check you picked the right one.';
     case 'unverified':

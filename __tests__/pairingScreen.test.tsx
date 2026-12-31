@@ -381,16 +381,17 @@ describe('Pairing screen', () => {
     expect(text).not.toContain('Check the code');
   });
 
-  it('surfaces the station’s rejection reason', async () => {
-    mockRequestPairing.mockResolvedValue({
-      ok: false,
-      error: 'rejected',
-      detail: 'requested_at outside allowed clock skew',
-    });
+  it.each([
+    [400, 'clock-skew', 'more than five minutes apart'],
+    [400, 'app-outdated', 'too old for this station'],
+    [503, 'busy', 'busy or restarting'],
+    [422, null, 'The station refused the request (code 422).'],
+  ] as const)('words a %i %s refusal itself', async (status, refusal, words) => {
+    mockRequestPairing.mockResolvedValue({ok: false, error: 'rejected', status, refusal});
     const tree = render();
     await unlock(tree);
 
-    expect(textOf(tree)).toContain('requested_at outside allowed clock skew');
+    expect(textOf(tree)).toContain(words);
   });
 
   it('reports when no wallet is on the device', async () => {
