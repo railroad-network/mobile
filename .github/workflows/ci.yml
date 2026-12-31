@@ -2,7 +2,15 @@ name: CI
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+# Each non-PR run gets its own group. GitHub cancels a pending run when another
+# joins its group, even with cancel-in-progress off, so a shared group for `main`
+# could leave a merged commit without a CI result.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   lint:
