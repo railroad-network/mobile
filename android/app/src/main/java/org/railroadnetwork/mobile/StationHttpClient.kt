@@ -47,8 +47,10 @@ private inline fun <T> asIOException(block: () -> T): T =
   }
 
 private object StationReplyGuard : Interceptor {
-  override fun intercept(chain: Interceptor.Chain): Response {
-    val response = asIOException { chain.proceed(chain.request()) }
+  override fun intercept(chain: Interceptor.Chain): Response = asIOException { guard(chain) }
+
+  private fun guard(chain: Interceptor.Chain): Response {
+    val response = chain.proceed(chain.request())
     // React Native's fetch throws outside its promise on a status out of this
     // range, which ends a release build.
     if (response.code !in 200..599) {

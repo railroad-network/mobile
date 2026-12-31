@@ -14,7 +14,7 @@ function head(status, headers = []) {
 }
 
 function answer(socket, path, body) {
-  const [, route, argument] = path.split('/');
+  const [, route, argument, declared = '0'] = path.split('/');
   if (route === 'echo') {
     socket.write(head(200, [`Content-Length: ${body.length}`]));
     socket.end(body);
@@ -40,7 +40,7 @@ function answer(socket, path, body) {
     );
     socket.end(zipped);
   } else if (route === 'status') {
-    socket.end(head(argument, ['Content-Length: 0']));
+    socket.end(head(argument, [`Content-Length: ${declared}`]));
   } else if (route === 'cookie') {
     socket.end(
       head(200, [

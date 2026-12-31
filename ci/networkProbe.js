@@ -37,6 +37,8 @@ const CASES = [
   [`/gzip/${OVER_NATIVE_CAP_MIB}`, failed],
   ['/gzip/400', failed],
   ['/status/999', failed],
+  // Discarding the refused reply reads the bad length.
+  ['/status/999/-5', failed],
   [
     '/refusal',
     {ok: false, kind: 'refused', status: 401, refusal: 'not-paired'},
