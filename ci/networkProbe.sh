@@ -24,7 +24,7 @@ fail() {
 grep -o 'RRN_NET_PROBE .*' probe-device.log || true
 cat probe-server.log
 grep -q 'RRN_NET_PROBE DONE' probe-device.log || fail 'the probe never finished'
-! grep -q 'RRN_NET_PROBE FAIL' probe-device.log || fail 'a reply was not handled as it must be'
+! grep -q 'RRN_NET_PROBE FAIL' probe-device.log || fail 'a probe case failed'
 ! grep -q 'REACHED' probe-server.log || fail 'a redirect was followed'
 ! grep -q 'COOKIE' probe-server.log || fail 'a cookie was stored and sent back'
 ! grep -q 'RRN_HOSTILE' probe-device.log || fail 'unsigned text reached the device log'

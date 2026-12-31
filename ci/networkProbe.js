@@ -6,6 +6,7 @@ import {
   MAX_CHANNEL_REPLY_BYTES,
   postToStation,
 } from '../src/network/stationHttp';
+import {runWalletProbe} from './walletProbe';
 
 const say = line => console.log(`RRN_NET_PROBE ${line}`);
 
@@ -71,6 +72,7 @@ async function run() {
         : `FAIL ${path} got ${got}`,
     );
   }
+  await runWalletProbe(say);
   say('DONE');
 }
 
