@@ -143,7 +143,7 @@ test('an amount typed with a comma is reviewed and signed as that amount', async
   expect(hasText(r, '3.50')).toBe(true);
   expect(hasText(r, '3,50')).toBe(false);
   await press(button(r, 'Sign & propose'));
-  expect(mockSendProposal).toHaveBeenCalledWith('rrn1receiver', 350, '');
+  expect(mockSendProposal).toHaveBeenCalledWith('rrn1receiver', 350, '', undefined);
 });
 
 test('a malformed amount is rejected', async () => {
@@ -174,7 +174,7 @@ test('the happy path signs, sends, and shows success — no passphrase re-prompt
   await press(button(r, 'Sign & propose'));
 
   // Sent with the positive (sender-pays) amount to the receiver.
-  expect(mockSendProposal).toHaveBeenCalledWith('rrn1receiver', 350, '');
+  expect(mockSendProposal).toHaveBeenCalledWith('rrn1receiver', 350, '', undefined);
   expect(hasText(r, 'Payment proposed')).toBe(true);
 });
 
@@ -203,4 +203,86 @@ test('a send that cannot reach the station surfaces a failure and stays on revie
   expect(hasText(r, 'Couldn’t reach your station')).toBe(true);
   // Still on the review step (not the success screen).
   expect(hasText(r, 'Payment proposed')).toBe(false);
+});
+
+test('an unanswered send says it may have gone through and offers to check', async () => {
+  mockSendProposal.mockResolvedValue({
+    ok: false,
+    error: 'no-answer',
+    message: 'This may have gone through.',
+    unanswered: {stationAddress: 'rrn1station', id: 'tx-1'},
+  });
+  const r = await renderSend();
+  await toReview(r);
+  await press(button(r, 'Sign & propose'));
+  expect(hasText(r, 'This may have gone through')).toBe(true);
+  expect(hasText(r, 'This may have gone through.')).toBe(true);
+  expect(hasText(r, 'not sent')).toBe(false);
+  await press(button(r, 'Check again'));
+  expect(mockSendProposal).toHaveBeenLastCalledWith('rrn1receiver', 350, '', {
+    stationAddress: 'rrn1station',
+    id: 'tx-1',
+  });
+});
+
+test('a changed payment after no answer says the earlier one may still go through', async () => {
+  mockSendProposal.mockResolvedValue({
+    ok: false,
+    error: 'no-answer',
+    message: 'No reply.',
+    unanswered: {stationAddress: 'rrn1station', id: 'tx-1'},
+  });
+  const r = await renderSend();
+  await toReview(r);
+  await press(button(r, 'Sign & propose'));
+  await press(button(r, 'Back'));
+  await type(field(r, 'Amount'), '4.00');
+  await press(button(r, 'Review payment'));
+  expect(hasText(r, 'Your earlier payment may still go through')).toBe(true);
+  expect(hasText(r, 'This may have gone through')).toBe(false);
+  expect(button(r, 'Sign & propose')).toBeTruthy();
+});
+
+test('a send the station refuses is called refused', async () => {
+  mockSendProposal.mockResolvedValue({ok: false, error: 'refused', message: 'below the debt floor'});
+  const r = await renderSend();
+  await toReview(r);
+  await press(button(r, 'Sign & propose'));
+  expect(hasText(r, 'Payment refused')).toBe(true);
+  expect(hasText(r, 'below the debt floor')).toBe(true);
+});
+
+test('a payment held back by an unanswered one does not offer to check it', async () => {
+  mockSendProposal.mockResolvedValue({
+    ok: false,
+    error: 'earlier-no-answer',
+    message: 'Your earlier payment may still go through.',
+  });
+  const r = await renderSend();
+  await toReview(r);
+  await press(button(r, 'Sign & propose'));
+  expect(hasText(r, 'Your earlier payment may still go through.')).toBe(true);
+  expect(button(r, 'Sign & propose')).toBeTruthy();
+});
+
+test('a repeated send that succeeds says it was sent only once', async () => {
+  mockSendProposal.mockResolvedValue({ok: true, id: 'deadbeefcafef00d', repeat: true});
+  const r = await renderSend();
+  await toReview(r);
+  await press(button(r, 'Sign & propose'));
+  expect(hasText(r, 'it was sent only once')).toBe(true);
+});
+
+test('checking after a change of station is not titled as a payment that was not sent', async () => {
+  const unanswered = {stationAddress: 'rrn1station', id: 'tx-1'};
+  mockSendProposal
+    .mockResolvedValueOnce({ok: false, error: 'no-answer', message: 'No reply.', unanswered})
+    .mockResolvedValueOnce({ok: false, error: 'other-station', message: 'It went to the other one.'});
+  const r = await renderSend();
+  await toReview(r);
+  await press(button(r, 'Sign & propose'));
+  await press(button(r, 'Check again'));
+  expect(hasText(r, 'Sent to your other station')).toBe(true);
+  expect(hasText(r, 'Payment not sent')).toBe(false);
+  expect(button(r, 'Sign & propose')).toBeTruthy();
 });

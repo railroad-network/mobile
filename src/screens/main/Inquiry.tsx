@@ -38,6 +38,7 @@ import {
   relativeTime,
   useActivity,
   useSettleAgreement,
+  type PaymentHandle,
 } from '../../ledger';
 import {
   cadenceLabel,
@@ -193,9 +194,15 @@ function SettleAction({theme, thread}: {theme: Theme; thread: StationInquiryThre
   const {data: activity} = useActivity();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const [waitingOn, setWaitingOn] = useState<PaymentHandle>();
+  const [sentId, setSentId] = useState<string>();
 
   const memo = inquiryMemo(thread.inquiry_id, thread.listing_title);
   const paid = (activity ?? []).find(tx => tx.memo === memo && tx.state !== 'cancelled');
+  // The activity refresh can fail after a send that worked.
+  const sent =
+    sentId !== undefined &&
+    !(activity ?? []).some(tx => tx.id === sentId && tx.state === 'cancelled');
   const priceCenti = thread.final_price_centi ?? thread.listed_amount_centi;
   const isRequest = priceCenti < 0;
   // The amount the provider pays on a subsidy, negated inside the branch that
@@ -211,16 +218,19 @@ function SettleAction({theme, thread}: {theme: Theme; thread: StationInquiryThre
       providerAddress: thread.provider,
       amountCenti: priceCenti,
       listingIdHex: thread.listing_id,
+      checking: waitingOn,
     });
     setSending(false);
-    if (!result.ok) {
-      setError(result.message ?? (isRequest ? 'Could not send the request.' : 'Could not send the payment.'));
+    if (result.ok) {
+      setWaitingOn(undefined);
+      setSentId(result.id);
+      return;
     }
-    // On success the enqueued pending transaction makes `paid` truthy on the next
-    // render, replacing the button with the sent state on its own.
+    setWaitingOn(result.unanswered);
+    setError(result.message ?? (isRequest ? 'Could not send the request.' : 'Could not send the payment.'));
   };
 
-  if (paid !== undefined) {
+  if (paid !== undefined || sent) {
     return (
       <Card style={{gap: theme.spacing.xs}}>
         <Text variant="label" color={theme.colors.text}>
@@ -228,10 +238,10 @@ function SettleAction({theme, thread}: {theme: Theme; thread: StationInquiryThre
         </Text>
         <Text variant="caption" color={theme.colors.textSecondary}>
           {isRequest
-            ? paid.state === 'settled'
+            ? paid?.state === 'settled'
               ? `The provider paid ${formatCommons(requestedCenti)} — it’s in your history.`
               : `You requested ${formatCommons(requestedCenti)}, pending the provider’s confirmation.`
-            : paid.state === 'settled'
+            : paid?.state === 'settled'
               ? `You paid ${formatCommons(priceCenti)} — it’s in your history.`
               : `${formatCommons(priceCenti)} is on its way, pending the provider’s confirmation.`}
         </Text>
@@ -252,9 +262,11 @@ function SettleAction({theme, thread}: {theme: Theme; thread: StationInquiryThre
   return (
     <View style={{gap: theme.spacing.sm}}>
       <Button fullWidth onPress={onSend} loading={sending} disabled={sending}>
-        {isRequest
-          ? `Request ${formatCommons(requestedCenti)} from the provider`
-          : `Send ${formatCommons(priceCenti)} payment`}
+        {waitingOn !== undefined
+          ? 'Check again'
+          : isRequest
+            ? `Request ${formatCommons(requestedCenti)} from the provider`
+            : `Send ${formatCommons(priceCenti)} payment`}
       </Button>
       {error !== undefined && (
         <Text variant="caption" color={theme.colors.danger}>

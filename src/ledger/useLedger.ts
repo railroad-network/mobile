@@ -45,7 +45,6 @@ import {
   type StationVouchCounts,
   type StationVouchLists,
 } from '../network/StationClient';
-import {createConfirmation} from '../wallet/confirmation';
 import {
   createSignedDispute,
   createSignedDisputeResponse,
@@ -63,9 +62,7 @@ import {
   createSignedVote,
   type VoteChoice,
 } from '../wallet/governance';
-import {createSendProposal} from '../wallet/proposal';
 import {
-  confirmRefusal,
   openEquivocationRecord,
   openGovernanceProposal,
   openTransactionProposal,
@@ -76,13 +73,19 @@ import {
 } from '../wallet/verifiedRecord';
 import {createSignedVouch} from '../wallet/vouch';
 import {saveVouchNickname} from '../wallet/vouchNicknames';
+import {
+  confirmOnce,
+  hasUnansweredPayment,
+  isConfirmationUnanswered,
+  payOnce,
+  type PaymentHandle,
+  type PaymentRequest,
+  type PayResult,
+} from './attempts';
 import {applyDecisions, recordDecision, type Decision} from './decisions';
 import {shortAddress} from './format';
 import {addToOutbox, getOutbox} from './outbox';
 import type {Balance, Identity, Transaction} from './types';
-
-/** How long, in seconds, a freshly-sent proposal stays valid before auto-cancel. */
-const PROPOSAL_EXPIRY_SECS = 24 * 3600;
 
 /**
  * How often the open-proposal detail refetches while it is on screen. Governance
@@ -1039,15 +1042,61 @@ export type WriteErrorKind =
   | 'locked'
   | 'charter-changed'
   | 'record-unverified'
+  /** A payment or confirmation went unanswered: it may have been recorded. */
+  | 'no-answer'
+  /** The station answered that it does not hold the record and will not take it. */
+  | 'refused'
+  /** An earlier payment turned out to have arrived, so the new one was not sent. */
+  | 'earlier-payment'
+  /** An earlier payment is still unanswered, so the new one was not sent. */
+  | 'earlier-no-answer'
+  /** The payment being checked went to a station that is no longer active. */
+  | 'other-station'
+  /** Another payment has not finished sending, so this one was not started. */
+  | 'busy'
   | 'station-busy';
+
+function usePay(): (request: PaymentRequest) => Promise<PayResult> {
+  const client = useStationClient();
+  const {wallet} = useWalletSession();
+  const queryClient = useQueryClient();
+  const enqueue = useEnqueueTransaction();
+  return useCallback(
+    async request => {
+      if (client === null || wallet === null) {
+        const message = 'Unlock your wallet and pair a station.';
+        return request.checking === undefined && !hasUnansweredPayment()
+          ? {ok: false, error: 'locked', message}
+          : {
+              ok: false,
+              error: 'earlier-no-answer',
+              message: `${message} Your earlier payment may still go through.`,
+              unanswered: request.checking,
+            };
+      }
+      try {
+        const result = await payOnce(client, wallet, request, row =>
+          enqueue(client.stationAddress, row),
+        );
+        if (!result.ok && result.error === 'no-answer') {
+          queryClient.invalidateQueries({queryKey: ledgerKeys.root});
+        }
+        return result;
+      } catch (e) {
+        return asWriteError(e);
+      }
+    },
+    [client, wallet, queryClient, enqueue],
+  );
+}
 
 /**
  * Returns a function that sends a payment: it reads the authoritative ledger
  * nonce from the station, signs the proposal with the unlocked session wallet,
- * transmits it over the authenticated channel, and — on success — shows it
- * locally as pending until the station's view reflects it. Online-only by
- * design (ADR-0008 / T1.3.4): if the station is unreachable the send fails with
- * a typed error and nothing is queued for later; the user retries.
+ * transmits it over the authenticated channel, and — once the station holds it —
+ * shows it locally as pending until the station's view reflects it. Online-only
+ * by design: nothing is queued for later. A send whose
+ * answer was lost is retried by the member and pays once (see {@link payOnce}).
  *
  * `amountCenti` is the positive transfer amount (station convention: the sender
  * pays the receiver); the local display row negates it.
@@ -1056,49 +1105,13 @@ export function useSendProposal(): (
   receiverAddress: string,
   amountCenti: number,
   memo: string | undefined,
-) => Promise<WriteResult<{id: string}>> {
-  const client = useStationClient();
-  const {wallet} = useWalletSession();
-  const enqueue = useEnqueueTransaction();
+  checking?: PaymentHandle,
+) => Promise<PayResult> {
+  const pay = usePay();
   return useCallback(
-    async (receiverAddress, amountCenti, memo) => {
-      if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
-      }
-      try {
-        // Query-first: the nonce is signed into the proposal, so it must be the
-        // station's authoritative next value before we sign.
-        const {nonce} = await client.nextNonce(wallet.address);
-        const now = Math.floor(Date.now() / 1000);
-        const proposal = await createSendProposal(wallet, receiverAddress, amountCenti, memo, {
-          nonce,
-          proposedAt: now,
-          expiresAt: now + PROPOSAL_EXPIRY_SECS,
-        });
-        await client.submitSignedRecord(
-          'submit_proposal',
-          'signed_proposal',
-          proposal.payloadBytes,
-          proposal.signature,
-        );
-        await enqueue(client.stationAddress, {
-          id: proposal.id,
-          counterparty: shortAddress(receiverAddress),
-          counterpartyAddress: receiverAddress,
-          direction: 'out',
-          amountCenti: -amountCenti, // display: an outgoing payment is a debit
-          memo: proposal.memo,
-          state: 'pending',
-          timestamp: proposal.proposedAt,
-          expiresAt: proposal.expiresAt,
-          nonce: proposal.nonce,
-        });
-        return {ok: true, id: proposal.id};
-      } catch (e) {
-        return asWriteError(e);
-      }
-    },
-    [client, wallet, enqueue],
+    (receiverAddress, amountCenti, memo, checking) =>
+      pay({receiverAddress, amountCenti, memo, checking}),
+    [pay],
   );
 }
 
@@ -1118,10 +1131,11 @@ export function inquiryMemo(inquiryId: string, listingTitle: string): string {
  * confirms via the standard M0.5 flow (confirm → settlement window → settle).
  *
  * Shares the exact path {@link useSendProposal} uses — station nonce, on-device
- * signing, authenticated transmit, local pending overlay — differing only in the
- * {@link inquiryMemo} and the `listing_id` link the proposal carries. The screen
- * guards against a double payment by checking {@link useActivity} for that memo
- * before offering the action.
+ * signing, authenticated transmit, one payment however often it is retried,
+ * local pending overlay — differing only in the {@link inquiryMemo} and the
+ * `listing_id` link the proposal carries. The screen guards against a double
+ * payment by checking {@link useActivity} for that memo before offering the
+ * action.
  *
  * `amountCenti` is the agreed price and may be negative: on a Commons subsidy
  * the negative proposal is a payment request the provider pays, committed by
@@ -1133,88 +1147,62 @@ export function useSettleAgreement(): (args: {
   providerAddress: string;
   amountCenti: number;
   listingIdHex: string;
-}) => Promise<WriteResult<{id: string}>> {
-  const client = useStationClient();
-  const {wallet} = useWalletSession();
-  const enqueue = useEnqueueTransaction();
+  checking?: PaymentHandle;
+}) => Promise<PayResult> {
+  const pay = usePay();
   return useCallback(
-    async ({inquiryId, listingTitle, providerAddress, amountCenti, listingIdHex}) => {
-      if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
-      }
-      try {
-        const {nonce} = await client.nextNonce(wallet.address);
-        const now = Math.floor(Date.now() / 1000);
-        const proposal = await createSendProposal(
-          wallet,
-          providerAddress,
-          amountCenti,
-          inquiryMemo(inquiryId, listingTitle),
-          {nonce, proposedAt: now, expiresAt: now + PROPOSAL_EXPIRY_SECS},
-          listingIdHex,
-        );
-        await client.submitSignedRecord(
-          'submit_proposal',
-          'signed_proposal',
-          proposal.payloadBytes,
-          proposal.signature,
-        );
-        await enqueue(client.stationAddress, {
-          id: proposal.id,
-          counterparty: shortAddress(providerAddress),
-          counterpartyAddress: providerAddress,
-          direction: 'out',
-          amountCenti: -amountCenti, // display: negate to the member-relative sign
-          memo: proposal.memo,
-          state: 'pending',
-          timestamp: proposal.proposedAt,
-          expiresAt: proposal.expiresAt,
-          nonce: proposal.nonce,
-        });
-        return {ok: true, id: proposal.id};
-      } catch (e) {
-        return asWriteError(e);
-      }
-    },
-    [client, wallet, enqueue],
+    ({inquiryId, listingTitle, providerAddress, amountCenti, listingIdHex, checking}) =>
+      pay({
+        checking,
+        receiverAddress: providerAddress,
+        amountCenti,
+        memo: inquiryMemo(inquiryId, listingTitle),
+        listingIdHex,
+      }),
+    [pay],
   );
 }
 
 /**
  * Returns a function that confirms an incoming proposal: it signs the
  * confirmation with the session wallet, transmits it, and overlays the local
- * `confirmed` state until the station reflects it. Rejecting is a purely local
- * decision (see {@link useRecordDecision}) — only confirmation is transmitted.
+ * `confirmed` state until the station reflects it. A retry after a lost reply
+ * presents the same confirmation (see {@link confirmOnce}). Rejecting is a
+ * purely local decision (see {@link useRecordDecision}) — only confirmation is
+ * transmitted.
  */
 export function useConfirmProposal(): (v: VerifiedProposal) => Promise<WriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
+  const queryClient = useQueryClient();
   const record = useRecordDecision();
   return useCallback(
     async v => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        const message = 'Unlock your wallet and pair a station.';
+        return isConfirmationUnanswered(v.id)
+          ? {
+              ok: false,
+              error: 'no-answer',
+              message: `${message} Your confirmation may already have gone through.`,
+            }
+          : {ok: false, error: 'locked', message};
       }
       try {
-        const confirmedAt = Math.floor(Date.now() / 1000);
-        const refusal = confirmRefusal(v, wallet.address, confirmedAt);
-        if (refusal !== undefined) {
-          throw new RecordUnverifiedError(refusal);
+        const result = await confirmOnce(client, wallet, v);
+        if (!result.ok) {
+          if (result.error === 'no-answer') {
+            queryClient.invalidateQueries({queryKey: ledgerKeys.root});
+          }
+          return result;
         }
-        const confirmation = await createConfirmation(wallet, v.id, confirmedAt);
-        await client.submitSignedRecord(
-          'submit_confirmation',
-          'signed_confirmation',
-          confirmation.payloadBytes,
-          confirmation.signature,
-        );
-        await record(v.id, {state: 'confirmed', confirmedAt});
+        await record(v.id, {state: 'confirmed', confirmedAt: result.confirmedAt});
         return {ok: true};
       } catch (e) {
         return asWriteError(e);
       }
     },
-    [client, wallet, record],
+    [client, wallet, queryClient, record],
   );
 }
 

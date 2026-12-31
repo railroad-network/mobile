@@ -36,6 +36,7 @@ import {
   Text,
 } from '../../components';
 import {
+  isConfirmationUnanswered,
   paymentCopy,
   paymentRole,
   settlementAt,
@@ -45,6 +46,7 @@ import {
   useConfirmProposal,
   useRecordDecision,
   useVerifiedProposal,
+  type WriteErrorKind,
 } from '../../ledger';
 import {useTheme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
@@ -82,7 +84,9 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   const tx = data?.find(t => t.id === route.params.id);
 
   const [step, setStep] = useState<Step>({kind: 'detail'});
-  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<{error: WriteErrorKind; message: string} | null>(() =>
+    isConfirmationUnanswered(route.params.id) ? {error: 'no-answer', message: ''} : null,
+  );
   const [busy, setBusy] = useState(false);
 
   const contentPad = {
@@ -108,6 +112,13 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   }
 
   const v = verified.data;
+  const unanswered = failure?.error === 'no-answer';
+  const noAnswerBanner = (
+    <Banner variant="warning" title="This may have gone through">
+      {failure?.message ||
+        'Your station didn’t answer, so your confirmation may have gone through. Checking again can’t confirm it twice.'}
+    </Banner>
+  );
 
   async function reject() {
     if (tx === undefined) return;
@@ -120,7 +131,7 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
       return;
     }
     setBusy(true);
-    setConfirmError(null);
+    setFailure(f => (f?.error === 'no-answer' ? f : null));
     // The wallet is already unlocked for the session (lock screen), so this signs
     // and transmits the confirmation with no further prompt. The hook records the
     // local `confirmed` overlay on success.
@@ -131,11 +142,7 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
       setStep({kind: 'confirmed', v: proposal, at: when});
       return;
     }
-    setConfirmError(
-      result.error === 'unreachable'
-        ? 'Couldn’t reach your station. Connect to it and try again.'
-        : `Couldn’t confirm: ${result.message}`,
-    );
+    setFailure(result);
   }
 
   // Step: confirmed (success) ------------------------------------------------
@@ -243,9 +250,13 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
             </Button>
           </>
         )}
-        <Button variant="ghost" size="lg" fullWidth onPress={reject}>
-          Reject
-        </Button>
+        {unanswered ? (
+          noAnswerBanner
+        ) : (
+          <Button variant="ghost" size="lg" fullWidth onPress={reject}>
+            Reject
+          </Button>
+        )}
       </ScrollView>
     );
   }
@@ -287,7 +298,7 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
         </Row>
       </Card>
 
-      {refusal === 'expired' ? (
+      {refusal === 'expired' && !unanswered ? (
         <Banner variant="warning" title="This proposal expired">
           It passed its confirmation deadline and can no longer be confirmed. Ask {counterparty}{' '}
           to propose it again.
@@ -319,11 +330,17 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
                 : 'At this amount, confirming puts your standing behind the payment (Tier 2). Only vouch for it if you truly received it.'}
             </Banner>
           )}
-          {confirmError !== null && (
-            <Banner variant="danger" title="Not confirmed">
-              {confirmError}
+          {unanswered ? (
+            noAnswerBanner
+          ) : failure !== null ? (
+            <Banner
+              variant="danger"
+              title={failure.error === 'refused' ? 'Confirmation refused' : 'Not confirmed'}>
+              {failure.error === 'unreachable'
+                ? 'Couldn’t reach your station. Connect to it and try again.'
+                : `Couldn’t confirm: ${failure.message}`}
             </Banner>
-          )}
+          ) : null}
           <Button
             variant="primary"
             size="lg"
@@ -331,11 +348,17 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
             loading={busy}
             disabled={wallet === null}
             onPress={() => confirmReceipt(v)}>
-            {isRequest ? `Pay ${copy.magnitude}` : 'All good — I received this'}
+            {unanswered
+              ? 'Check again'
+              : isRequest
+                ? `Pay ${copy.magnitude}`
+                : 'All good — I received this'}
           </Button>
-          <Button variant="ghost" size="lg" fullWidth onPress={reject}>
-            {isRequest ? 'Decline' : 'Reject'}
-          </Button>
+          {!unanswered && (
+            <Button variant="ghost" size="lg" fullWidth onPress={reject}>
+              {isRequest ? 'Decline' : 'Reject'}
+            </Button>
+          )}
         </>
       )}
     </ScrollView>
