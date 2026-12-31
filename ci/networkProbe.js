@@ -19,10 +19,11 @@ global.ErrorUtils.setGlobalHandler(error =>
 const SENT = [0, 1, 127, 128, 255];
 const failed = {ok: false, kind: 'network', cause: 'failed'};
 const redirected = {ok: false, kind: 'redirected'};
+const empty = {ok: true, body: []};
 
 // The native cap on an unzipped reply is 16 MiB.
 const UNDER_NATIVE_CAP_MIB = 12;
-const OVER_NATIVE_CAP_MIB = 32;
+const OVER_NATIVE_CAP_MIB = 17;
 
 const CASES = [
   ['/echo', {ok: true, body: SENT}],
@@ -40,10 +41,17 @@ const CASES = [
     '/refusal',
     {ok: false, kind: 'refused', status: 401, refusal: 'not-paired'},
   ],
+  ['/cookie', empty],
+  // The request after a cookie is where a stored one would be read back.
+  ['/echo', {ok: true, body: SENT}],
+  ['/length/-5', failed],
+  ['/status/-12', failed],
+  // Refused or read, as long as the app is still there.
+  ['/cache-control', failed, empty],
 ];
 
 async function run() {
-  for (const [path, expected] of CASES) {
+  for (const [path, ...accepted] of CASES) {
     const reply = await postToStation({
       // The emulator's name for the machine it runs on.
       url: `http://10.0.2.2:47611${path}`,
@@ -56,7 +64,7 @@ async function run() {
       reply.ok ? {ok: true, body: Array.from(reply.body)} : reply,
     );
     say(
-      got === JSON.stringify(expected)
+      accepted.some(expected => got === JSON.stringify(expected))
         ? `PASS ${path}`
         : `FAIL ${path} got ${got}`,
     );

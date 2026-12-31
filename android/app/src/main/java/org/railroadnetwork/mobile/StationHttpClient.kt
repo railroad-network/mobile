@@ -2,6 +2,7 @@ package org.railroadnetwork.mobile
 
 import com.facebook.react.modules.network.NetworkingModule
 import java.io.IOException
+import okhttp3.CookieJar
 import okhttp3.Headers
 import okhttp3.Interceptor
 import okhttp3.Response
@@ -26,14 +27,28 @@ internal fun installStationHttpRules() {
     builder
       .followRedirects(false)
       .followSslRedirects(false)
+      // The station sets none, and OkHttp crashes sending back some that a
+      // hostile reply can plant, on every later request.
+      .cookieJar(CookieJar.NO_COOKIES)
       // An application interceptor, so it sees the body after it is unzipped.
       .addInterceptor(StationReplyGuard)
   }
 }
 
+/**
+ * OkHttp throws unchecked exceptions on some malformed replies. The networking
+ * module catches only `IOException`, so anything else ends the app.
+ */
+private inline fun <T> asIOException(block: () -> T): T =
+  try {
+    block()
+  } catch (e: RuntimeException) {
+    throw IOException("unreadable reply", e)
+  }
+
 private object StationReplyGuard : Interceptor {
   override fun intercept(chain: Interceptor.Chain): Response {
-    val response = chain.proceed(chain.request())
+    val response = asIOException { chain.proceed(chain.request()) }
     // React Native's fetch throws outside its promise on a status out of this
     // range, which ends a release build.
     if (response.code !in 200..599) {
@@ -56,7 +71,7 @@ private class CappedBody(private val body: ResponseBody) : ResponseBody() {
         private var total = 0L
 
         override fun read(sink: Buffer, byteCount: Long): Long {
-          val read = super.read(sink, byteCount)
+          val read = asIOException { super.read(sink, byteCount) }
           if (read > 0) {
             total += read
             if (total > MAX_UNZIPPED_BYTES) {

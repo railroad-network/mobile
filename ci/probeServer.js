@@ -4,7 +4,7 @@ const zlib = require('zlib');
 
 const MIB = 1024 * 1024;
 const bombs = new Map(
-  [32, 400].map(mib => [mib, zlib.gzipSync(Buffer.alloc(mib * MIB))]),
+  [17, 400].map(mib => [mib, zlib.gzipSync(Buffer.alloc(mib * MIB))]),
 );
 
 function head(status, headers = []) {
@@ -41,6 +41,19 @@ function answer(socket, path, body) {
     socket.end(zipped);
   } else if (route === 'status') {
     socket.end(head(argument, ['Content-Length: 0']));
+  } else if (route === 'cookie') {
+    socket.end(
+      head(200, [
+        'Set-Cookie: a="; Max-Age=9999999',
+        'Set-Cookie: b=" x "; Max-Age=9999999',
+        'Set-Cookie: session=1; Max-Age=9999999',
+        'Content-Length: 0',
+      ]),
+    );
+  } else if (route === 'length') {
+    socket.end(head(200, [`Content-Length: ${argument}`]) + 'x');
+  } else if (route === 'cache-control') {
+    socket.end(head(200, ['Cache-Control: max-age="1', 'Content-Length: 0']));
   } else if (route === 'refusal') {
     const text = 'signer is not a paired mobile';
     socket.end(
@@ -72,6 +85,9 @@ function onWholeRequests(port, onRequest) {
         const body = received.subarray(end + 4);
         if (body.length >= length) {
           socket.removeAllListeners('data');
+          if (/\r\ncookie:/i.test(headers)) {
+            console.log('COOKIE sent back');
+          }
           onRequest(socket, headers.split(' ')[1], body);
         }
       });
