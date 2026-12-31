@@ -1,6 +1,8 @@
 /**
  * The app's own wallet storage against the device's real keystore and the real
- * Rust core. The emulator starts with no screen lock and no fingerprint.
+ * Rust core. The emulator has no fingerprint, and no screen lock until the
+ * script sets a PIN and keeps it recently entered, which authorizes gated
+ * entries without a prompt.
  */
 import {SecureStoreKeys} from '../src/crypto/constants';
 import {getRrnCryptoFfi} from '../src/crypto/ffi';
@@ -10,6 +12,7 @@ import {
   changePassphrase,
   createWallet,
   factoryReset,
+  isBiometricUnlockOn,
   loadWallet,
   saveWalletToBytes,
   setBiometricUnlock,
@@ -44,6 +47,20 @@ async function newWallet() {
   return wallet.address;
 }
 
+async function lockIs(on) {
+  check(
+    (await isBiometricUnlockOn()) === on,
+    `the lock should be ${on ? 'on' : 'off'}`,
+  );
+}
+
+async function movedOutOfTheOldSlot() {
+  check(
+    !(await getSecureStore().has(SecureStoreKeys.WALLET_FILE)),
+    'the old file was left in place',
+  );
+}
+
 // The layout the app used before the lock state was kept in the slot.
 async function storeAsThePreviousApp(locked) {
   const wallet = Wallet.fromContents(
@@ -64,6 +81,7 @@ const WITHOUT_SCREEN_LOCK = [
       const address = await newWallet();
       await refused(setBiometricUnlock(true));
       await opens(PASS, address);
+      await lockIs(false);
     },
   ],
   [
@@ -72,20 +90,71 @@ const WITHOUT_SCREEN_LOCK = [
       const address = await newWallet();
       await changePassphrase(PASS, NEW_PASS);
       await opens(NEW_PASS, address);
+      await lockIs(false);
     },
   ],
   [
-    'a wallet stored by the previous app opens',
+    'a wallet stored by the previous app opens and moves',
     async () => {
       const address = await storeAsThePreviousApp(false);
+      await opens(PASS, address);
+      await movedOutOfTheOldSlot();
+      await lockIs(false);
+    },
+  ],
+  [
+    'a copy that cannot be read does not hide one that can',
+    async () => {
+      const address = await storeAsThePreviousApp(false);
+      const slot = SecureStoreKeys.WALLET_FILE_PLAIN;
+      await getSecureStore().save(slot, new Uint8Array([1]));
+      // Refused for want of a screen lock, after the slot's key has gone.
+      await refused(
+        getSecureStore().save(slot, new Uint8Array([2]), {
+          requireBiometric: true,
+        }),
+      );
+      await refused(getSecureStore().load(slot));
       await opens(PASS, address);
     },
   ],
 ];
 
-export async function runWalletProbe(say) {
+const WITH_SCREEN_LOCK = [
+  [
+    'a locked wallet stored by the previous app opens and moves',
+    async () => {
+      const address = await storeAsThePreviousApp(true);
+      await opens(PASS, address);
+      await movedOutOfTheOldSlot();
+      await lockIs(true);
+      await opens(PASS, address);
+    },
+  ],
+  [
+    'the lock stays through a passphrase change, and comes off and on',
+    async () => {
+      const address = await newWallet();
+      await setBiometricUnlock(true);
+      await lockIs(true);
+      await changePassphrase(PASS, NEW_PASS);
+      await lockIs(true);
+      await setBiometricUnlock(false);
+      await lockIs(false);
+      await opens(NEW_PASS, address);
+      await setBiometricUnlock(true);
+      await lockIs(true);
+      await opens(NEW_PASS, address);
+    },
+  ],
+];
+
+export async function runWalletProbe(say, screenLock) {
   registerNativeRrnCryptoFfi();
-  for (const [name, run] of WITHOUT_SCREEN_LOCK) {
+  say(screenLock ? 'WITH A SCREEN LOCK' : 'WITHOUT A SCREEN LOCK');
+  for (const [name, run] of screenLock
+    ? WITH_SCREEN_LOCK
+    : WITHOUT_SCREEN_LOCK) {
     try {
       await factoryReset();
       await run();

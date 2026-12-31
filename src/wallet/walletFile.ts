@@ -1,0 +1,258 @@
+/**
+ * Where the wallet file is stored, and how it moves.
+ *
+ * The slot a file sits in records its biometric lock. A write whose gate differs
+ * from the one already under a keychain service destroys what is there before the
+ * new write is known to work, so a change of lock never writes over the only
+ * copy: it writes the other slot, reads that back, and only then removes the old
+ * one.
+ *
+ * Two copies exist only after an interrupted change or a failed removal. Both
+ * open with the same passphrase, because the passphrase is changed only once a
+ * single copy is left.
+ */
+import {SecureStoreKeys, type SecureStoreKey} from '../crypto/constants';
+import type {SecureStore} from '../crypto/SecureStore';
+
+interface Slot {
+  key: SecureStoreKey;
+  /** `undefined` for the slot used before these two: only the OS knows. */
+  locked?: boolean;
+}
+
+const PLAIN: Slot = {key: SecureStoreKeys.WALLET_FILE_PLAIN, locked: false};
+const GATED: Slot = {key: SecureStoreKeys.WALLET_FILE_GATED, locked: true};
+/** Read, moved out of and removed; never written. */
+const OLD: Slot = {key: SecureStoreKeys.WALLET_FILE};
+
+/**
+ * The order copies are read in, and so which one is kept. A copy that needs no
+ * prompt comes first, since removing the phone's screen lock cannot destroy it.
+ * The gated slot comes last, so a member who cancels is not asked again.
+ */
+const SLOTS = [PLAIN, OLD, GATED];
+
+interface Copy {
+  slot: Slot;
+  bytes: Uint8Array;
+  locked: boolean | undefined;
+}
+
+/** The secure store gave up no copy, so the passphrase was never tried. */
+export class WalletUnreadableError extends Error {
+  constructor(readonly cause: unknown) {
+    super('this phone did not release the stored wallet');
+    this.name = 'WalletUnreadableError';
+  }
+}
+
+// Android's codes for a prompt the member dismissed.
+const CANCELLED = /code: (10|13),/;
+
+async function occupied(store: SecureStore): Promise<Slot[]> {
+  const present = await Promise.all(SLOTS.map(slot => store.has(slot.key)));
+  return SLOTS.filter((_, i) => present[i]);
+}
+
+async function holds(slot: Slot, bytes: Uint8Array, store: SecureStore): Promise<boolean> {
+  const stored = await store.load(slot.key);
+  return (
+    stored !== null &&
+    stored.length === bytes.length &&
+    stored.every((byte, i) => byte === bytes[i])
+  );
+}
+
+function save(slot: Slot, bytes: Uint8Array, store: SecureStore): Promise<void> {
+  return store.save(slot.key, bytes, {requireBiometric: slot.locked === true});
+}
+
+/** Writes a second copy and proves it reads back, or leaves only the first. */
+async function writeBeside(slot: Slot, bytes: Uint8Array, store: SecureStore): Promise<void> {
+  await save(slot, bytes, store);
+  try {
+    if (!(await holds(slot, bytes, store))) {
+      throw new Error('the new copy of the wallet did not read back');
+    }
+  } catch (error) {
+    await store.delete(slot.key).catch(() => {});
+    throw error;
+  }
+}
+
+async function removeOtherCopies(keep: Slot, store: SecureStore): Promise<void> {
+  for (const slot of await occupied(store)) {
+    if (slot !== keep) {
+      await store.delete(slot.key);
+    }
+  }
+}
+
+/**
+ * Moves a file out of the old slot into the one that records its lock. Only an
+ * empty slot is written, and the old file goes only once that slot holds the same
+ * bytes. Anything short of that leaves the old file to be opened where it is.
+ */
+async function moveOutOfOldSlot(copy: Copy, store: SecureStore): Promise<Copy> {
+  if (copy.slot !== OLD || copy.locked === undefined) {
+    return copy;
+  }
+  const slot = copy.locked ? GATED : PLAIN;
+  try {
+    if (!(await store.has(slot.key))) {
+      await save(slot, copy.bytes, store);
+    }
+    if (!(await holds(slot, copy.bytes, store))) {
+      return copy;
+    }
+  } catch {
+    return copy;
+  }
+  await store.delete(OLD.key).catch(() => {});
+  return {...copy, slot};
+}
+
+/**
+ * The first copy that can be read and that `open` accepts, or `null` with none
+ * stored. Each slot is read on its own, so one the OS will not release never
+ * hides another. Rejects with what `open` rejected with, or with
+ * {@link WalletUnreadableError} when nothing could be read.
+ */
+async function findCopy<T>(
+  store: SecureStore,
+  open: (bytes: Uint8Array) => Promise<T>,
+): Promise<{copy: Copy; value: T} | null> {
+  let refusal: WalletUnreadableError | undefined;
+  let rejection: {cause: unknown} | undefined;
+  for (const slot of await occupied(store)) {
+    let locked = slot.locked;
+    let bytes: Uint8Array | null;
+    try {
+      bytes = await store.load(slot.key, gated => {
+        locked = gated;
+      });
+    } catch (error) {
+      refusal = new WalletUnreadableError(error);
+      if (CANCELLED.test(String((error as Error).message))) {
+        break;
+      }
+      continue;
+    }
+    if (bytes === null) {
+      continue;
+    }
+    const copy = await moveOutOfOldSlot({slot, bytes, locked}, store);
+    try {
+      return {copy, value: await open(copy.bytes)};
+    } catch (cause) {
+      rejection = {cause};
+    }
+  }
+  if (rejection !== undefined) {
+    throw rejection.cause;
+  }
+  if (refusal !== undefined) {
+    throw refusal;
+  }
+  return null;
+}
+
+let queue: Promise<unknown> = Promise.resolve();
+
+// One operation at a time: two interleaved changes could each remove the copy
+// the other one kept.
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const result = queue.then(work);
+  queue = result.catch(() => {});
+  return result;
+}
+
+/** Whether a wallet file is stored. No prompt. */
+export async function walletFileExists(store: SecureStore): Promise<boolean> {
+  return (await occupied(store)).length > 0;
+}
+
+/** Whether the file opens only past the biometric gate. No prompt. */
+export async function isWalletFileLocked(store: SecureStore): Promise<boolean> {
+  return (await store.has(GATED.key)) && !(await store.has(PLAIN.key));
+}
+
+/** Opens the stored file with `open` and drops any other copy. */
+export function openWalletFile<T>(
+  store: SecureStore,
+  open: (bytes: Uint8Array) => Promise<T>,
+): Promise<T | null> {
+  return inTurn(async () => {
+    const found = await findCopy(store, open);
+    if (found === null) {
+      return null;
+    }
+    await removeOtherCopies(found.copy.slot, store).catch(() => {});
+    return found.value;
+  });
+}
+
+/** Stores a new file, replacing any there is. */
+export function storeWalletFile(
+  bytes: Uint8Array,
+  locked: boolean,
+  store: SecureStore,
+): Promise<void> {
+  return inTurn(async () => {
+    const slot = locked ? GATED : PLAIN;
+    if ((await occupied(store)).every(other => other === slot)) {
+      await save(slot, bytes, store);
+      return;
+    }
+    await writeBeside(slot, bytes, store);
+    await removeOtherCopies(slot, store).catch(() => {});
+  });
+}
+
+/**
+ * Puts the stored file behind the biometric gate, or takes it out. Returns
+ * `false` with no file stored. A rejection leaves the file openable.
+ */
+export function setWalletFileLock(locked: boolean, store: SecureStore): Promise<boolean> {
+  return inTurn(async () => {
+    const found = await findCopy(store, async () => {});
+    if (found === null) {
+      return false;
+    }
+    const slot = locked ? GATED : PLAIN;
+    if (found.copy.slot !== slot) {
+      await writeBeside(slot, found.copy.bytes, store);
+    }
+    await removeOtherCopies(slot, store).catch(() => {});
+    return true;
+  });
+}
+
+/**
+ * Replaces the stored file with `reseal`'s bytes, under the same lock. Returns
+ * `false` with no file stored.
+ */
+export function resealWalletFile<T>(
+  store: SecureStore,
+  open: (bytes: Uint8Array) => Promise<T>,
+  reseal: (opened: T) => Promise<Uint8Array>,
+): Promise<boolean> {
+  return inTurn(async () => {
+    const found = await findCopy(store, open);
+    if (found === null) {
+      return false;
+    }
+    const bytes = await reseal(found.value);
+    let {slot} = found.copy;
+    if (slot === OLD) {
+      // Where the OS does not say whether the old file was locked, no lock is added.
+      slot = found.copy.locked ? GATED : PLAIN;
+      await writeBeside(slot, found.copy.bytes, store);
+    }
+    // The old passphrase must not stay stored beside the new one, so a removal
+    // that fails here stops the change.
+    await removeOtherCopies(slot, store);
+    await save(slot, bytes, store);
+    return true;
+  });
+}

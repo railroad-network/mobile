@@ -60,4 +60,14 @@ escalation still commit to a transaction id whose meaning comes from the
 station's reply; for those three, a member trusts their station operator at
 signing time.
 
+Which of two secure-store slots holds the wallet records whether the biometric
+lock is on, and a change of lock writes the other slot and reads it back before
+it removes the old copy. Removing the phone's screen lock while the biometric
+lock is on still leaves that phone unable to open the wallet, and the app says so
+where the lock is turned on. Two gaps remain on iOS. Rewriting an entry deletes
+it before adding it, so an app killed in the middle of a passphrase change can
+lose the stored wallet. And iOS does not report whether a wallet stored by an
+earlier build was locked: it stays where it is until a change, and a passphrase
+change then stores it without the lock.
+
 Thank you for helping keep Railroad Network and its users safe.

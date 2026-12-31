@@ -15,6 +15,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
 import {ThemeProvider} from '../src/theme';
 import {Settings} from '../src/screens/main/Settings';
+import {SCREEN_LOCK_WARNING} from '../src/wallet/lockWarning';
 
 const mockNav = {navigate: jest.fn()};
 jest.mock('@react-navigation/native', () => {
@@ -32,7 +33,8 @@ jest.mock('../src/ledger', () => ({
   useRefreshIdentity: () => async () => {},
 }));
 
-let mockProfile: {nickname?: string; biometricEnabled?: boolean};
+let mockProfile: {nickname?: string};
+let mockLocked: boolean;
 const mockSaveProfile = jest.fn(async (_patch: unknown) => {});
 jest.mock('../src/wallet/profile', () => ({
   loadProfile: () => Promise.resolve(mockProfile),
@@ -59,6 +61,7 @@ jest.mock('../src/notifications/notificationPrefs', () => ({
 
 const mockSetBiometric = jest.fn(async (_enabled: boolean) => {});
 jest.mock('../src/wallet/Wallet', () => ({
+  isBiometricUnlockOn: () => Promise.resolve(mockLocked),
   setBiometricUnlock: (v: boolean) => mockSetBiometric(v),
 }));
 
@@ -108,7 +111,8 @@ async function type(node: Instance, text: string): Promise<void> {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockProfile = {nickname: 'asa_wren', biometricEnabled: true};
+  mockProfile = {nickname: 'asa_wren'};
+  mockLocked = true;
   mockPaired = [];
   mockActive.needsChoice = false;
   mockPrefs = null;
@@ -142,15 +146,34 @@ test('editing and saving the nickname persists it', async () => {
   expect(mockSaveProfile).toHaveBeenCalledWith({nickname: 'river_fox'});
 });
 
-test('toggling biometrics calls through', async () => {
-  const r = await renderSettings();
-  const toggle = r.root.find(
+const lockSwitch = (r: Renderer): Instance =>
+  r.root.find(
     n => n.props.accessibilityLabel === 'Require biometrics to unlock' && typeof n.props.onValueChange === 'function',
   );
+
+test('toggling biometrics calls through', async () => {
+  const r = await renderSettings();
   await act(async () => {
-    toggle.props.onValueChange(false);
+    lockSwitch(r).props.onValueChange(false);
   });
   expect(mockSetBiometric).toHaveBeenCalledWith(false);
+});
+
+test('the screen-lock warning is beside the switch before it is turned on', async () => {
+  mockLocked = false;
+  const r = await renderSettings();
+  expect(lockSwitch(r).props.value).toBe(false);
+  expect(hasText(r, SCREEN_LOCK_WARNING)).toBe(true);
+});
+
+test('the switch shows what is stored after a change that was refused', async () => {
+  mockLocked = false;
+  mockSetBiometric.mockRejectedValueOnce(new Error('refused'));
+  const r = await renderSettings();
+  await act(async () => {
+    lockSwitch(r).props.onValueChange(true);
+  });
+  expect(lockSwitch(r).props.value).toBe(false);
 });
 
 test('the theme options are selectable', async () => {

@@ -31,6 +31,13 @@ import {
 import {AppState} from 'react-native';
 
 import {hasWallet, loadWallet, type Wallet} from './Wallet';
+import {WalletUnreadableError} from './walletFile';
+
+/**
+ * How an unlock went. `unreadable`: the phone did not give up the stored wallet,
+ * so the passphrase was never tried.
+ */
+export type UnlockResult = 'unlocked' | 'wrong-passphrase' | 'unreadable';
 
 export interface WalletSession {
   /**
@@ -47,10 +54,9 @@ export interface WalletSession {
   refresh: () => Promise<void>;
   /**
    * Unlocks the persisted wallet with `passphrase` (which also passes the
-   * keychain's biometric gate on read), holding it for the session. Returns
-   * `true` on success; `false` if the passphrase is wrong or no wallet exists.
+   * keychain's biometric gate on read), holding it for the session.
    */
-  unlock: (passphrase: string) => Promise<boolean>;
+  unlock: (passphrase: string) => Promise<UnlockResult>;
   /**
    * Adopts a freshly-created wallet as the unlocked session wallet and flips
    * {@link hasWallet} to `true` — the onboarding hand-off, so a new user lands in
@@ -77,19 +83,19 @@ export function WalletSessionProvider({children}: {children: ReactNode}) {
     }
   }, []);
 
-  const unlock = useCallback(async (passphrase: string): Promise<boolean> => {
+  const unlock = useCallback(async (passphrase: string): Promise<UnlockResult> => {
     try {
       const opened = await loadWallet(passphrase);
       if (opened === null) {
-        return false;
+        return 'unreadable';
       }
       setWallet(opened);
       setWalletExists(true);
-      return true;
-    } catch {
+      return 'unlocked';
+    } catch (error) {
       // A wrong passphrase (or tampered bytes) rejects from the FFI; surface it
       // as a failed unlock the screen can retry, not a crash.
-      return false;
+      return error instanceof WalletUnreadableError ? 'unreadable' : 'wrong-passphrase';
     }
   }, []);
 

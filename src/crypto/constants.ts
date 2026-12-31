@@ -8,10 +8,15 @@
 export const SecureStoreKeys = {
   /** The passphrase-encrypted `.rrnwallet` bytes (T1.1.5). Double protection:
    * these bytes are already passphrase-encrypted, and the keychain/keystore
-   * adds OS-level at-rest protection on top. */
+   * adds OS-level at-rest protection on top. This is where they were kept before
+   * the two slots below; it is still read. See {@link wallet/walletFile}. */
   WALLET_FILE: 'rrn.wallet.file',
+  /** The wallet file while the biometric gate is off. */
+  WALLET_FILE_PLAIN: 'rrn.wallet.plain',
+  /** The wallet file while the biometric gate is on. */
+  WALLET_FILE_GATED: 'rrn.wallet.gated',
   /** Reserved for raw wallet secret material stored outside the `.rrnwallet`
-   * envelope. Unused today — the wallet lives under WALLET_FILE. */
+   * envelope. Unused today. */
   WALLET_SECRET: 'rrn.wallet.secret',
   /** Token proving this device is paired with a station. */
   STATION_PAIRING_TOKEN: 'rrn.station.pairing_token',
@@ -34,8 +39,8 @@ export const SecureStoreKeys = {
    * secret (no shard material) — stored here only to keep all wallet-scoped
    * persistence in one place; saved without a biometric gate. */
   RECOVERY_CONFIG: 'rrn.recovery.config',
-  /** Local device preferences (T1.2.8): the user's chosen nickname and whether
-   * biometric unlock is enabled. Non-secret; saved without a biometric gate. */
+  /** Local device preferences (T1.2.8): the user's chosen nickname. Non-secret;
+   * saved without a biometric gate. */
   PROFILE: 'rrn.profile',
   /** Local labels for people this wallet has vouched for (T1.4.5): a JSON map of
    * subject `rrn1…` address → the nickname the voucher typed at vouch time, so

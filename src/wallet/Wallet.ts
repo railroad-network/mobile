@@ -12,8 +12,8 @@
  *   1. **Passphrase** — the `.rrnwallet` bytes are encrypted; without the
  *      passphrase they are opaque.
  *   2. **Keychain / Keystore** — those bytes are then stored in the OS secure
- *      store ({@link SecureStore}) under {@link SecureStoreKeys.WALLET_FILE}, so
- *      other apps cannot even read the ciphertext.
+ *      store ({@link SecureStore}), in the slots {@link wallet/walletFile} keeps,
+ *      so other apps cannot even read the ciphertext.
  *
  * All operations are `async`: FFI may run on a worker thread, and SecureStore is
  * inherently asynchronous.
@@ -29,7 +29,16 @@ import {
 import {base64ToBytes, bytesToBase64} from '../crypto/base64';
 import {SecureStoreKeys} from '../crypto/constants';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
-import {loadProfile, saveProfile} from './profile';
+import {
+  isWalletFileLocked,
+  openWalletFile,
+  resealWalletFile,
+  setWalletFileLock,
+  storeWalletFile,
+  walletFileExists,
+} from './walletFile';
+
+export {WalletUnreadableError} from './walletFile';
 
 /**
  * An opened, in-memory wallet. Wraps the FFI {@link WalletContents} handle; the
@@ -173,7 +182,7 @@ async function assertMayStoreNewWallet(
   options: CreateWalletOptions,
 ): Promise<void> {
   assertPassphraseFloor(passphrase);
-  if (!options.overwrite && (await store.has(SecureStoreKeys.WALLET_FILE))) {
+  if (!options.overwrite && (await walletFileExists(store))) {
     throw new WalletExistsError();
   }
 }
@@ -182,7 +191,7 @@ async function assertMayStoreNewWallet(
 export interface CreateWalletOptions {
   /**
    * Gate reads of the stored wallet behind biometric authentication. Defaults
-   * to `true`; set `false` when the user declines biometrics during onboarding.
+   * to `false`; set `true` when the user turns biometrics on during onboarding.
    * The passphrase layer protects the bytes either way — biometrics only guard
    * retrieval of the (already encrypted) `.rrnwallet` blob from the keychain.
    */
@@ -235,9 +244,7 @@ export async function persistWallet(
 ): Promise<void> {
   await assertMayStoreNewWallet(passphrase, store, options);
   const bytes = await saveWalletToBytes(wallet, passphrase);
-  await store.save(SecureStoreKeys.WALLET_FILE, bytes, {
-    requireBiometric: options.requireBiometric,
-  });
+  await storeWalletFile(bytes, options.requireBiometric === true, store);
 }
 
 /**
@@ -288,31 +295,28 @@ export async function saveWalletToBytes(
 /**
  * Loads and opens the persisted wallet from the OS secure store, or returns
  * `null` if none has been created on this device. Rejects if a wallet exists
- * but the passphrase is wrong.
+ * but the passphrase is wrong, or with {@link WalletUnreadableError} if the
+ * secure store will not release it.
  */
 export async function loadWallet(
   passphrase: string,
   store: SecureStore = getSecureStore(),
 ): Promise<Wallet | null> {
-  const bytes = await store.load(SecureStoreKeys.WALLET_FILE);
-  if (bytes === null) {
-    return null;
-  }
-  return loadWalletFromBytes(bytes, passphrase);
+  return openWalletFile(store, bytes => loadWalletFromBytes(bytes, passphrase));
 }
 
 /** Whether a wallet has been persisted on this device. No biometric prompt. */
 export async function hasWallet(
   store: SecureStore = getSecureStore(),
 ): Promise<boolean> {
-  return store.has(SecureStoreKeys.WALLET_FILE);
+  return walletFileExists(store);
 }
 
 /**
  * Re-encrypts the stored wallet under `newPassphrase` (T1.2.8 change passphrase).
  * The `oldPassphrase` is verified first by opening the wallet — a wrong old
  * passphrase rejects with the FFI wallet error and nothing is written. The new
- * bytes keep the current biometric gate. A `newPassphrase` below
+ * bytes keep the biometric gate the stored file has. A `newPassphrase` below
  * {@link MIN_PASSPHRASE_LENGTH} is refused ({@link WeakPassphraseError}). It
  * re-writes the same identity, so it does not take the overwrite guard.
  */
@@ -322,32 +326,35 @@ export async function changePassphrase(
   store: SecureStore = getSecureStore(),
 ): Promise<void> {
   assertPassphraseFloor(newPassphrase);
-  const wallet = await loadWallet(oldPassphrase, store);
-  if (wallet === null) {
+  const found = await resealWalletFile(
+    store,
+    bytes => loadWalletFromBytes(bytes, oldPassphrase),
+    wallet => saveWalletToBytes(wallet, newPassphrase),
+  );
+  if (!found) {
     throw new Error('No wallet on this device.');
   }
-  const {biometricEnabled = true} = await loadProfile(store);
-  const bytes = await saveWalletToBytes(wallet, newPassphrase);
-  await store.save(SecureStoreKeys.WALLET_FILE, bytes, {
-    requireBiometric: biometricEnabled,
-  });
+}
+
+/** Whether the stored wallet is behind the biometric gate. No prompt. */
+export async function isBiometricUnlockOn(
+  store: SecureStore = getSecureStore(),
+): Promise<boolean> {
+  return isWalletFileLocked(store);
 }
 
 /**
- * Turns biometric unlock on or off (T1.2.8). Re-stores the *unchanged* encrypted
- * wallet bytes with the new keychain access control, and records the preference.
- * Reading the current bytes may itself prompt for biometrics if they are gated.
+ * Turns biometric unlock on or off (T1.2.8), keeping the *unchanged* encrypted
+ * wallet bytes. A rejection leaves the wallet openable. Reading the current
+ * bytes may itself prompt for biometrics if they are gated.
  */
 export async function setBiometricUnlock(
   enabled: boolean,
   store: SecureStore = getSecureStore(),
 ): Promise<void> {
-  const bytes = await store.load(SecureStoreKeys.WALLET_FILE);
-  if (bytes === null) {
+  if (!(await setWalletFileLock(enabled, store))) {
     throw new Error('No wallet on this device.');
   }
-  await store.save(SecureStoreKeys.WALLET_FILE, bytes, {requireBiometric: enabled});
-  await saveProfile({biometricEnabled: enabled}, store);
 }
 
 /**

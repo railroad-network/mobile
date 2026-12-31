@@ -110,12 +110,14 @@ export function createKeychainModel() {
     async setGenericPassword(
       username: string,
       password: string,
-      options: {service: string; storage?: string; securityLevel?: number},
+      options: {service: string; storage?: string; securityLevel?: number; accessControl?: string},
     ) {
       alive();
-      const key = keyFor(options.service, options.storage === AES_GCM, options.securityLevel);
+      // Android names the gate in `storage`; iOS asks for it with `accessControl`.
+      const storage =
+        options.storage ?? (options.accessControl ? AES_GCM : 'KeystoreAESGCM_NoAuth');
+      const key = keyFor(options.service, storage === AES_GCM, options.securityLevel);
       authorize(key);
-      const storage = options.storage ?? AES_GCM;
       durable(`write entry ${options.service}`, () =>
         entries.set(options.service, {username, password, keyId: key.id, storage}),
       );

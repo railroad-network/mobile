@@ -12,6 +12,7 @@ import {AppState} from 'react-native';
 import {WalletSessionProvider, useWalletSession, type WalletSession} from '../src/wallet/WalletSession';
 import * as WalletModule from '../src/wallet/Wallet';
 import type {Wallet} from '../src/wallet/Wallet';
+import {WalletUnreadableError} from '../src/wallet/walletFile';
 
 jest.mock('../src/wallet/Wallet', () => ({
   hasWallet: jest.fn(),
@@ -65,24 +66,24 @@ describe('WalletSession', () => {
     const s = renderSession();
     await act(async () => {});
 
-    let ok = false;
+    let result = '';
     await act(async () => {
-      ok = await s.get().unlock('correct horse');
+      result = await s.get().unlock('correct horse');
     });
-    expect(ok).toBe(true);
+    expect(result).toBe('unlocked');
     expect(s.get().wallet?.address).toBe('rrn1me');
   });
 
-  test('a wrong passphrase fails without holding a wallet', async () => {
-    mockedLoadWallet.mockResolvedValue(null); // loadWallet returns null on no/bad wallet
+  test('a phone that will not release the wallet is not a wrong passphrase', async () => {
+    mockedLoadWallet.mockRejectedValue(new WalletUnreadableError(new Error('code: 13')));
     const s = renderSession();
     await act(async () => {});
 
-    let ok = true;
+    let result = '';
     await act(async () => {
-      ok = await s.get().unlock('nope');
+      result = await s.get().unlock('correct horse');
     });
-    expect(ok).toBe(false);
+    expect(result).toBe('unreadable');
     expect(s.get().wallet).toBeNull();
   });
 
@@ -91,11 +92,11 @@ describe('WalletSession', () => {
     const s = renderSession();
     await act(async () => {});
 
-    let ok = true;
+    let result = '';
     await act(async () => {
-      ok = await s.get().unlock('bad');
+      result = await s.get().unlock('bad');
     });
-    expect(ok).toBe(false);
+    expect(result).toBe('wrong-passphrase');
     expect(s.get().wallet).toBeNull();
   });
 

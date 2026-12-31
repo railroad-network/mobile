@@ -32,16 +32,22 @@ export function Lock() {
     }
     setBusy(true);
     setError(null);
-    const ok = await unlock(passphrase);
-    if (!ok) {
-      // A wrong passphrase (or a cancelled biometric prompt) both land here; the
-      // copy stays deliberately generic so it never confirms a guess was close.
-      setError('That passphrase didn’t unlock your wallet.');
-      setPassphrase('');
-      setBusy(false);
-    }
+    const result = await unlock(passphrase);
     // On success this component unmounts (routing swaps to the main stack), so
     // there is nothing to reset.
+    if (result === 'unlocked') {
+      return;
+    }
+    if (result === 'unreadable') {
+      // The passphrase was not tried, so it stays for the next attempt.
+      setError(
+        'Your phone did not release the wallet, so your passphrase was not checked. If it asked for a fingerprint or face, try again and pass the check.',
+      );
+    } else {
+      setError('That passphrase didn’t unlock your wallet.');
+      setPassphrase('');
+    }
+    setBusy(false);
   }
 
   return (

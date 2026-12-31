@@ -24,6 +24,7 @@ import {
   factoryReset,
   hasWallet,
   importWalletFromExport,
+  isBiometricUnlockOn,
   loadWallet,
   loadWalletFromBytes,
   saveWalletToBytes,
@@ -34,7 +35,7 @@ import {
   WalletExistsError,
   WeakPassphraseError,
 } from '../src/wallet/Wallet';
-import {loadProfile, saveProfile} from '../src/wallet/profile';
+import {saveProfile} from '../src/wallet/profile';
 import {base64ToBytes} from '../src/crypto/base64';
 import {utf8ToBytes} from '../src/crypto/utf8';
 import {SecureStoreKeys} from '../src/crypto/constants';
@@ -378,8 +379,8 @@ describe('Wallet', () => {
     expect(await hasWallet(store)).toBe(false);
     const created = await createWallet(passphrase, store);
     expect(await hasWallet(store)).toBe(true);
-    // The encrypted bytes were stored under the WALLET_FILE key.
-    expect(await store.load(SecureStoreKeys.WALLET_FILE)).not.toBeNull();
+    // The encrypted bytes were stored in the slot for a wallet with no lock.
+    expect(await store.load(SecureStoreKeys.WALLET_FILE_PLAIN)).not.toBeNull();
 
     const loaded = await loadWallet(passphrase, store);
     expect(loaded).not.toBeNull();
@@ -462,11 +463,12 @@ describe('Wallet settings ops (T1.2.8)', () => {
     await expect(importWalletFromExport('not base64 %%%', PASS)).rejects.toBeTruthy();
   });
 
-  test('setBiometricUnlock records the preference and keeps the wallet loadable', async () => {
+  test('setBiometricUnlock moves the lock state and keeps the wallet loadable', async () => {
     const store = new MemoryStore();
     await createWallet(PASS, store);
-    await setBiometricUnlock(false, store);
-    expect((await loadProfile(store)).biometricEnabled).toBe(false);
+    expect(await isBiometricUnlockOn(store)).toBe(false);
+    await setBiometricUnlock(true, store);
+    expect(await isBiometricUnlockOn(store)).toBe(true);
     expect(await loadWallet(PASS, store)).not.toBeNull();
   });
 
@@ -549,7 +551,7 @@ describe('wallet creation guards', () => {
     // A stored wallet: a short new passphrase leaves it sealed as before.
     const store = new MemoryStore();
     const wallet = await createWallet(PASS, store);
-    const before = await store.load(SecureStoreKeys.WALLET_FILE);
+    const before = await store.load(SecureStoreKeys.WALLET_FILE_PLAIN);
     for (const weak of ['', short]) {
       await expect(changePassphrase(PASS, weak, store)).rejects.toBeInstanceOf(
         WeakPassphraseError,
@@ -560,7 +562,7 @@ describe('wallet creation guards', () => {
       ).rejects.toBeInstanceOf(WeakPassphraseError);
     }
     expect(await hasWallet(store)).toBe(true);
-    expect(await store.load(SecureStoreKeys.WALLET_FILE)).toBe(before);
+    expect(await store.load(SecureStoreKeys.WALLET_FILE_PLAIN)).toBe(before);
     expect((await loadWallet(PASS, store))!.address).toBe(wallet.address);
   });
 });
