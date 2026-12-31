@@ -20,6 +20,7 @@ import {
   ScreenHeader,
   Text,
 } from '../../components';
+import {phoneRefusalMessage} from '../../wallet/lockWarning';
 import {exportWalletBytes} from '../../wallet/Wallet';
 import {useTheme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -40,8 +41,8 @@ export function ExportWallet({navigation}: MainStackScreenProps<'ExportWallet'>)
     setError(null);
     try {
       setExported(await exportWalletBytes(passphrase));
-    } catch {
-      setError('Could not export. Check your passphrase and try again.');
+    } catch (e) {
+      setError(phoneRefusalMessage(e) ?? 'Could not export. Check your passphrase and try again.');
     } finally {
       setBusy(false);
     }
