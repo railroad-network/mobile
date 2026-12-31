@@ -114,11 +114,7 @@ async function balanceWith(replyFrame: string): Promise<{balance_centi: number}>
   const fetchImpl = (async (url: string, init: {body: Uint8Array}) => {
     expect(url).toBe('http://192.168.1.5:7500/rpc');
     expect(init.body).toEqual(SEALED_REQUEST);
-    return {
-      ok: true,
-      status: 200,
-      arrayBuffer: async () => SEALED_REPLY.slice().buffer,
-    } as unknown as Response;
+    return new Response(SEALED_REPLY.slice());
   }) as unknown as typeof fetch;
   const client = new StationClient(memberWallet(replyFrame), fixture.station_address, {
     store,

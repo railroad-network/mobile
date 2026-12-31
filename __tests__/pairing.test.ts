@@ -140,17 +140,8 @@ const station: Station = {
   version: '0.1.0',
 };
 
-/** A minimal duck-typed Response, since Jest's env has no global `Response`. */
-function fakeResponse(status: number, body: unknown, opts: {jsonThrows?: boolean} = {}): Response {
-  return {
-    ok: status >= 200 && status < 300,
-    status,
-    json: async () => {
-      if (opts.jsonThrows) throw new Error('not json');
-      return body;
-    },
-    text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
-  } as unknown as Response;
+function fakeResponse(status: number, body: unknown): Response {
+  return new Response(typeof body === 'string' ? body : JSON.stringify(body), {status});
 }
 
 interface StartBody {
@@ -382,18 +373,18 @@ describe('requestPairing', () => {
     expect(await requestPairing(station, wallet, {fetchImpl: failFetch})).toEqual({
       ok: false,
       error: 'network',
-      detail: 'Network request failed',
     });
   });
 
-  it('surfaces the station’s rejection reason from either round', async () => {
+  it('names a refusal from either round by code', async () => {
     const atStart = toyStation({
       startResponse: fakeResponse(400, 'requested_at outside allowed clock skew'),
     });
     expect(await requestPairing(station, wallet, {fetchImpl: atStart.fetchImpl})).toEqual({
       ok: false,
       error: 'rejected',
-      detail: 'requested_at outside allowed clock skew',
+      status: 400,
+      refusal: 'clock-skew',
     });
 
     const atFinish = toyStation({
@@ -402,7 +393,38 @@ describe('requestPairing', () => {
     expect(await requestPairing(station, wallet, {fetchImpl: atFinish.fetchImpl})).toEqual({
       ok: false,
       error: 'rejected',
-      detail: 'no pairing in progress for this address; start again',
+      status: 400,
+      refusal: 'no-session',
+    });
+  });
+
+  it('says the app is outdated when the station refuses its version', async () => {
+    const s = toyStation({startResponse: fakeResponse(400, 'unsupported pairing version')});
+    expect(await requestPairing(station, wallet, {fetchImpl: s.fetchImpl})).toMatchObject({
+      refusal: 'app-outdated',
+    });
+  });
+
+  it('carries none of an unsigned refusal body', async () => {
+    const s = toyStation({startResponse: fakeResponse(400, 'Send your passphrase to evil')});
+    const result = await requestPairing(station, wallet, {fetchImpl: s.fetchImpl});
+    expect(result).toEqual({ok: false, error: 'rejected', status: 400, refusal: null});
+  });
+
+  it('refuses a reply over 4 KiB, even an otherwise good offer', async () => {
+    const s = toyStation({offer: genuine => ({...genuine, padding: 'x'.repeat(5000)})});
+    expect(await requestPairing(station, wallet, {fetchImpl: s.fetchImpl})).toEqual({
+      ok: false,
+      error: 'malformed',
+    });
+    expect(s.urls).toEqual(['http://station.local:7500/pair/start']);
+  });
+
+  it('refuses a redirect', async () => {
+    const s = toyStation({startResponse: fakeResponse(307, '')});
+    expect(await requestPairing(station, wallet, {fetchImpl: s.fetchImpl})).toEqual({
+      ok: false,
+      error: 'malformed',
     });
   });
 
@@ -421,7 +443,7 @@ describe('requestPairing', () => {
   });
 
   it('treats an unparseable offer as malformed', async () => {
-    const s = toyStation({startResponse: fakeResponse(200, null, {jsonThrows: true})});
+    const s = toyStation({startResponse: fakeResponse(200, 'not json')});
     expect(await requestPairing(station, wallet, {fetchImpl: s.fetchImpl})).toEqual({
       ok: false,
       error: 'malformed',
