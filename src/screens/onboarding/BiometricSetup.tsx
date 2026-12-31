@@ -14,6 +14,7 @@ import * as Keychain from 'react-native-keychain';
 
 import {Button, Heading, Text} from '../../components';
 import {useTheme} from '../../theme';
+import {SCREEN_LOCK_WARNING} from '../../wallet/lockWarning';
 import type {OnboardingScreenProps} from '../../navigation/types';
 import {useOnboarding} from './OnboardingContext';
 import {OnboardingScaffold} from './OnboardingScaffold';
@@ -122,6 +123,14 @@ export function BiometricSetup({
             ? `Add ${label} on top of your passphrase. You'll still enter your passphrase to unlock — this just puts a second lock in front of your wallet, so a stolen passphrase alone can't open it.`
             : `This device has no biometrics set up, so you'll use your passphrase to unlock. You can enable biometrics later from Settings.`}
         </Text>
+        {supported && (
+          <Text
+            variant="body"
+            color={theme.colors.text}
+            style={[styles.centerText, {marginTop: theme.spacing.md}]}>
+            {SCREEN_LOCK_WARNING}
+          </Text>
+        )}
       </View>
     </OnboardingScaffold>
   );

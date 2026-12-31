@@ -147,7 +147,7 @@ describe('backgroundCredential', () => {
     const store = new MemStore();
     const wallet = await freshWallet(store);
     await provisionBackgroundCredential(wallet, store);
-    const primary = await store.load(SecureStoreKeys.WALLET_FILE);
+    const primary = await store.load(SecureStoreKeys.WALLET_FILE_PLAIN);
     const bg = await store.load(SecureStoreKeys.BG_SYNC_BLOB);
     expect(bg).not.toBeNull();
     expect(Array.from(bg!)).not.toEqual(Array.from(primary!));

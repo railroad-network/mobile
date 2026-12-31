@@ -27,10 +27,9 @@ import {base64ToBytes, bytesToBase64} from './base64';
 export interface SaveOptions {
   /**
    * Gate reads of this entry behind biometric authentication (Face ID / Touch
-   * ID / fingerprint). Defaults to `true` — the wallet's convenience unlock.
-   * Pass `false` when the user has opted out of biometrics during onboarding;
-   * the entry is then protected only by device-unlock (plus, for the wallet,
-   * the passphrase layer that guards the bytes themselves).
+   * ID / fingerprint). Defaults to `false`: the entry is then protected only by
+   * device-unlock (plus, for the wallet, the passphrase layer that guards the
+   * bytes themselves).
    */
   requireBiometric?: boolean;
 }
@@ -39,14 +38,18 @@ export interface SecureStore {
   /** Stores `value` under `key`, replacing any existing entry. */
   save(key: string, value: Uint8Array, options?: SaveOptions): Promise<void>;
   /** Returns the bytes stored under `key`, or `null` if none. May prompt for
-   * biometric authentication (the OS renders that UI, not us). */
-  load(key: string): Promise<Uint8Array | null>;
+   * biometric authentication (the OS renders that UI, not us). `reportGate` is
+   * told whether the entry is behind that gate, on a platform that says. */
+  load(key: string, reportGate?: (gated: boolean) => void): Promise<Uint8Array | null>;
   /** Removes the entry under `key`. A no-op if it does not exist. */
   delete(key: string): Promise<void>;
   /** Whether an entry exists under `key`. Does not decrypt, so it does not
    * trigger a biometric prompt. */
   has(key: string): Promise<boolean>;
 }
+
+// What the library says when a keystore cannot reach the security level asked for.
+const TOO_WEAK = /security (guarantees|level)/i;
 
 // The OS renders the biometric dialog; we only supply its copy. We never draw
 // our own authentication UI (a fake prompt is a phishing vector).
@@ -66,7 +69,7 @@ class KeychainSecureStore implements SecureStore {
     value: Uint8Array,
     options: SaveOptions = {},
   ): Promise<void> {
-    const {requireBiometric = true} = options;
+    const {requireBiometric = false} = options;
     const password = bytesToBase64(value);
 
     if (Platform.OS === 'android') {
@@ -82,7 +85,12 @@ class KeychainSecureStore implements SecureStore {
             requireBiometric,
           ),
         );
-      } catch {
+      } catch (error) {
+        // Only a phone without secure hardware is offered less. Any other refusal
+        // stands: trying again would show a cancelled prompt a second time.
+        if (!TOO_WEAK.test(String((error as Error).message))) {
+          throw error;
+        }
         await Keychain.setGenericPassword(
           key,
           password,
@@ -103,13 +111,20 @@ class KeychainSecureStore implements SecureStore {
     );
   }
 
-  async load(key: string): Promise<Uint8Array | null> {
+  async load(
+    key: string,
+    reportGate?: (gated: boolean) => void,
+  ): Promise<Uint8Array | null> {
     const result = await Keychain.getGenericPassword({
       service: key,
       authenticationPrompt: AUTH_PROMPT,
     });
     if (!result) {
       return null;
+    }
+    // Only Android names the cipher an entry was written with.
+    if (Platform.OS === 'android') {
+      reportGate?.(result.storage === Keychain.STORAGE_TYPE.AES_GCM);
     }
     return base64ToBytes(result.password);
   }

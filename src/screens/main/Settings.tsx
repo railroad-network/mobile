@@ -27,7 +27,8 @@ import {loadRecoveryConfig, type RecoveryConfig} from '../../wallet/recoveryConf
 import {getPrefs, type NotificationPrefs} from '../../notifications/notificationPrefs';
 import {loadCrashLog} from '../../diagnostics/crashLog';
 import {APP_VERSION} from '../../diagnostics/crashReport';
-import {setBiometricUnlock} from '../../wallet/Wallet';
+import {isBiometricUnlockOn, setBiometricUnlock} from '../../wallet/Wallet';
+import {SCREEN_LOCK_WARNING} from '../../wallet/lockWarning';
 import {useTheme, useThemeMode, type Theme, type ThemeMode} from '../../theme';
 import type {MainStackParamList} from '../../navigation/types';
 
@@ -52,7 +53,7 @@ export function Settings() {
   const [recovery, setRecovery] = useState<RecoveryConfig | null>(null);
   const [heldCount, setHeldCount] = useState(0);
   const [paired, setPaired] = useState<PairedStation[]>([]);
-  const [biometric, setBiometric] = useState(true);
+  const [biometric, setBiometric] = useState(false);
   const [nickname, setNickname] = useState('');
   const [savedNickname, setSavedNickname] = useState('');
   const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs | null>(null);
@@ -76,10 +77,12 @@ export function Settings() {
       loadCrashLog()
         .then(l => active && setCrashCount(l.length))
         .catch(() => active && setCrashCount(0));
+      isBiometricUnlockOn()
+        .then(on => active && setBiometric(on))
+        .catch(() => {});
       loadProfile()
         .then(p => {
           if (!active) return;
-          setBiometric(p.biometricEnabled ?? true);
           const nick = p.nickname ?? '';
           setNickname(nick);
           setSavedNickname(nick);
@@ -103,13 +106,11 @@ export function Settings() {
   }
 
   async function toggleBiometric(next: boolean) {
-    // Optimistic; revert if the keychain re-store fails (e.g. cancelled prompt).
+    // Optimistic; then the switch shows what is stored, whether or not the
+    // change happened.
     setBiometric(next);
-    try {
-      await setBiometricUnlock(next);
-    } catch {
-      setBiometric(!next);
-    }
+    await setBiometricUnlock(next).catch(() => {});
+    setBiometric(await isBiometricUnlockOn().catch(() => false));
   }
 
   const recoverySubtitle =
@@ -190,16 +191,21 @@ export function Settings() {
 
       <Group theme={theme} label="Security">
         <NavRow theme={theme} title="Change passphrase" onPress={() => navigation.navigate('ChangePassphrase')} />
-        <View style={styles.toggleRow}>
-          <Text variant="label" color={theme.colors.text}>
-            Require biometrics to unlock
+        <View>
+          <View style={styles.toggleRow}>
+            <Text variant="label" color={theme.colors.text}>
+              Require biometrics to unlock
+            </Text>
+            <Switch
+              value={biometric}
+              onValueChange={toggleBiometric}
+              trackColor={{true: theme.colors.primary, false: theme.colors.borderStrong}}
+              accessibilityLabel="Require biometrics to unlock"
+            />
+          </View>
+          <Text variant="caption" color={theme.colors.textSecondary} style={styles.toggleNote}>
+            {SCREEN_LOCK_WARNING}
           </Text>
-          <Switch
-            value={biometric}
-            onValueChange={toggleBiometric}
-            trackColor={{true: theme.colors.primary, false: theme.colors.borderStrong}}
-            accessibilityLabel="Require biometrics to unlock"
-          />
         </View>
         <NavRow
           theme={theme}
@@ -401,6 +407,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 14,
   },
+  toggleNote: {paddingHorizontal: 14, paddingBottom: 12},
   segment: {flexDirection: 'row', gap: 4, padding: 4, borderRadius: 10},
   segmentBtn: {paddingHorizontal: 12, paddingVertical: 6, borderRadius: 7},
   navRow: {

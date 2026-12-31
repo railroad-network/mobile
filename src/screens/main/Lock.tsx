@@ -32,16 +32,22 @@ export function Lock() {
     }
     setBusy(true);
     setError(null);
-    const ok = await unlock(passphrase);
-    if (!ok) {
-      // A wrong passphrase (or a cancelled biometric prompt) both land here; the
-      // copy stays deliberately generic so it never confirms a guess was close.
-      setError('That passphrase didn’t unlock your wallet.');
-      setPassphrase('');
-      setBusy(false);
-    }
+    const result = await unlock(passphrase);
     // On success this component unmounts (routing swaps to the main stack), so
     // there is nothing to reset.
+    if (result === 'unlocked') {
+      return;
+    }
+    if (result === 'unreadable') {
+      // The passphrase was not tried, so it stays for the next attempt.
+      setError(
+        'Your phone did not release the wallet, so your passphrase was not checked. If it asked for a fingerprint or face, try again and pass the check. If you removed only your fingerprint or face, add one again in the phone’s settings. If the screen lock was removed while the fingerprint lock was on, this wallet can no longer be opened on this phone.',
+      );
+    } else {
+      setError('That passphrase didn’t unlock your wallet.');
+      setPassphrase('');
+    }
+    setBusy(false);
   }
 
   return (

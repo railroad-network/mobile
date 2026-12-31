@@ -31,15 +31,15 @@ test('an unset profile loads as empty', async () => {
 
 test('save then load round-trips', async () => {
   const store = new MemStore();
-  await saveProfile({nickname: 'asa_wren', biometricEnabled: false}, store);
-  expect(await loadProfile(store)).toEqual({nickname: 'asa_wren', biometricEnabled: false});
+  await saveProfile({nickname: 'asa_wren'}, store);
+  expect(await loadProfile(store)).toEqual({nickname: 'asa_wren'});
 });
 
 test('save merges into the existing profile', async () => {
   const store = new MemStore();
   await saveProfile({nickname: 'asa_wren'}, store);
-  await saveProfile({biometricEnabled: true}, store);
-  expect(await loadProfile(store)).toEqual({nickname: 'asa_wren', biometricEnabled: true});
+  await saveProfile({}, store);
+  expect(await loadProfile(store)).toEqual({nickname: 'asa_wren'});
 });
 
 test('a corrupt blob loads as empty', async () => {

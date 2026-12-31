@@ -1,6 +1,7 @@
 /**
  * @format
  */
+import {readFileSync} from 'fs';
 import {Platform} from 'react-native';
 import * as Keychain from 'react-native-keychain';
 
@@ -33,7 +34,7 @@ jest.mock('react-native-keychain', () => {
         options: {service?: string; securityLevel?: number} = {},
       ) => {
         if (failHardware && options.securityLevel === 1) {
-          throw new Error('secure hardware unavailable');
+          throw new Error('Cannot generate keys with required security guarantees');
         }
         store.set(svc(options), {username, password});
         return {service: options.service, storage: 'KeystoreAESGCM'};
@@ -121,7 +122,9 @@ describe('SecureStore', () => {
   });
 
   test('iOS save requests device-only accessibility and biometric access control', async () => {
-    await getSecureStore().save(SecureStoreKeys.WALLET_SECRET, secret);
+    await getSecureStore().save(SecureStoreKeys.WALLET_SECRET, secret, {
+      requireBiometric: true,
+    });
     const options = mock.setGenericPassword.mock.calls[0][2];
     expect(options.accessible).toBe(
       Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
@@ -197,10 +200,30 @@ describe('SecureStore', () => {
     expect(options.storage).toBe(Keychain.STORAGE_TYPE.AES_GCM);
   });
 
-  test('biometrics required by default when no option is passed', async () => {
+  test('no biometric gate unless one is asked for', async () => {
     await getSecureStore().save(SecureStoreKeys.WALLET_FILE, secret);
-    expect(mock.setGenericPassword.mock.calls[0][2].accessControl).toBe(
-      Keychain.ACCESS_CONTROL.BIOMETRY_ANY,
+    expect(mock.setGenericPassword.mock.calls[0][2].accessControl).toBeUndefined();
+  });
+
+  test('a refusal that is not about secure hardware is not retried', async () => {
+    setPlatform('android');
+    mock.setGenericPassword.mockRejectedValueOnce(new Error('code: 13, msg: Cancel'));
+    await expect(
+      getSecureStore().save(SecureStoreKeys.WALLET_SECRET, secret, {requireBiometric: true}),
+    ).rejects.toThrow('code: 13');
+    expect(mock.setGenericPassword).toHaveBeenCalledTimes(1);
+  });
+
+  // The store's software fallback turns on the library's own words for a keystore
+  // that is too weak, so an upgrade that rewords them has to be noticed here.
+  test('the library still words that refusal the way the fallback expects', () => {
+    const source = readFileSync(
+      require.resolve('react-native-keychain/package.json').replace(
+        'package.json',
+        'android/src/main/java/com/oblador/keychain/cipherStorage/CipherStorageBase.kt',
+      ),
+      'utf8',
     );
+    expect(source).toContain('Cannot generate keys with required security guarantees');
   });
 });

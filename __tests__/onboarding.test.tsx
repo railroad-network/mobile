@@ -24,6 +24,7 @@ import {ThemeProvider} from '../src/theme';
 import {Welcome} from '../src/screens/onboarding/Welcome';
 import {Passphrase} from '../src/screens/onboarding/Passphrase';
 import {BiometricSetup} from '../src/screens/onboarding/BiometricSetup';
+import {SCREEN_LOCK_WARNING} from '../src/wallet/lockWarning';
 import {GenerateWallet} from '../src/screens/onboarding/GenerateWallet';
 import {WalletReady} from '../src/screens/onboarding/WalletReady';
 
@@ -252,6 +253,7 @@ describe('BiometricSetup', () => {
     expect(hasText(r, 'Add a second lock')).toBe(true);
     expect(hasText(r, 'still enter your passphrase to unlock')).toBe(true);
     expect(hasText(r, 'Skip typing your passphrase')).toBe(false);
+    expect(hasText(r, SCREEN_LOCK_WARNING)).toBe(true);
 
     await press(button(r, 'Enable Face ID'));
     expect(mockOnboarding.setBiometricEnabled).toHaveBeenCalledWith(true);
@@ -280,6 +282,7 @@ describe('BiometricSetup', () => {
     );
 
     expect(hasText(r, 'Passphrase unlock')).toBe(true);
+    expect(hasText(r, SCREEN_LOCK_WARNING)).toBe(false);
     await press(button(r, 'Continue'));
     expect(mockOnboarding.setBiometricEnabled).toHaveBeenCalledWith(false);
     expect(navigation.navigate).toHaveBeenCalledWith('GenerateWallet');

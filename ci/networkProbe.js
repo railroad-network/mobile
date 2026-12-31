@@ -1,11 +1,13 @@
 import React from 'react';
 import {AppRegistry, View} from 'react-native';
+import * as Keychain from 'react-native-keychain';
 
 import {name} from '../app.json';
 import {
   MAX_CHANNEL_REPLY_BYTES,
   postToStation,
 } from '../src/network/stationHttp';
+import {runWalletProbe} from './walletProbe';
 
 const say = line => console.log(`RRN_NET_PROBE ${line}`);
 
@@ -53,7 +55,10 @@ const CASES = [
 ];
 
 async function run() {
-  for (const [path, ...accepted] of CASES) {
+  // The script runs the app a second time once the emulator has a screen lock,
+  // for the storage cases that need one.
+  const screenLock = await Keychain.isPasscodeAuthAvailable();
+  for (const [path, ...accepted] of screenLock ? [] : CASES) {
     const reply = await postToStation({
       // The emulator's name for the machine it runs on.
       url: `http://10.0.2.2:47611${path}`,
@@ -71,6 +76,7 @@ async function run() {
         : `FAIL ${path} got ${got}`,
     );
   }
+  await runWalletProbe(say, screenLock);
   say('DONE');
 }
 
