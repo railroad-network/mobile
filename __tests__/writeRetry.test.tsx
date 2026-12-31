@@ -1,0 +1,214 @@
+/**
+ * @format
+ *
+ * A write whose reply is lost, then pressed again. The fake station keeps what
+ * it admits and answers a repeat the way the station does: a proposal it holds
+ * is a duplicate, a confirmed proposal is no longer open to confirmation.
+ */
+import React from 'react';
+import ReactTestRenderer, {act} from 'react-test-renderer';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+
+import {useConfirmProposal, useSendProposal, useSettleAgreement} from '../src/ledger/useLedger';
+import {StationClientError} from '../src/network/StationClient';
+import type {VerifiedProposal} from '../src/wallet/verifiedRecord';
+
+const mockDecode = (bytes: Uint8Array) => JSON.parse(String.fromCharCode(...bytes));
+const mockEncode = (value: unknown) =>
+  Uint8Array.from(JSON.stringify(value), c => c.charCodeAt(0));
+
+const mockStation = {
+  stationAddress: '',
+  payments: new Map<string, number>(),
+  confirmations: new Map<string, string>(),
+  submitted: [] as string[],
+  /** The station cannot be reached at all. */
+  down: false,
+  /** How many of the next writes are admitted with the reply lost. */
+  loseReplies: 0,
+  /** How many of the next writes never arrive. */
+  loseRequests: 0,
+  /** Set to make the station refuse every write. */
+  refusal: null as string | null,
+
+  async nextNonce() {
+    this.reach();
+    return {nonce: this.payments.size + 1};
+  },
+
+  async submitSignedRecord(method: string, _field: string, payload: Uint8Array) {
+    this.reach();
+    const bytes = String.fromCharCode(...payload);
+    this.submitted.push(bytes);
+    if (this.loseRequests > 0) {
+      this.loseRequests--;
+      throw new StationClientError('unreachable', 'Aborted');
+    }
+    const record = mockDecode(payload);
+    if (this.refusal !== null) {
+      throw new StationClientError('method-error', this.refusal, -32602);
+    }
+    if (method === 'submit_proposal') {
+      if (this.payments.has(record.id)) {
+        throw new StationClientError('method-error', 'duplicate proposal', -32602);
+      }
+      if (record.nonce !== this.payments.size + 1) {
+        throw new StationClientError('method-error', 'bad nonce for sender', -32602);
+      }
+      this.payments.set(record.id, record.amountCenti);
+    } else {
+      if (this.confirmations.has(record.proposalId)) {
+        throw new StationClientError('method-error', 'not in proposed state', -32602);
+      }
+      this.confirmations.set(record.proposalId, bytes);
+    }
+    if (this.loseReplies > 0) {
+      this.loseReplies--;
+      throw new StationClientError('unreachable', 'Aborted');
+    }
+    return {};
+  },
+
+  async signedRecord(id: string) {
+    this.reach();
+    if (!this.payments.has(id)) {
+      throw new StationClientError('method-error', 'no servable record with that id', -32602);
+    }
+    return {};
+  },
+
+  async transactions() {
+    this.reach();
+    return {
+      transactions: [...this.confirmations.keys()].map(id => ({id, state: 'confirmed'})),
+    };
+  },
+
+  reach() {
+    if (this.down) {
+      throw new StationClientError('unreachable', 'Network request failed');
+    }
+  },
+};
+
+jest.mock('../src/network/useStation', () => ({
+  ...jest.requireActual('../src/network/useStation'),
+  useStationClient: () => mockStation,
+}));
+
+jest.mock('../src/wallet/WalletSession', () => ({
+  ...jest.requireActual('../src/wallet/WalletSession'),
+  useWalletSession: () => ({wallet: {address: 'rrn1member'}}),
+}));
+
+let mockSignatures = 0;
+
+jest.mock('../src/wallet/proposal', () => ({
+  createSendProposal: async (
+    _wallet: unknown,
+    receiverAddress: string,
+    amountCenti: number,
+    memo: string | undefined,
+    envelope: {nonce: number; proposedAt: number; expiresAt: number},
+  ) => {
+    const id = `tx-${++mockSignatures}`;
+    return {
+      id,
+      memo,
+      ...envelope,
+      payloadBytes: mockEncode({id, receiverAddress, amountCenti, ...envelope}),
+      signature: new Uint8Array(),
+    };
+  },
+}));
+
+jest.mock('../src/wallet/confirmation', () => ({
+  createConfirmation: async (_wallet: unknown, proposalId: string, confirmedAt: number) => ({
+    payloadBytes: mockEncode({proposalId, confirmedAt, signing: ++mockSignatures}),
+    signature: new Uint8Array(),
+  }),
+}));
+
+let send: ReturnType<typeof useSendProposal>;
+let settle: ReturnType<typeof useSettleAgreement>;
+let confirm: ReturnType<typeof useConfirmProposal>;
+
+function Probe() {
+  send = useSendProposal();
+  settle = useSettleAgreement();
+  confirm = useConfirmProposal();
+  return null;
+}
+
+let stations = 0;
+
+beforeEach(() => {
+  mockStation.stationAddress = `rrn1station${++stations}`;
+  mockStation.payments.clear();
+  mockStation.confirmations.clear();
+  mockStation.submitted = [];
+  mockStation.down = false;
+  mockStation.loseReplies = 0;
+  mockStation.loseRequests = 0;
+  mockStation.refusal = null;
+  act(() => {
+    ReactTestRenderer.create(
+      <QueryClientProvider client={new QueryClient()}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+  });
+});
+
+const pay = () => send('rrn1maria', 500, 'grain');
+
+function incoming(): VerifiedProposal {
+  const now = Math.floor(Date.now() / 1000);
+  return {
+    id: `incoming-${stations}`,
+    sender: 'rrn1maria',
+    receiver: 'rrn1member',
+    amountCenti: 500,
+    effectiveTier: 1,
+    nonce: 1,
+    proposedAt: now - 60,
+    expiresAt: now + 3600,
+  } as VerifiedProposal;
+}
+
+test('pressing again after a lost reply makes one payment', async () => {
+  mockStation.loseReplies = 1;
+  await act(async () => {
+    expect(await pay()).toMatchObject({ok: false});
+    expect(await pay()).toMatchObject({ok: true});
+  });
+  expect(mockStation.payments.size).toBe(1);
+  expect(new Set(mockStation.submitted).size).toBe(1);
+});
+
+test('pressing again after a lost payment request makes one request', async () => {
+  const request = () =>
+    settle({
+      inquiryId: 'aabbccdd00',
+      listingTitle: 'Repairs',
+      providerAddress: 'rrn1maria',
+      amountCenti: -500,
+      listingIdHex: 'ab',
+    });
+  mockStation.loseReplies = 1;
+  await act(async () => {
+    expect(await request()).toMatchObject({ok: false});
+    expect(await request()).toMatchObject({ok: true});
+  });
+  expect(mockStation.payments.size).toBe(1);
+});
+
+test('pressing again after a lost confirmation reply reports the confirmation', async () => {
+  const proposal = incoming();
+  mockStation.loseReplies = 1;
+  await act(async () => {
+    expect(await confirm(proposal)).toMatchObject({ok: false});
+    expect(await confirm(proposal)).toMatchObject({ok: true});
+  });
+  expect(new Set(mockStation.submitted).size).toBe(1);
+});
