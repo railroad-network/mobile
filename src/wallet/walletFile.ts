@@ -125,7 +125,9 @@ async function findCopy<T>(
 ): Promise<{copy: Copy; value: T} | null> {
   let refusal: WalletUnreadableError | undefined;
   let rejection: {cause: unknown} | undefined;
-  for (const slot of await occupied(store)) {
+  // Loading an empty slot answers `null` without a prompt, so no existence check
+  // stands between a slot and its read.
+  for (const slot of SLOTS) {
     let locked = slot.locked;
     let bytes: Uint8Array | null;
     try {
@@ -174,11 +176,13 @@ export async function walletFileExists(store: SecureStore): Promise<boolean> {
 }
 
 /**
- * Whether the file opens only past the biometric gate. No prompt. A file still in
- * the old slot reads as unlocked, because only reading it would tell.
+ * Whether the file opens only past the biometric gate: the gated slot holds the
+ * sole copy. No prompt. A file still in the old slot reads as unlocked, because
+ * only reading it would tell.
  */
 export async function isWalletFileLocked(store: SecureStore): Promise<boolean> {
-  return (await store.has(GATED.key)) && !(await store.has(PLAIN.key));
+  const present = await occupied(store);
+  return present.length === 1 && present[0] === GATED;
 }
 
 /** Opens the stored file with `open` and drops any other copy. */

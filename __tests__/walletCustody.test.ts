@@ -214,6 +214,22 @@ describe('a copy that cannot be read', () => {
     expect(phone.services()).toEqual([good === OLD ? PLAIN : good]);
   });
 
+  test('because the phone cannot even say whether it is there does not hide the rest', async () => {
+    const address = await makeWallet(false);
+    const has = jest.mocked(Keychain.hasGenericPassword);
+    const real = has.getMockImplementation()!;
+    has.mockImplementation(async options => {
+      if (options?.service === GATED) throw new Error('storage read failed');
+      return real(options);
+    });
+
+    try {
+      expect(await addressOpenedBy(PASS)).toBe(address);
+    } finally {
+      has.mockImplementation(real);
+    }
+  });
+
   test('is reported as the phone refusing, when it is the only one', async () => {
     await makeWallet(true);
     phone.removeScreenLock();
@@ -315,12 +331,16 @@ describe('a removal that fails', () => {
     expect(await addressOpenedBy(PASS)).toBe(address);
   });
 
-  test('leaves the switch off while an ungated copy is still stored', async () => {
-    await makeWallet(false);
-    phone.resetRefused.add(PLAIN);
+  test.each([
+    [PLAIN, () => makeWallet(false)],
+    [OLD, () => storeAsThePreviousApp(false)],
+  ])('leaves the switch off while an ungated copy is still in %s', async (slot, stored) => {
+    await stored();
+    phone.resetRefused.add(slot);
 
     await setBiometricUnlock(true);
 
+    expect(phone.services()).toEqual([GATED, slot].sort());
     expect(await isBiometricUnlockOn()).toBe(false);
   });
 

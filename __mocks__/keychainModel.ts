@@ -148,10 +148,10 @@ export function createKeychainModel() {
       return true;
     },
 
-    async hasGenericPassword(options: {service: string}) {
+    hasGenericPassword: jest.fn(async (options: {service: string}) => {
       alive();
       return entries.has(options.service);
-    },
+    }),
 
     async getSupportedBiometryType() {
       return 'Fingerprint';

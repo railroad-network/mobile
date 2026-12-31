@@ -41,7 +41,7 @@ export function Lock() {
     if (result === 'unreadable') {
       // The passphrase was not tried, so it stays for the next attempt.
       setError(
-        'Your phone did not release the wallet, so your passphrase was not checked. If it asked for a fingerprint or face, try again and pass the check.',
+        'Your phone did not release the wallet, so your passphrase was not checked. If it asked for a fingerprint or face, try again and pass the check. If you have since removed them from this phone, add one again in its settings.',
       );
     } else {
       setError('That passphrase didn’t unlock your wallet.');

@@ -65,8 +65,8 @@ lock is on, and a change of lock writes the other slot and reads it back before
 it removes the old copy. Removing the phone's screen lock while the biometric
 lock is on still leaves that phone unable to open the wallet, and the app says so
 where the lock is turned on. Two gaps remain on iOS. Rewriting an entry deletes
-it before adding it, so an app killed in the middle of a passphrase change can
-lose the stored wallet. And iOS does not report whether a wallet stored by an
+it before adding it, so during a passphrase change an app that is killed, or a
+write the phone then refuses, can lose the stored wallet. And iOS does not report whether a wallet stored by an
 earlier build was locked: it stays where it is until a change, the Settings
 switch reads off for it, and a passphrase change stores it without the lock.
 
