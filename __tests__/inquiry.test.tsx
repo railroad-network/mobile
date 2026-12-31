@@ -75,7 +75,7 @@ const mockSettle = jest.fn(
     unanswered?: {stationAddress: string; id: string};
   }> => ({ok: true, id: 'tx1'}),
 );
-const mockActivity: {data: {memo?: string; state: string}[]} = {data: []};
+const mockActivity: {data: {id?: string; memo?: string; state: string}[]} = {data: []};
 jest.mock('../src/ledger', () => ({
   ...jest.requireActual('../src/ledger'),
   useSettleAgreement: () => mockSettle,
@@ -112,19 +112,23 @@ type Renderer = ReactTestRenderer.ReactTestRenderer;
 type Instance = ReactTestRenderer.ReactTestInstance;
 let current: Renderer | undefined;
 
+function screen(nav: Record<string, unknown> = {}) {
+  return (
+    <SafeAreaProvider initialMetrics={metrics}>
+      <ThemeProvider>
+        <Inquiry
+          navigation={{navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn(), ...nav} as any}
+          route={{params: {inquiryId: 'iq1'}} as any}
+        />
+      </ThemeProvider>
+    </SafeAreaProvider>
+  );
+}
+
 async function render(nav: Record<string, unknown> = {}): Promise<Renderer> {
   let r!: Renderer;
   await act(async () => {
-    r = ReactTestRenderer.create(
-      <SafeAreaProvider initialMetrics={metrics}>
-        <ThemeProvider>
-          <Inquiry
-            navigation={{navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn(), ...nav} as any}
-            route={{params: {inquiryId: 'iq1'}} as any}
-          />
-        </ThemeProvider>
-      </SafeAreaProvider>,
-    );
+    r = ReactTestRenderer.create(screen(nav));
   });
   current = r;
   return r;
@@ -357,6 +361,14 @@ test('an unanswered payment offers to check again', async () => {
   expect(mockSettle).toHaveBeenLastCalledWith(expect.objectContaining({checking: unanswered}));
   expect(hasText(r, 'Payment sent')).toBe(true);
   expect(findButton(r, 'Check again')).toBeUndefined();
+
+  // Cancelled later: the screen offers a new payment, not a check.
+  mockActivity.data = [{id: 'tx1', state: 'cancelled'}];
+  await act(async () => {
+    mockThread.data = {...mockThread.data!};
+    r.update(screen());
+  });
+  expect(findButton(r, 'Send 43.00 payment')).toBeDefined();
 });
 
 test('the settle button is withheld once a payment for the inquiry exists', async () => {

@@ -72,6 +72,8 @@ const FAILURE_TITLES: Partial<Record<WriteErrorKind, string>> = {
   'earlier-no-answer': 'No answer from your station',
   refused: 'Payment refused',
   'earlier-payment': 'Your earlier payment went through',
+  'other-station': 'Sent to your other station',
+  busy: 'Another payment is still sending',
 };
 
 export function Send({navigation}: MainTabScreenProps<'Send'>) {
@@ -105,7 +107,10 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   const availableAfter = (balance?.centi ?? 0) - amountCenti;
   const insufficient = balance !== undefined && amountCenti > balance.centi;
   const recipientLabel = recipient.trim().length > 0 ? shortAddress(recipient.trim()) : 'this neighbour';
-  const unanswered = failure?.error === 'no-answer' || failure?.error === 'earlier-no-answer';
+  const unanswered =
+    failure?.waitingOn !== undefined ||
+    failure?.error === 'earlier-no-answer' ||
+    failure?.error === 'other-station';
   const sameAsFailed = failure?.payment === paymentKey(recipient.trim(), amountCenti, memo);
   const checking = sameAsFailed ? failure?.waitingOn : undefined;
 
@@ -329,7 +334,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
             variant={unanswered ? 'warning' : 'danger'}
             title={(failure.error && FAILURE_TITLES[failure.error]) ?? 'Payment not sent'}>
             {unanswered && !sameAsFailed
-              ? 'Your earlier payment may still go through. Your station is asked about it before this one is sent.'
+              ? 'Your earlier payment may still go through.'
               : failure.text}
           </Banner>
         )}
@@ -400,6 +405,7 @@ function failureText({error, message}: {error: WriteErrorKind; message: string})
     case 'earlier-no-answer':
     case 'earlier-payment':
     case 'other-station':
+    case 'busy':
       return message;
     default:
       return `Couldn’t send: ${message}`;

@@ -221,6 +221,7 @@ function SettleAction({theme, thread}: {theme: Theme; thread: StationInquiryThre
     });
     setSending(false);
     if (result.ok) {
+      setWaitingOn(undefined);
       setSentId(result.id);
       return;
     }

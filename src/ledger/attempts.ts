@@ -129,8 +129,8 @@ export function payOnce(
       ? sending.result
       : Promise.resolve({
           ok: false,
-          error: 'earlier-no-answer',
-          message: 'Another payment is still being sent, so this one was not. Try again shortly.',
+          error: 'busy',
+          message: 'Another payment is still being sent. Try again once it has finished.',
           unanswered: checking,
         });
   }

@@ -248,3 +248,17 @@ test('a repeated send that succeeds says it was sent only once', async () => {
   await press(button(r, 'Sign & propose'));
   expect(hasText(r, 'it was sent only once')).toBe(true);
 });
+
+test('checking after a change of station is not titled as a payment that was not sent', async () => {
+  const unanswered = {stationAddress: 'rrn1station', id: 'tx-1'};
+  mockSendProposal
+    .mockResolvedValueOnce({ok: false, error: 'no-answer', message: 'No reply.', unanswered})
+    .mockResolvedValueOnce({ok: false, error: 'other-station', message: 'It went to the other one.'});
+  const r = await renderSend();
+  await toReview(r);
+  await press(button(r, 'Sign & propose'));
+  await press(button(r, 'Check again'));
+  expect(hasText(r, 'Sent to your other station')).toBe(true);
+  expect(hasText(r, 'Payment not sent')).toBe(false);
+  expect(button(r, 'Sign & propose')).toBeTruthy();
+});

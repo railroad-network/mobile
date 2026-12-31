@@ -1043,7 +1043,9 @@ export type WriteErrorKind =
   /** An earlier payment is still unanswered, so the new one was not sent. */
   | 'earlier-no-answer'
   /** The payment being checked went to a station that is no longer active. */
-  | 'other-station';
+  | 'other-station'
+  /** Another payment has not finished sending, so this one was not started. */
+  | 'busy';
 
 function usePay(): (request: PaymentRequest) => Promise<PayResult> {
   const client = useStationClient();

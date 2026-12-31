@@ -322,7 +322,7 @@ test('presses that overlap send one record', async () => {
   await act(async () => {
     const [first, second, other] = await Promise.all([pay(), pay(), send('rrn1sam', 900, 'eggs')]);
     expect(second).toEqual(first);
-    expect(other).toMatchObject({ok: false, error: 'earlier-no-answer'});
+    expect(other).toMatchObject({ok: false, error: 'busy'});
     expect(await pay()).toMatchObject({ok: true});
   });
   expect(mockStation.payments.size).toBe(1);
