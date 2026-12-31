@@ -34,7 +34,7 @@ jest.mock('../src/ledger', () => ({
 }));
 
 let mockProfile: {nickname?: string};
-let mockLocked: boolean;
+let mockLocked: boolean | Error;
 const mockSaveProfile = jest.fn(async (_patch: unknown) => {});
 jest.mock('../src/wallet/profile', () => ({
   loadProfile: () => Promise.resolve(mockProfile),
@@ -61,7 +61,8 @@ jest.mock('../src/notifications/notificationPrefs', () => ({
 
 const mockSetBiometric = jest.fn(async (_enabled: boolean) => {});
 jest.mock('../src/wallet/Wallet', () => ({
-  isBiometricUnlockOn: () => Promise.resolve(mockLocked),
+  isBiometricUnlockOn: () =>
+    mockLocked instanceof Error ? Promise.reject(mockLocked) : Promise.resolve(mockLocked),
   setBiometricUnlock: (v: boolean) => mockSetBiometric(v),
 }));
 
@@ -164,6 +165,15 @@ test('the screen-lock warning is beside the switch before it is turned on', asyn
   const r = await renderSettings();
   expect(lockSwitch(r).props.value).toBe(false);
   expect(hasText(r, SCREEN_LOCK_WARNING)).toBe(true);
+});
+
+test('the switch does not claim a lock when what is stored cannot be read back', async () => {
+  const r = await renderSettings();
+  mockLocked = new Error('storage read failed');
+  await act(async () => {
+    lockSwitch(r).props.onValueChange(false);
+  });
+  expect(lockSwitch(r).props.value).toBe(false);
 });
 
 test('the switch shows what is stored after a change that was refused', async () => {

@@ -170,9 +170,25 @@ function inTurn<T>(work: () => Promise<T>): Promise<T> {
   return result;
 }
 
-/** Whether a wallet file is stored. No prompt. */
+/**
+ * Whether a wallet file is stored. No prompt. One slot that holds a file is
+ * enough; a failed check rejects only when no other slot does.
+ */
 export async function walletFileExists(store: SecureStore): Promise<boolean> {
-  return (await occupied(store)).length > 0;
+  let failure: {cause: unknown} | undefined;
+  for (const slot of SLOTS) {
+    try {
+      if (await store.has(slot.key)) {
+        return true;
+      }
+    } catch (cause) {
+      failure = {cause};
+    }
+  }
+  if (failure !== undefined) {
+    throw failure.cause;
+  }
+  return false;
 }
 
 /**

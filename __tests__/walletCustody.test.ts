@@ -224,6 +224,7 @@ describe('a copy that cannot be read', () => {
     });
 
     try {
+      expect(await hasWallet()).toBe(true);
       expect(await addressOpenedBy(PASS)).toBe(address);
     } finally {
       has.mockImplementation(real);

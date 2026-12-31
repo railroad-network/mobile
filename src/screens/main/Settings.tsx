@@ -110,7 +110,7 @@ export function Settings() {
     // change happened.
     setBiometric(next);
     await setBiometricUnlock(next).catch(() => {});
-    setBiometric(await isBiometricUnlockOn().catch(() => !next));
+    setBiometric(await isBiometricUnlockOn().catch(() => false));
   }
 
   const recoverySubtitle =
