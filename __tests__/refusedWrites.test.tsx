@@ -261,3 +261,53 @@ test('what went wrong is kept for the Diagnostics screen, without the addresses'
     'refused: station -32602 no reason: vouch for rrn1… was not accepted',
   );
 });
+
+test('a second try that never leaves the phone does not call the first one unsent', async () => {
+  mockClient.submitVouch.mockRejectedValue(
+    Object.assign(new StationClientError('unreachable', 'Aborted'), {
+      writeAttempted: true,
+    }),
+  );
+  const r = await vouch();
+  mockClient.whoami.mockRejectedValueOnce(
+    new StationClientError('unreachable', 'Aborted'),
+  );
+  await press(r, 'Sign & vouch');
+
+  const shown = screenText(r);
+  expect(shown).toContain('may have gone through');
+  expect(shown).not.toContain('Vouch not sent');
+});
+
+test.each([
+  ['busy', new StationClientError('unreachable', '', undefined, 'busy', 503)],
+  ['unverifiable', new StationClientError('unverified', 'bad signature')],
+])(
+  'a %s reply to a vouch does not say to send it again',
+  async (_name, reply) => {
+    mockClient.submitVouch.mockRejectedValue(
+      Object.assign(reply, {writeAttempted: true}),
+    );
+    const shown = screenText(await vouch());
+    expect(shown).toContain('Check before you try again.');
+    expect(shown).not.toContain('Try again in a moment');
+    expect(shown).not.toContain('didn’t answer');
+  },
+);
+
+test('a station problem during a vouch does not claim nothing happened', async () => {
+  mockClient.submitVouch.mockRejectedValue(answered(-32603, 'disk full'));
+  const shown = screenText(await vouch());
+  expect(shown).toContain('Your station had a problem.');
+  expect(shown).toContain('may already have gone through');
+  expect(shown).toContain('Details');
+});
+
+test('a failure the app decides itself is logged too', async () => {
+  mockClient.whoami.mockResolvedValueOnce({} as {community: string});
+  await vouch();
+  expect(recordError).toHaveBeenLastCalledWith(
+    'failure',
+    'not-sent: app station-too-old',
+  );
+});

@@ -58,7 +58,7 @@ import {
 } from '../../marketplace';
 import {StationClientError, type StationListingDetail} from '../../network/StationClient';
 import {FailureNotice} from '../../components/FailureNotice';
-import type {Failure} from '../../errors/failure';
+import {afterAnotherTry, type Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -231,7 +231,7 @@ function InquireAction({
       // to a spent compose form.
       navigation.replace('Inquiry', {inquiryId: result.inquiryId});
     } else {
-      setFailure(result.failure);
+      setFailure(afterAnotherTry(failure, result.failure));
     }
   };
 

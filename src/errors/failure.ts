@@ -1,5 +1,6 @@
 import {recordError} from '../diagnostics/crashLog';
 import {
+  INTERNAL_ERROR,
   StationClientError,
   type StationErrorKind,
 } from '../network/StationClient';
@@ -110,10 +111,12 @@ export function recordFailure(outcome: CausedOutcome, error: unknown): Failure {
   return {outcome, cause, diagnostic};
 }
 
+/** A failure the app decides on itself, with nothing thrown. */
 export function appFailure(
   outcome: CausedOutcome,
   problem: AppProblem,
 ): Failure {
+  recordError('failure', `${outcome}: app ${problem}`);
   return {
     outcome,
     cause: {from: 'app', problem},
@@ -121,14 +124,48 @@ export function appFailure(
   };
 }
 
+/** A confirmation from an earlier visit that is still waiting for its answer. */
+export const UNANSWERED_CONFIRMATION: Failure = {
+  outcome: 'unknown',
+  cause: {from: 'app', problem: 'no-answer'},
+  diagnostic: NO_DIAGNOSTIC,
+};
+
+/** A payment held back because of another one. */
+export function paymentHeldBack(
+  why:
+    | {outcome: 'earlier-payment'; amountCenti: number; counterparty: string}
+    | {outcome: 'other-station' | 'still-sending'},
+): Failure {
+  recordError('failure', why.outcome);
+  return {...why, diagnostic: NO_DIAGNOSTIC};
+}
+
 export function failureFrom(error: unknown): Failure {
   if (error instanceof StationClientError && error.writeAttempted) {
     if (error.kind === 'method-error') {
-      return recordFailure('refused', error);
+      // A station that failed may have stored the record before it did.
+      return recordFailure(
+        error.code === INTERNAL_ERROR ? 'unknown' : 'refused',
+        error,
+      );
     }
     if (!turnedAway(error.status, error.refusal)) {
       return recordFailure('unknown', error);
     }
   }
   return recordFailure('not-sent', error);
+}
+
+/**
+ * What to show after another try. A try that never left the phone does not
+ * settle an earlier one that may have gone through, so that one stays in view.
+ */
+export function afterAnotherTry(
+  earlier: Failure | null | undefined,
+  next: Failure,
+): Failure {
+  return earlier?.outcome === 'unknown' && next.outcome === 'not-sent'
+    ? earlier
+    : next;
 }

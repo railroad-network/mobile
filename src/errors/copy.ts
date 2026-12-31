@@ -162,6 +162,8 @@ export function refusalSentence(
   }
 }
 
+export const BUSY_SENTENCE = 'The station is busy or restarting.';
+
 export const untrustedReplySentence = (action: Action) =>
   `${COULD_NOT[action]} Your station’s reply couldn’t be checked. Try again.`;
 
@@ -216,7 +218,7 @@ export function noAnswerSentence(action: Action): string {
     case 'confirm':
       return 'Your station didn’t answer, so your confirmation may have gone through. Checking again can’t confirm it twice.';
     default:
-      return 'Your station didn’t answer, so this may have gone through. Check before you try again.';
+      return 'Your station didn’t confirm this, so it may have gone through. Check before you try again.';
   }
 }
 

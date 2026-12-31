@@ -408,6 +408,20 @@ describe('StationClient', () => {
     await expect(client.whoami()).rejects.toMatchObject({kind: 'unreachable', writeAttempted: false});
   });
 
+  test('a station out of reach is found by a read, before anything is written', async () => {
+    const methods: string[] = [];
+    const fetchImpl = (async (_url: string, init: {body: Uint8Array}) => {
+      methods.push(readRequest(init.body).method);
+      throw new TypeError('Network request failed');
+    }) as unknown as typeof fetch;
+
+    const err = await clientWith(await pairedStore(), fetchImpl)
+      .submitVote(new Uint8Array(1), new Uint8Array(64))
+      .catch(e => e);
+    expect(err).toMatchObject({kind: 'unreachable', writeAttempted: false});
+    expect(methods).toEqual(['whoami']);
+  });
+
   test('a write with nowhere to go never left the phone', async () => {
     const err = await write(clientWith(new MemStore(), answering({code: 0, message: ''}))).catch(
       e => e,
@@ -837,7 +851,10 @@ describe('StationClient', () => {
     expect(seen.map(c => [c.method, Object.keys(c.params)])).toEqual([
       ['equivocation_cases', []],
       ['equivocation_case', ['case_id']],
+      // Each write follows a read that shows the station is there.
+      ['whoami', []],
       ['submit_equivocation_ballot', ['signed_ballot']],
+      ['whoami', []],
       ['submit_equivocation_reseat', ['signed_reseat']],
     ]);
     expect(seen[1].params.case_id).toBe(id);

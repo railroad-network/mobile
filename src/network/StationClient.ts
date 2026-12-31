@@ -309,6 +309,17 @@ export class StationClient {
   }
 
   /**
+   * Reads before writing, so that a station out of reach is reported as nothing
+   * sent and not as a write that may have been recorded.
+   */
+  private async readThenSubmit(
+    ...record: Parameters<StationClient['submitSignedRecord']>
+  ): Promise<Record<string, unknown>> {
+    await this.whoami();
+    return this.submitSignedRecord(...record);
+  }
+
+  /**
    * Submits a mobile-signed vouch (T1.4.3). `canonicalPayload`/`signature` come
    * from `createSignedVouch`; the station verifies the voucher is this paired
    * mobile, appends the vouch, and returns its content-address `vouch_id`.
@@ -436,7 +447,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{listingId: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_listing_update',
       'signed_listing_update',
       canonicalPayload,
@@ -456,7 +467,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{listingId: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_listing_close',
       'signed_listing_close',
       canonicalPayload,
@@ -504,7 +515,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{inquiryId: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_inquiry',
       'signed_inquiry',
       canonicalPayload,
@@ -521,7 +532,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{inquiryId: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_inquiry_message',
       'signed_message',
       canonicalPayload,
@@ -539,7 +550,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{inquiryId: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_inquiry_close',
       'signed_close',
       canonicalPayload,
@@ -583,7 +594,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{contractId: string; state: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_contract',
       'signed_contract',
       canonicalPayload,
@@ -604,7 +615,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{contractId: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_contract_termination',
       'signed_termination',
       canonicalPayload,
@@ -728,7 +739,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{cosignerCount: number}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'governance_submit_cosign',
       'signed_cosign',
       canonicalPayload,
@@ -750,7 +761,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'governance_submit_vote',
       'signed_vote',
       canonicalPayload,
@@ -809,7 +820,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_dispute',
       'signed_dispute',
       canonicalPayload,
@@ -827,7 +838,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_dispute_response',
       'signed_response',
       canonicalPayload,
@@ -845,7 +856,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_verdict',
       'signed_verdict',
       canonicalPayload,
@@ -864,7 +875,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_escalation',
       'signed_escalation',
       canonicalPayload,
@@ -883,7 +894,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_escalation_ballot',
       'signed_ballot',
       canonicalPayload,
@@ -919,7 +930,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_equivocation_ballot',
       'signed_ballot',
       canonicalPayload,
@@ -937,7 +948,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_equivocation_reseat',
       'signed_reseat',
       canonicalPayload,

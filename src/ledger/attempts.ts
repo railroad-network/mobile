@@ -3,7 +3,7 @@
  * back. The signed bytes are kept so that pressing again presents the same
  * record, which the station admits at most once.
  */
-import {NO_DIAGNOSTIC, recordFailure, type Failure} from '../errors/failure';
+import {paymentHeldBack, recordFailure, type Failure} from '../errors/failure';
 import {StationClientError, type StationClient} from '../network/StationClient';
 import {turnedAway} from '../network/stationHttp';
 import {createConfirmation} from '../wallet/confirmation';
@@ -141,7 +141,7 @@ export function payOnce(
   if (checking !== undefined && checking.stationAddress !== key) {
     return Promise.resolve({
       ok: false,
-      failure: {outcome: 'other-station', diagnostic: NO_DIAGNOSTIC},
+      failure: paymentHeldBack({outcome: 'other-station'}),
     });
   }
   // A second press while the first is in flight must not sign a second record.
@@ -151,7 +151,7 @@ export function payOnce(
       ? sending.result
       : Promise.resolve({
           ok: false,
-          failure: {outcome: 'still-sending', diagnostic: NO_DIAGNOSTIC},
+          failure: paymentHeldBack({outcome: 'still-sending'}),
           unanswered: checking,
         });
   }
@@ -191,12 +191,11 @@ async function settleAndSubmit(
       const {amountCenti: earlier, counterparty} = payment.row;
       return {
         ok: false,
-        failure: {
+        failure: paymentHeldBack({
           outcome: 'earlier-payment',
           amountCenti: earlier,
           counterparty,
-          diagnostic: NO_DIAGNOSTIC,
-        },
+        }),
       };
     }
     payment = undefined;

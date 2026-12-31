@@ -111,7 +111,7 @@ test('a code this app has never heard of is chosen by number', () => {
     describeFailure(failureOf(code, 'words', 'ledger.something_new'), 'pay');
   expect(unknown(-32602)).toBe('Couldn’t send. Your station refused it.');
   expect(unknown(-32603)).toBe(
-    'Your station had a problem. Tell whoever runs it.',
+    'Your station had a problem. Tell whoever runs it. This may already have gone through.',
   );
   expect(unknown(-32010)).toBe(READ_ONLY);
   expect(

@@ -2,6 +2,7 @@ import {turnedAway} from '../network/stationHttp';
 import {INTERNAL_ERROR, READ_REPLICA} from '../network/StationClient';
 import {
   appSentence,
+  BUSY_SENTENCE,
   EARLIER_MAY_GO_THROUGH,
   EARLIER_UNANSWERED_SENTENCE,
   earlierPaymentSentence,
@@ -82,18 +83,30 @@ function causeSentence(cause: Cause, action: Action): string {
   }
 }
 
+/** Whether sending again presents the same record, which is admitted once. */
+const resendsTheSameRecord = (action: Action) =>
+  action === 'pay' || action === 'confirm';
+
 function knownWhy(cause: Cause, action: Action): string | undefined {
-  if (cause.from === 'app') {
-    return cause.problem === 'locked'
-      ? appSentence('locked', action)
-      : undefined;
+  switch (cause.from) {
+    case 'app':
+      return cause.problem === 'locked'
+        ? appSentence('locked', action)
+        : undefined;
+    case 'station':
+      return reasonSentence(cause) ?? numberSentence(cause.code);
+    case 'channel':
+      if (cause.refusal === 'busy' && !resendsTheSameRecord(action)) {
+        return BUSY_SENTENCE;
+      }
+      return cause.kind === 'too-large' ||
+        cause.refusal === 'busy' ||
+        turnedAway(cause.status, cause.refusal)
+        ? channelSentence(cause, action)
+        : undefined;
+    case 'record':
+      return undefined;
   }
-  const known =
-    cause.from === 'channel' &&
-    (cause.kind === 'too-large' ||
-      cause.refusal === 'busy' ||
-      turnedAway(cause.status, cause.refusal));
-  return known ? channelSentence(cause, action) : undefined;
 }
 
 export function describeFailure(failure: Failure, action: Action): string {
@@ -132,7 +145,7 @@ export interface FailureDetails {
 }
 
 export function failureDetails(failure: Failure): FailureDetails | undefined {
-  if (failure.outcome !== 'not-sent' && failure.outcome !== 'refused') {
+  if (!('cause' in failure) || failure.outcome === 'earlier-unknown') {
     return undefined;
   }
   const {cause} = failure;

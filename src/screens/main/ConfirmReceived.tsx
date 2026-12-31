@@ -37,7 +37,7 @@ import {
 } from '../../components';
 import {FailureNotice} from '../../components/FailureNotice';
 import {failureTitle} from '../../errors/copy';
-import {appFailure, type Failure} from '../../errors/failure';
+import {UNANSWERED_CONFIRMATION, type Failure} from '../../errors/failure';
 import {
   isConfirmationUnanswered,
   paymentCopy,
@@ -87,7 +87,7 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
 
   const [step, setStep] = useState<Step>({kind: 'detail'});
   const [failure, setFailure] = useState<Failure | null>(() =>
-    isConfirmationUnanswered(route.params.id) ? appFailure('unknown', 'no-answer') : null,
+    isConfirmationUnanswered(route.params.id) ? UNANSWERED_CONFIRMATION : null,
   );
   const [busy, setBusy] = useState(false);
 

@@ -36,7 +36,11 @@ import {
 } from '../../components';
 import {FailureNotice} from '../../components/FailureNotice';
 import {failureTitle} from '../../errors/copy';
-import {appFailure, type Failure} from '../../errors/failure';
+import {
+  afterAnotherTry,
+  appFailure,
+  type Failure,
+} from '../../errors/failure';
 import {
   formatCommons,
   parseAddressQr,
@@ -142,7 +146,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
       setStep('success');
       return;
     }
-    setFailure(result.failure);
+    setFailure(afterAnotherTry(failure, result.failure));
   }
 
   // --- Rendering ------------------------------------------------------------
