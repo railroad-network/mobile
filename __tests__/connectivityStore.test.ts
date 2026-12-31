@@ -135,13 +135,24 @@ describe('noteReachable (a read confirms reachability)', () => {
 });
 
 describe('a subscribe reply too large to accept', () => {
-  test('says nothing about whether the station is there', () => {
-    // Nothing in it was verified, so it must not read as online.
+  test('does not read as online, since nothing in it was verified', () => {
     reportPass(false, true);
     expect(getReachability()).toBe('unknown');
-    setReachability('unreachable');
+  });
+
+  test('ends the offline state, since something answered', () => {
+    reportPass(false);
+    reportPass(false);
     reportPass(false, true);
-    expect(getReachability()).toBe('unreachable');
+    expect(getReachability()).toBe('unknown');
+  });
+
+  test('breaks a run of failures', () => {
+    reportPass(true);
+    reportPass(false);
+    reportPass(false, true);
+    reportPass(false);
+    expect(getReachability()).toBe('reachable');
   });
 
   test('stays on record through one dropped connection', () => {

@@ -100,9 +100,13 @@ function setUpdatesTooLarge(next: boolean): void {
  * a one-off failed read.
  */
 export function reportPass(reachable: boolean, tooLarge = false): void {
-  // Nothing in an oversized reply was verified, so it says nothing about
-  // whether the station is there; verified reads decide that.
+  // Something answered, so the station is not offline. Nothing in an oversized
+  // reply was verified, so it is not online either; verified reads decide that.
   if (tooLarge) {
+    consecutiveFailures = 0;
+    if (state === 'unreachable') {
+      setReachability('unknown');
+    }
     setUpdatesTooLarge(true);
     return;
   }
