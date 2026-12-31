@@ -519,3 +519,12 @@ test('a counter-offer below zero is refused on a listing that isn’t a subsidy'
   expect(hasText(r, 'Offers on this listing can’t be negative.')).toBe(true);
   expect(button(r, 'Send').props.accessibilityState?.disabled).toBe(true);
 });
+
+test('the example counter-offer on a four-figure price can be typed back', async () => {
+  mockThread.data = thread({listed_amount_centi: 123400, negotiable: true});
+  const r = await render();
+  const offer = input(r, 'Counter-offer (optional)');
+  await type(offer, offer.props.placeholder.replace('e.g. ', ''));
+  await press(button(r, 'Send'));
+  expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({counterOfferCenti: 123400}));
+});

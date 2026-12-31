@@ -57,12 +57,22 @@ export function formatSignedCommons(centi: number): string {
 }
 
 /**
+ * Drops the thousands grouping from a formatted amount, for text a field shows
+ * or pre-fills: the parsers below refuse grouped input.
+ */
+export function ungroupAmount(formatted: string): string {
+  return formatted.replace(/,/g, '');
+}
+
+/**
  * Parses a user-typed Commons amount (e.g. `"3.50"`) into unsigned integer
- * centi, or returns an error message. Mirrors the CLI's rules: `"3.5"` → `350`,
- * `"3.50"` → `350`, `"3"` → `300`; at most two decimal places (`"3.001"` is
- * rejected). No sign is accepted — direction is applied by the caller. The
- * result is always non-negative; callers reject zero where an amount is
- * required.
+ * centi, or returns an error message: `"3.5"` → `350`, `"3.50"` → `350`, `"3"`
+ * → `300`; at most two decimal places (`"3.001"` is rejected). A comma and a
+ * point both mark the decimals, whatever the phone's language, because some
+ * keypads offer only one of them. Neither ever groups thousands: `"1,234"` and
+ * `"1.234"` are rejected, not guessed at. No sign is accepted — direction is
+ * applied by the caller. The result is always non-negative; callers reject zero
+ * where an amount is required.
  */
 export function parseCommons(input: string): {centi: number} | {error: string} {
   const trimmed = input.trim();
@@ -70,11 +80,11 @@ export function parseCommons(input: string): {centi: number} | {error: string} {
     return {error: 'Enter an amount.'};
   }
   if (!AMOUNT_DIGITS.test(trimmed)) {
-    return {error: 'Enter a valid amount, like 3.50.'};
+    return {error: 'Enter an amount like 3.50 or 3,50, without thousands separators.'};
   }
-  const [whole, frac = ''] = trimmed.split('.');
+  const [whole, frac = ''] = trimmed.split(/[.,]/);
   if (frac.length > 2) {
-    return {error: 'Use at most two decimal places.'};
+    return {error: 'Use at most two decimal places and no thousands separators.'};
   }
   const centi = Number(whole) * 100 + Number(frac.padEnd(2, '0'));
   if (!Number.isSafeInteger(centi)) {
@@ -84,10 +94,11 @@ export function parseCommons(input: string): {centi: number} | {error: string} {
 }
 
 /** Unsigned decimal digits with an optional fractional part — nothing else. */
-const AMOUNT_DIGITS = /^\d+(\.\d+)?$/;
+const AMOUNT_DIGITS = /^\d+([.,]\d+)?$/;
 
 /** The offer field's message for anything that is not an amount. */
-export const OFFER_INVALID = 'Enter an amount in Commons, like 4 or 4.50';
+export const OFFER_INVALID =
+  'Enter an amount in Commons, like 4.50 or 4,50, without thousands separators';
 
 /** The offer field's message for a negative offer on a listing that isn't a subsidy. */
 export const OFFER_NEGATIVE_REFUSED = 'Offers on this listing can’t be negative.';
