@@ -34,6 +34,7 @@ import {
   formatCommons,
   inquiryMemo,
   parseOfferCommons,
+  ungroupAmount,
   relativeTime,
   useActivity,
   useSettleAgreement,
@@ -616,7 +617,7 @@ function Composer({
       />
       <Field
         label="Counter-offer (optional)"
-        placeholder={`e.g. ${formatCommons(thread.listed_amount_centi)}`}
+        placeholder={`e.g. ${ungroupAmount(formatCommons(thread.listed_amount_centi))}`}
         value={offerText}
         onChangeText={setOfferText}
         keyboardType="numbers-and-punctuation"
