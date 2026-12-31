@@ -1,0 +1,1050 @@
+diff --git a/review27-probes/README.md b/review27-probes/README.md
+new file mode 100644
+index 0000000..8b4d318
+--- /dev/null
++++ b/review27-probes/README.md
+@@ -0,0 +1,9 @@
++Review probes for mobile PR 27 at 6561172. Apply to that commit, then:
++
++    yarn jest review27-probes
++
++`mainBaseline.test.ts` is skipped unless run against main's client:
++
++    git checkout origin/main -- src/network/StationClient.ts src/network/stationNonce.ts
++    REVIEW27_MAIN=1 yarn jest review27-probes/mainBaseline.test.ts
++    git checkout 6561172 -- src/network/StationClient.ts src/network/stationNonce.ts
+diff --git a/review27-probes/channel.test.ts b/review27-probes/channel.test.ts
+new file mode 100644
+index 0000000..f924488
+--- /dev/null
++++ b/review27-probes/channel.test.ts
+@@ -0,0 +1,186 @@
++/**
++ * Review probes for PR 27, reply binding (RRN-M-018). Each test states the
++ * attack, runs it against the loopback station, and asserts what the client did.
++ */
++import {StationClientError} from '../src/network/StationClient';
++import {getReachability, resetReachability} from '../src/network/connectivityStore';
++import {asWriteError} from '../src/ledger/useLedger';
++import {
++  MOBILE_TAG,
++  OTHER_MOBILE_TAG,
++  clientFor,
++  genuineReplyJson,
++  okResponse,
++  pairedStore,
++  pubkeyFor,
++  readRequest,
++  registerFakeFfi,
++  reseal,
++  stationSigned,
++  type Fetch,
++  type SeenRequest,
++} from './channelHarness';
++import {bytesToHex} from '../src/crypto/hex';
++
++beforeAll(registerFakeFfi);
++afterEach(() => jest.restoreAllMocks());
++
++const kindOf = async (p: Promise<unknown>): Promise<string> =>
++  p.then(
++    () => 'ACCEPTED',
++    e => (e instanceof StationClientError ? e.kind : `threw ${String(e)}`),
++  );
++
++describe('a recorded reply replayed after the counter is lost', () => {
++  const FROZEN_MS = 1_800_000_000_123;
++
++  async function recordThenReplay(second: {
++    now: () => number;
++    call: (c: ReturnType<typeof clientFor>) => Promise<unknown>;
++  }): Promise<{kind: string; first: SeenRequest; replayedAgainst: SeenRequest}> {
++    jest.spyOn(Date, 'now').mockReturnValue(FROZEN_MS);
++    let recorded: Uint8Array | undefined;
++    let first: SeenRequest | undefined;
++    const record: Fetch = async (_url, init) => {
++      first = readRequest(init.body);
++      recorded = stationSigned(init.body, {
++        json: genuineReplyJson(init.body, JSON.stringify({balance_centi: 999})),
++      });
++      return okResponse(recorded);
++    };
++    await clientFor(await pairedStore(), record, {now: () => 1_800_000_000}).balance();
++
++    let replayedAgainst: SeenRequest | undefined;
++    const replay: Fetch = async (_url, init) => {
++      replayedAgainst = readRequest(init.body);
++      return okResponse(recorded!);
++    };
++    const restored = await pairedStore();
++    const kind = await kindOf(second.call(clientFor(restored, replay, {now: second.now})));
++    return {kind, first: first!, replayedAgainst: replayedAgainst!};
++  }
++
++  test('same nonce, later timestamp: refused as request-mismatch', async () => {
++    const r = await recordThenReplay({now: () => 1_800_000_060, call: c => c.balance()});
++    expect(r.replayedAgainst.nonce).toBe(r.first.nonce);
++    expect(r.kind).toBe('request-mismatch');
++  });
++
++  test('same nonce and timestamp, different params: refused as request-mismatch', async () => {
++    const r = await recordThenReplay({now: () => 1_800_000_000, call: c => c.balance('rrn1x')});
++    expect(r.replayedAgainst.nonce).toBe(r.first.nonce);
++    expect(r.kind).toBe('request-mismatch');
++  });
++
++  test('a byte-identical request is the only one the recorded reply answers', async () => {
++    const r = await recordThenReplay({now: () => 1_800_000_000, call: c => c.balance()});
++    expect(r.replayedAgainst).toEqual(r.first);
++    expect(r.kind).toBe('ACCEPTED');
++  });
++});
++
++test('a reply the station issued to another member at the same nonce is refused', async () => {
++  jest.spyOn(Date, 'now').mockReturnValue(1_800_000_000_500);
++  let toOther: Uint8Array | undefined;
++  await clientFor(
++    await pairedStore(),
++    (async (_url, init) => {
++      toOther = stationSigned(init.body);
++      return okResponse(toOther);
++    }) as Fetch,
++    {tag: OTHER_MOBILE_TAG},
++  ).whoami();
++
++  const victim = clientFor(
++    await pairedStore(),
++    (async () => okResponse(reseal(toOther!, MOBILE_TAG))) as Fetch,
++  );
++  expect(await kindOf(victim.whoami())).toBe('request-mismatch');
++});
++
++test('two requests in flight: swapped replies are both refused', async () => {
++  let tick = 1_800_000_001_000;
++  jest.spyOn(Date, 'now').mockImplementation(() => tick++);
++  const pending: Array<{body: Uint8Array; resolve: (r: Response) => void}> = [];
++  const hold: Fetch = (_url, init) =>
++    new Promise(resolve => pending.push({body: init.body, resolve}));
++  const client = clientFor(await pairedStore(), hold);
++  const a = kindOf(client.balance());
++  const b = kindOf(client.whoami());
++  while (pending.length < 2) await new Promise(r => setImmediate(r));
++  const [first, second] = pending;
++  expect(readRequest(first.body).nonce).not.toBe(readRequest(second.body).nonce);
++  first.resolve(okResponse(stationSigned(second.body)));
++  second.resolve(okResponse(stationSigned(first.body)));
++  expect(await Promise.all([a, b])).toEqual(['malformed', 'malformed']);
++});
++
++describe('check order (seal, signature, version, nonce, recipient, request hash)', () => {
++  const other = bytesToHex(pubkeyFor(OTHER_MOBILE_TAG));
++  const cases: Array<[string, (g: Record<string, unknown>) => Parameters<typeof stationSigned>[1], string]> = [
++    ['sealed to another key', () => ({sealTo: OTHER_MOBILE_TAG}), 'unverified'],
++    ['bad signature beats every body defect', g => ({badSignature: true, json: {...g, v: 1, nonce: 1}}), 'unverified'],
++    ['genuine v1 reply (untagged signature, no binding)', g => ({untagged: true, json: {v: 1, nonce: g.nonce, result: '{}'}}), 'unverified'],
++    ['bound v2 body signed without the tag', () => ({untagged: true}), 'unverified'],
++    ['version beats nonce', g => ({json: {...g, v: 1, nonce: 1}}), 'request-mismatch'],
++    ['nonce beats recipient', g => ({json: {...g, nonce: 1, recipient: other}}), 'malformed'],
++    ['nonce beats request hash', g => ({json: {...g, nonce: 1, request_hash: 'ab'.repeat(32)}}), 'malformed'],
++    ['wrong recipient', g => ({json: {...g, recipient: other}}), 'request-mismatch'],
++    ['wrong request hash', g => ({json: {...g, request_hash: 'ab'.repeat(32)}}), 'request-mismatch'],
++    ['missing recipient', g => ({json: {...g, recipient: undefined}}), 'request-mismatch'],
++    ['missing request hash', g => ({json: {...g, request_hash: undefined}}), 'request-mismatch'],
++    ['version as a string', g => ({json: {...g, v: '2'}}), 'request-mismatch'],
++    ['nonce as a string', g => ({json: {...g, nonce: String(g.nonce)}}), 'malformed'],
++    ['recipient in upper case', g => ({json: {...g, recipient: String(g.recipient).toUpperCase()}}), 'request-mismatch'],
++    ['recipient as a one-element array', g => ({json: {...g, recipient: [g.recipient]}}), 'request-mismatch'],
++    ['request hash as a one-element array', g => ({json: {...g, request_hash: [g.request_hash]}}), 'request-mismatch'],
++    ['a bound error reply for another request', g => ({json: {...g, result: undefined, error: {code: -32000, message: 'no'}, request_hash: 'cd'.repeat(32)}}), 'request-mismatch'],
++  ];
++
++  test.each(cases)('%s', async (_name, shape, expected) => {
++    for (const path of ['rpc', 'subscribe'] as const) {
++      resetReachability();
++      const fetchImpl: Fetch = async (_url, init) =>
++        okResponse(stationSigned(init.body, shape(genuineReplyJson(init.body))));
++      const client = clientFor(await pairedStore(), fetchImpl);
++      const kind = await kindOf(path === 'rpc' ? client.whoami() : client.subscribe(7));
++      expect({path, kind}).toEqual({path, kind: expected});
++      expect(getReachability()).not.toBe('reachable');
++    }
++  });
++
++  test('a station-signed JSON null surfaces as an untyped TypeError, as on main', async () => {
++    const fetchImpl: Fetch = async (_url, init) => okResponse(stationSigned(init.body, {json: null}));
++    expect(await kindOf(clientFor(await pairedStore(), fetchImpl).whoami())).toMatch(/^threw TypeError/);
++  });
++});
++
++test('the request carries a millisecond-scale nonce the reply can echo exactly', async () => {
++  let seen = 0;
++  const fetchImpl: Fetch = async (_url, init) => {
++    seen = readRequest(init.body).nonce;
++    return okResponse(stationSigned(init.body));
++  };
++  const before = Date.now();
++  await clientFor(await pairedStore(), fetchImpl).whoami();
++  expect(seen).toBeGreaterThanOrEqual(before);
++});
++
++test('a write hook reports a request mismatch as nothing confirmed', () => {
++  expect(
++    asWriteError(new StationClientError('request-mismatch', 'station reply does not answer this request')),
++  ).toEqual({
++    ok: false,
++    error: 'request-mismatch',
++    message: 'The station’s reply didn’t match this request, so nothing is confirmed. Try again.',
++  });
++});
++
++test('nothing is sent when the nonce cannot be persisted', async () => {
++  const store = await pairedStore();
++  const fetchImpl = jest.fn();
++  store.saveFails = true;
++  const kind = await kindOf(clientFor(store, fetchImpl).whoami());
++  expect(fetchImpl).not.toHaveBeenCalled();
++  expect(kind).toContain('keystore write failed');
++});
+diff --git a/review27-probes/channelHarness.ts b/review27-probes/channelHarness.ts
+new file mode 100644
+index 0000000..f865b62
+--- /dev/null
++++ b/review27-probes/channelHarness.ts
+@@ -0,0 +1,214 @@
++import {registerRrnCryptoFfi, type RrnCryptoFfi} from '../src/crypto/ffi';
++import {bytesToHex, hexToBytes} from '../src/crypto/hex';
++import {bytesToUtf8, utf8ToBytes} from '../src/crypto/utf8';
++import type {SecureStore} from '../src/crypto/SecureStore';
++import {addPairedStation} from '../src/network/pairedStation';
++import {StationClient} from '../src/network/StationClient';
++import type {Wallet} from '../src/wallet/Wallet';
++
++export class MemStore implements SecureStore {
++  readonly map = new Map<string, Uint8Array>();
++  saveFails = false;
++  async save(key: string, value: Uint8Array): Promise<void> {
++    if (this.saveFails) throw new Error('keystore write failed');
++    this.map.set(key, value);
++  }
++  async load(key: string): Promise<Uint8Array | null> {
++    return this.map.get(key) ?? null;
++  }
++  async delete(key: string): Promise<void> {
++    this.map.delete(key);
++  }
++  async has(key: string): Promise<boolean> {
++    return this.map.has(key);
++  }
++}
++
++export const MOBILE_TAG = 0xab;
++export const OTHER_MOBILE_TAG = 0x33;
++export const STATION_TAG = 0x22;
++
++export const pubkeyFor = (tag: number): Uint8Array => new Uint8Array(32).fill(tag);
++export const addressFor = (tag: number): string => `rrn1${bytesToHex(pubkeyFor(tag))}`;
++export const STATION_ADDR = addressFor(STATION_TAG);
++
++function sigFor(pubkey: Uint8Array, message: Uint8Array): Uint8Array {
++  let acc = 0;
++  for (const b of pubkey) acc = (acc + b) & 0xff;
++  for (const b of message) acc = (acc * 31 + b) & 0xff;
++  const out = new Uint8Array(64);
++  for (let i = 0; i < 64; i++) out[i] = (acc + i) & 0xff;
++  return out;
++}
++
++function fold(data: Uint8Array): Uint8Array {
++  const out = new Uint8Array(32);
++  for (let i = 0; i < data.length; i++) {
++    out[i % 32] = (out[i % 32] * 31 + data[i] + i + 1) % 256;
++  }
++  return out;
++}
++
++export function concat(a: Uint8Array, b: Uint8Array): Uint8Array {
++  const out = new Uint8Array(a.length + b.length);
++  out.set(a, 0);
++  out.set(b, a.length);
++  return out;
++}
++
++const makeSignature = (bytes: Uint8Array) => ({toBytes: () => bytes});
++
++function makePublicKey(tag: number) {
++  const pk = pubkeyFor(tag);
++  return {
++    toBytes: () => pk,
++    toAddress: () => addressFor(tag),
++    verify: (message: Uint8Array, signature: {toBytes(): Uint8Array}) =>
++      bytesToHex(signature.toBytes()) === bytesToHex(sigFor(pk, message)),
++    seal: (plaintext: Uint8Array) => concat(pk, plaintext),
++  };
++}
++
++function makeKeypair(tag: number) {
++  const pk = pubkeyFor(tag);
++  return {
++    publicKey: () => makePublicKey(tag),
++    sign: (message: Uint8Array) => makeSignature(sigFor(pk, message)),
++    open: (sealed: Uint8Array) => {
++      if (bytesToHex(sealed.subarray(0, 32)) !== bytesToHex(pk)) {
++        throw new Error('sealed to a different key');
++      }
++      return sealed.subarray(32);
++    },
++  };
++}
++
++export function makeWallet(tag: number): Wallet {
++  const kp = makeKeypair(tag);
++  return {
++    address: addressFor(tag),
++    publicKey: () => kp.publicKey(),
++    sign: async (m: Uint8Array) => kp.sign(m),
++    open: async (s: Uint8Array) => kp.open(s),
++  } as unknown as Wallet;
++}
++
++const tagForAddress = new Map<string, number>(
++  [MOBILE_TAG, OTHER_MOBILE_TAG, STATION_TAG].map(t => [addressFor(t), t]),
++);
++
++const fakeFfi = {
++  PublicKey: {
++    fromAddress: (address: string) => {
++      const tag = tagForAddress.get(address);
++      if (tag === undefined) throw new Error(`invalid address: ${address}`);
++      return makePublicKey(tag);
++    },
++  },
++  Signature: {fromBytes: (data: Uint8Array) => makeSignature(data)},
++  Hash: {
++    of: (data: Uint8Array) => ({toBytes: () => fold(data), toHex: () => bytesToHex(fold(data))}),
++  },
++  isValidAddress: (a: string) => tagForAddress.has(a),
++  canonicalBytes: (json: string) => utf8ToBytes(json),
++} as unknown as RrnCryptoFfi;
++
++export const registerFakeFfi = () => registerRrnCryptoFfi(fakeFfi);
++
++const LEN = 4;
++const readLen = (b: Uint8Array): number =>
++  new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(0, false);
++
++export function frameReply(payload: Uint8Array, sig: Uint8Array): Uint8Array {
++  const out = new Uint8Array(LEN + payload.length + sig.length);
++  new DataView(out.buffer).setUint32(0, payload.length, false);
++  out.set(payload, LEN);
++  out.set(sig, LEN + payload.length);
++  return out;
++}
++
++export interface SeenRequest {
++  v: number;
++  nonce: number;
++  timestamp: number;
++  method: string;
++  params: string;
++  signerHex: string;
++  signerTag: number;
++  requestHash: string;
++}
++
++export function readRequest(sealed: Uint8Array): SeenRequest {
++  const frame = makeKeypair(STATION_TAG).open(sealed);
++  const payload = frame.subarray(LEN, LEN + readLen(frame));
++  const model = JSON.parse(bytesToUtf8(payload)) as {map: Array<[string, Record<string, string>]>};
++  const fields = Object.fromEntries(model.map);
++  return {
++    v: Number(fields.v.int),
++    nonce: Number(fields.nonce.int),
++    timestamp: Number(fields.timestamp.int),
++    method: fields.method.text,
++    params: fields.params.text,
++    signerHex: fields.signer.bytes,
++    signerTag: hexToBytes(fields.signer.bytes)[0],
++    requestHash: bytesToHex(fold(concat(utf8ToBytes('rrn-channel-request-v2'), payload))),
++  };
++}
++
++export interface ReplyShape {
++  json?: Record<string, unknown> | null | unknown[] | string;
++  untagged?: boolean;
++  badSignature?: boolean;
++  sealTo?: number;
++}
++
++/** What the genuine station would sign for `sealed`: a bound v2 `ok` reply. */
++export function genuineReplyJson(sealed: Uint8Array, result = '{}'): Record<string, unknown> {
++  const r = readRequest(sealed);
++  return {v: 2, nonce: r.nonce, recipient: r.signerHex, request_hash: r.requestHash, result};
++}
++
++/** A station-signed frame over `json`, sealed to the requester (or `sealTo`). */
++export function stationSigned(sealed: Uint8Array, shape: ReplyShape = {}): Uint8Array {
++  const json = shape.json === undefined ? genuineReplyJson(sealed) : shape.json;
++  const payload = utf8ToBytes(JSON.stringify(json));
++  const signed = shape.untagged ? payload : concat(utf8ToBytes('rrn-channel-resp-v2'), payload);
++  const sig = shape.badSignature ? new Uint8Array(64) : sigFor(pubkeyFor(STATION_TAG), signed);
++  return makePublicKey(shape.sealTo ?? readRequest(sealed).signerTag).seal(frameReply(payload, sig));
++}
++
++/** The station-signed frame inside a sealed reply, re-sealed to another member. */
++export function reseal(sealedReply: Uint8Array, toTag: number): Uint8Array {
++  return makePublicKey(toTag).seal(sealedReply.subarray(32));
++}
++
++export function okResponse(body: Uint8Array): Response {
++  return {
++    ok: true,
++    status: 200,
++    arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
++  } as unknown as Response;
++}
++
++export async function pairedStore(): Promise<MemStore> {
++  const store = new MemStore();
++  await addPairedStation(
++    {address: STATION_ADDR, host: '192.168.1.5', port: 7500, pairedAt: 1000},
++    store,
++  );
++  return store;
++}
++
++export function clientFor(
++  store: MemStore,
++  fetchImpl: unknown,
++  opts: {tag?: number; now?: () => number} = {},
++): StationClient {
++  return new StationClient(makeWallet(opts.tag ?? MOBILE_TAG), STATION_ADDR, {
++    store,
++    fetchImpl: fetchImpl as typeof fetch,
++    now: opts.now ?? (() => 1_700_000_000),
++  });
++}
++
++export type Fetch = (url: string, init: {body: Uint8Array}) => Promise<Response>;
+diff --git a/review27-probes/mainBaseline.test.ts b/review27-probes/mainBaseline.test.ts
+new file mode 100644
+index 0000000..6bddeb9
+--- /dev/null
++++ b/review27-probes/mainBaseline.test.ts
+@@ -0,0 +1,88 @@
++/**
++ * Review probe for PR 27: what `main`'s client does, to check the PR body's
++ * claims about the baseline. Runs only with REVIEW27_MAIN=1, after
++ *   git checkout origin/main -- src/network/StationClient.ts src/network/stationNonce.ts
++ */
++import {registerRrnCryptoFfi, type RrnCryptoFfi, type Signature} from '../src/crypto/ffi';
++import {bytesToHex, hexToBytes} from '../src/crypto/hex';
++import {StationClient, StationClientError} from '../src/network/StationClient';
++import type {Wallet} from '../src/wallet/Wallet';
++import fixture from '../__tests__/fixtures/cross_platform_channel.json';
++import {
++  clientFor,
++  okResponse,
++  pairedStore,
++  readRequest,
++  registerFakeFfi,
++  stationSigned,
++  type Fetch,
++} from './channelHarness';
++
++const onMain = process.env.REVIEW27_MAIN === '1' ? describe : describe.skip;
++
++const kindOf = async (p: Promise<unknown>): Promise<string> =>
++  p.then(
++    () => 'ACCEPTED',
++    e => (e instanceof StationClientError ? e.kind : `threw ${String(e)}`),
++  );
++
++onMain('main, fed the station fixture', () => {
++  const signatures = new Set(
++    [fixture.ok_reply, fixture.negative.reply].map(r => `${r.signed_message}|${r.signature}`),
++  );
++  const stationKey = {
++    toBytes: () => hexToBytes(fixture.station_pk),
++    toAddress: () => fixture.station_address,
++    verify: (message: Uint8Array, signature: Signature) =>
++      signatures.has(`${bytesToHex(message)}|${bytesToHex(signature.toBytes())}`),
++  };
++  const ffi = {
++    PublicKey: {fromAddress: () => stationKey},
++    Signature: {fromBytes: (bytes: Uint8Array) => ({toBytes: () => bytes})},
++  } as unknown as RrnCryptoFfi;
++
++  test.each([
++    ['the genuine v2 reply', fixture.ok_reply.frame],
++    ['the negative vector', fixture.negative.reply.frame],
++  ])('%s fails at the signature check, before the nonce is looked at', async (_n, frame) => {
++    registerRrnCryptoFfi(ffi);
++    const wallet = {open: async () => hexToBytes(frame)} as unknown as Wallet;
++    const client = new StationClient(wallet, fixture.station_address, {});
++    const open = (client as unknown as {openReply(b: Uint8Array, n: number): Promise<unknown>}).openReply;
++    expect(await kindOf(open.call(client, new Uint8Array(0), fixture.request.fields.nonce))).toBe('unverified');
++  });
++});
++
++onMain('main, RRN-M-018', () => {
++  test('after the counter resets, a recorded reply confirms a different request', async () => {
++    registerFakeFfi();
++    let recorded: Uint8Array | undefined;
++    let firstNonce = 0;
++    const record: Fetch = async (_url, init) => {
++      const r = readRequest(init.body);
++      firstNonce = r.nonce;
++      recorded = stationSigned(init.body, {
++        untagged: true,
++        json: {v: 1, nonce: r.nonce, result: JSON.stringify({balance_centi: 999})},
++      });
++      return okResponse(recorded);
++    };
++    await clientFor(await pairedStore(), record).balance();
++
++    let secondNonce = 0;
++    let secondMethod = '';
++    const replay: Fetch = async (_url, init) => {
++      const r = readRequest(init.body);
++      secondNonce = r.nonce;
++      secondMethod = r.method;
++      return okResponse(recorded!);
++    };
++    const kind = await kindOf(clientFor(await pairedStore(), replay, {now: () => 1_700_009_999}).whoami());
++    expect({firstNonce, secondNonce, secondMethod, kind}).toEqual({
++      firstNonce: 1,
++      secondNonce: 1,
++      secondMethod: 'whoami',
++      kind: 'ACCEPTED',
++    });
++  });
++});
+diff --git a/review27-probes/nonce.test.ts b/review27-probes/nonce.test.ts
+new file mode 100644
+index 0000000..ce0c52d
+--- /dev/null
++++ b/review27-probes/nonce.test.ts
+@@ -0,0 +1,139 @@
++/**
++ * Review probes for PR 27, the transport nonce floor (RRN-M-018).
++ */
++import {SecureStoreKeys} from '../src/crypto/constants';
++import {bytesToUtf8, utf8ToBytes} from '../src/crypto/utf8';
++import {clearNonce, nextNonce} from '../src/network/stationNonce';
++import {MemStore} from './channelHarness';
++
++const A = 'rrn1a';
++const T = 1_800_000_000_000;
++
++const stored = (store: MemStore): Record<string, number> =>
++  JSON.parse(bytesToUtf8(store.map.get(SecureStoreKeys.STATION_NONCES)!));
++
++async function seeded(value: unknown): Promise<MemStore> {
++  const store = new MemStore();
++  await store.save(SecureStoreKeys.STATION_NONCES, utf8ToBytes(JSON.stringify({[A]: value})));
++  return store;
++}
++
++test('a wiped counter starts at the clock, above any small counter the old app sent', async () => {
++  expect(await nextNonce(A, new MemStore(), () => T)).toBe(T);
++});
++
++test('fifty overlapping reservations in one millisecond are distinct, increasing and persisted', async () => {
++  const store = new MemStore();
++  const slow = new (class extends MemStore {
++    async load(key: string) {
++      await new Promise(r => setImmediate(r));
++      return store.load(key);
++    }
++    async save(key: string, value: Uint8Array) {
++      await new Promise(r => setImmediate(r));
++      return store.save(key, value);
++    }
++  })();
++  const got = await Promise.all(Array.from({length: 50}, () => nextNonce(A, slow, () => T)));
++  expect(got).toEqual(Array.from({length: 50}, (_, i) => T + i));
++  expect(stored(store)[A]).toBe(T + 49);
++});
++
++test('the value is on disk before the caller gets it', async () => {
++  const store = new MemStore();
++  const n = await nextNonce(A, store, () => T);
++  expect(stored(store)[A]).toBe(n);
++});
++
++test('a clock that jumps back a year keeps counting up from the stored value', async () => {
++  const store = new MemStore();
++  const first = await nextNonce(A, store, () => T);
++  const second = await nextNonce(A, store, () => T - 365 * 86_400_000);
++  const third = await nextNonce(A, store, () => T - 365 * 86_400_000);
++  expect([second, third]).toEqual([first + 1, first + 2]);
++});
++
++test('a non-integer clock is refused, and nothing is persisted', async () => {
++  const store = new MemStore();
++  await expect(nextNonce(A, store, () => T + 0.5)).rejects.toThrow('not a safe integer');
++  expect(store.map.size).toBe(0);
++});
++
++test('a corrupt stored entry falls back to the clock, not to 1', async () => {
++  for (const bad of ['7', -1, 1.5, null, 2 ** 60]) {
++    expect(await nextNonce(A, await seeded(bad), () => T)).toBe(T);
++  }
++});
++
++describe('where the floor does not hold', () => {
++  test('counter lost while the device clock was ahead: the next nonce is below the last one sent', async () => {
++    const aheadBy = 200_000;
++    const before = new MemStore();
++    const lastAccepted = await nextNonce(A, before, () => T + aheadBy);
++
++    const afterRestore = new MemStore();
++    const next = await nextNonce(A, afterRestore, () => T + 1_000);
++    expect(next).toBeLessThan(lastAccepted);
++    expect(lastAccepted - next).toBe(aheadBy - 1_000);
++  });
++
++  test('clearNonce lowers the nonce whenever the stored value is ahead of the clock', async () => {
++    const store = await seeded(T + 200_000);
++    const before = await nextNonce(A, store, () => T);
++    await clearNonce(A, store);
++    const after = await nextNonce(A, store, () => T);
++    expect(before).toBe(T + 200_001);
++    expect(after).toBe(T);
++    expect(after).toBeLessThan(before);
++  });
++});
++
++/**
++ * The station half is a model, transcribed from station 18b6f63
++ * `core.rs` `authenticate_envelope` (skew check, then `accept_nonce`) and
++ * `paired.rs` (`accept_nonce` strictly greater; `add` keeps the mark). The
++ * device half is the real `nextNonce`.
++ */
++describe('a clock that was far ahead, then corrected, then a lost counter', () => {
++  const SKEW_SECS = 300;
++  const DAY = 86_400_000;
++
++  function stationModel() {
++    let mark = 0;
++    return {
++      mark: () => mark,
++      accept(nonce: number, timestampSecs: number, stationNowMs: number): string {
++        if (Math.abs(Math.floor(stationNowMs / 1000) - timestampSecs) > SKEW_SECS) {
++          return 'timestamp outside allowed clock skew';
++        }
++        if (nonce <= mark) {
++          return 'stale or replayed nonce';
++        }
++        mark = nonce;
++        return 'ok';
++      },
++    };
++  }
++
++  test('the device is refused as a replay for as long as its old clock was ahead', async () => {
++    const station = stationModel();
++    const phone = new MemStore();
++    const send = async (store: MemStore, deviceNowMs: number, realNowMs: number) =>
++      station.accept(
++        await nextNonce(A, store, () => deviceNowMs),
++        Math.floor(deviceNowMs / 1000),
++        realNowMs,
++      );
++
++    expect(await send(phone, T + 30 * DAY, T)).toBe('timestamp outside allowed clock skew');
++    expect(station.mark()).toBe(0);
++
++    expect(await send(phone, T + 60_000, T + 60_000)).toBe('ok');
++    expect(station.mark()).toBe(T + 30 * DAY + 1);
++
++    const restored = new MemStore();
++    expect(await send(restored, T + DAY, T + DAY)).toBe('stale or replayed nonce');
++    expect(await send(restored, T + 29 * DAY, T + 29 * DAY)).toBe('stale or replayed nonce');
++    expect(await send(restored, T + 30 * DAY + 2, T + 30 * DAY + 2)).toBe('ok');
++  });
++});
+diff --git a/review27-probes/pairing.test.ts b/review27-probes/pairing.test.ts
+new file mode 100644
+index 0000000..af9e1f0
+--- /dev/null
++++ b/review27-probes/pairing.test.ts
+@@ -0,0 +1,276 @@
++/**
++ * Review probes for PR 27, the commit-then-reveal handshake (RRN-M-016). A toy
++ * FFI whose signatures verify only for their key and message; every request the
++ * device makes is recorded, with the nonce the FFI handed out.
++ */
++import {registerRrnCryptoFfi, type PublicKey, type RrnCryptoFfi, type Signature} from '../src/crypto/ffi';
++import {bytesToHex, hexToBytes} from '../src/crypto/hex';
++import {utf8ToBytes} from '../src/crypto/utf8';
++import type {Station} from '../src/network/Discovery';
++import {requestPairing} from '../src/network/Pairing';
++import type {Wallet} from '../src/wallet/Wallet';
++
++function concat(...parts: Uint8Array[]): Uint8Array {
++  const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
++  let offset = 0;
++  for (const part of parts) {
++    out.set(part, offset);
++    offset += part.length;
++  }
++  return out;
++}
++function fold(msg: Uint8Array): Uint8Array {
++  const out = new Uint8Array(32);
++  for (let i = 0; i < msg.length; i++) out[i % 32] = (out[i % 32] * 31 + msg[i] + i + 1) % 256;
++  return out;
++}
++const toySign = (pk: Uint8Array, msg: Uint8Array) => concat(pk, fold(msg));
++const tag = (s: string) => utf8ToBytes(s);
++
++const layout = {
++  commitment: (mpk: Uint8Array, mn: Uint8Array) => fold(concat(tag('commit'), mpk, mn)),
++  start: (mpk: Uint8Array, c: Uint8Array, at: number) => concat(tag('start'), mpk, c, tag(String(at))),
++  offer: (spk: Uint8Array, mpk: Uint8Array, c: Uint8Array, sn: Uint8Array) => concat(tag('offer'), spk, mpk, c, sn),
++  finish: (spk: Uint8Array, mpk: Uint8Array, c: Uint8Array, sn: Uint8Array, mn: Uint8Array) =>
++    concat(tag('finish'), spk, mpk, c, sn, mn),
++  code: (spk: Uint8Array, mpk: Uint8Array, mn: Uint8Array, sn: Uint8Array) => {
++    const hex = bytesToHex(fold(concat(tag('code'), spk, mpk, mn, sn))).toUpperCase();
++    return `${hex.slice(0, 5)}-${hex.slice(5, 10)}`;
++  },
++};
++
++const events: string[] = [];
++let lastNonce = new Uint8Array(0);
++let nonceCounter = 0;
++
++function makePublicKey(bytes: Uint8Array): PublicKey {
++  return {
++    toBytes: () => bytes,
++    toAddress: () => `rrn1${bytesToHex(bytes)}`,
++    verify: (message: Uint8Array, signature: Signature) => {
++      events.push('verify');
++      return bytesToHex(signature.toBytes()) === bytesToHex(toySign(bytes, message));
++    },
++    seal: () => {
++      throw new Error('unused');
++    },
++  };
++}
++
++const ffi = {
++  PublicKey: {
++    fromAddress: (address: string) => {
++      events.push('parse-address');
++      if (!/^rrn1[0-9a-f]{64}$/.test(address)) throw new Error('bad address');
++      return makePublicKey(hexToBytes(address.slice(4)));
++    },
++  },
++  Signature: {
++    fromBytes: (data: Uint8Array) => {
++      if (data.length !== 64) throw new Error('bad signature length');
++      return {toBytes: () => data};
++    },
++  },
++  pairingNonce: () => {
++    nonceCounter += 1;
++    lastNonce = Uint8Array.from({length: 32}, (_, i) => (nonceCounter * 97 + i * 13 + 0xa0) % 256);
++    events.push('nonce');
++    return lastNonce;
++  },
++  pairingCommitment: (...a: Parameters<typeof layout.commitment>) => {
++    events.push('commit');
++    return layout.commitment(...a);
++  },
++  pairingStartSignedBytes: layout.start,
++  pairingOfferSignedBytes: layout.offer,
++  pairingFinishSignedBytes: layout.finish,
++  pairingCode: (...a: Parameters<typeof layout.code>) => {
++    events.push('code');
++    return layout.code(...a);
++  },
++} as unknown as RrnCryptoFfi;
++
++const MOBILE_PK = Uint8Array.from({length: 32}, (_, i) => i + 1);
++const STATION_PK = Uint8Array.from({length: 32}, (_, i) => 200 - i);
++const IMPOSTER_PK = Uint8Array.from({length: 32}, () => 0x4c);
++const STATION_ADDRESS = `rrn1${bytesToHex(STATION_PK)}`;
++const IMPOSTER_ADDRESS = `rrn1${bytesToHex(IMPOSTER_PK)}`;
++const STATION_NONCE = Uint8Array.from({length: 32}, (_, i) => 0xc0 + (i % 16));
++
++const wallet = {
++  address: `rrn1${bytesToHex(MOBILE_PK)}`,
++  publicKey: () => makePublicKey(MOBILE_PK),
++  sign: async (message: Uint8Array) => ({toBytes: () => toySign(MOBILE_PK, message)}),
++} as unknown as Wallet;
++
++const discovered: Station = {
++  name: 'Test', host: 'station.local', port: 7500, origin: 'discovered', address: STATION_ADDRESS, version: '0.1.0',
++};
++const manual: Station = {name: '192.168.1.5', host: '192.168.1.5', port: 7500, origin: 'manual'};
++
++function response(status: number, body: unknown): Response {
++  return {
++    ok: status >= 200 && status < 300,
++    status,
++    json: async () => body,
++    text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
++  } as unknown as Response;
++}
++
++interface Offer {
++  station_address: string;
++  station_nonce: string;
++  signature: string;
++}
++
++function offerFrom(pk: Uint8Array, commitment: Uint8Array): Offer {
++  return {
++    station_address: `rrn1${bytesToHex(pk)}`,
++    station_nonce: bytesToHex(STATION_NONCE),
++    signature: bytesToHex(toySign(pk, layout.offer(pk, MOBILE_PK, commitment, STATION_NONCE))),
++  };
++}
++
++function station(opts: {offer?: (commitment: Uint8Array) => unknown; finish?: Response} = {}) {
++  const sent: Array<{path: string; body: string}> = [];
++  const fetchImpl = (async (url: string, init: RequestInit) => {
++    const path = new URL(url).pathname;
++    sent.push({path, body: init.body as string});
++    events.push(`POST ${path}`);
++    const body = JSON.parse(init.body as string);
++    if (path === '/pair/start') {
++      const commitment = hexToBytes(body.commitment);
++      return response(200, opts.offer ? opts.offer(commitment) : offerFrom(STATION_PK, commitment));
++    }
++    return opts.finish ?? response(200, {status: 'awaiting-operator'});
++  }) as unknown as typeof fetch;
++  return {fetchImpl, sent};
++}
++
++beforeAll(() => registerRrnCryptoFfi(ffi));
++beforeEach(() => {
++  events.length = 0;
++});
++
++const revealed = (sent: Array<{body: string}>) =>
++  sent.some(s => s.body.toLowerCase().includes(bytesToHex(lastNonce)));
++
++test('order of a good run: nonce, commit, start, address parse, verify, finish, code', async () => {
++  const s = station();
++  const result = await requestPairing(discovered, wallet, {fetchImpl: s.fetchImpl});
++  expect(events).toEqual(['nonce', 'commit', 'POST /pair/start', 'parse-address', 'verify', 'POST /pair/finish', 'code']);
++  expect(result).toMatchObject({ok: true, code: layout.code(STATION_PK, MOBILE_PK, lastNonce, STATION_NONCE)});
++  expect(s.sent[0].body).not.toContain(bytesToHex(lastNonce));
++  expect(JSON.parse(s.sent[1].body).mobile_nonce).toBe(bytesToHex(lastNonce));
++});
++
++describe('a discovered station whose offer names another address', () => {
++  test.each([
++    ['with a signature valid for the imposter', (c: Uint8Array) => offerFrom(IMPOSTER_PK, c)],
++    ['with a garbage signature', (c: Uint8Array) => ({...offerFrom(IMPOSTER_PK, c), signature: '00'.repeat(64)})],
++    ['with the genuine signature copied under the imposter address', (c: Uint8Array) => ({...offerFrom(STATION_PK, c), station_address: IMPOSTER_ADDRESS})],
++    ['with the claimed address in upper case', (c: Uint8Array) => ({...offerFrom(STATION_PK, c), station_address: STATION_ADDRESS.toUpperCase()})],
++    ['with trailing whitespace on the claimed address', (c: Uint8Array) => ({...offerFrom(STATION_PK, c), station_address: `${STATION_ADDRESS} `})],
++  ])('%s: station-mismatch before any signature work, nonce kept', async (_n, offer) => {
++    const s = station({offer});
++    expect(await requestPairing(discovered, wallet, {fetchImpl: s.fetchImpl})).toEqual({ok: false, error: 'station-mismatch'});
++    expect(events).toEqual(['nonce', 'commit', 'POST /pair/start']);
++    expect(revealed(s.sent)).toBe(false);
++  });
++});
++
++describe('an offer that does not verify', () => {
++  test.each([
++    ['signed by another key under the genuine address', (c: Uint8Array) => ({...offerFrom(IMPOSTER_PK, c), station_address: STATION_ADDRESS})],
++    ['signed over another commitment', () => offerFrom(STATION_PK, new Uint8Array(32).fill(9))],
++    ['signed over another station nonce', (c: Uint8Array) => ({...offerFrom(STATION_PK, c), station_nonce: 'ee'.repeat(32)})],
++    ['a start-layout signature offered as the offer', (c: Uint8Array) => ({...offerFrom(STATION_PK, c), signature: bytesToHex(toySign(STATION_PK, layout.start(MOBILE_PK, c, 0)))})],
++  ])('%s: unverified, no finish, no code, nonce kept', async (_n, offer) => {
++    for (const target of [discovered, manual]) {
++      events.length = 0;
++      const s = station({offer});
++      expect(await requestPairing(target, wallet, {fetchImpl: s.fetchImpl})).toEqual({ok: false, error: 'unverified'});
++      expect(events).not.toContain('POST /pair/finish');
++      expect(events).not.toContain('code');
++      expect(revealed(s.sent)).toBe(false);
++    }
++  });
++});
++
++describe('an offer of the wrong shape', () => {
++  test.each([
++    ['null', () => null],
++    ['an array', () => []],
++    ['a string', () => 'ok'],
++    ['a 63-character nonce', (c: Uint8Array) => ({...offerFrom(STATION_PK, c), station_nonce: 'a'.repeat(63)})],
++    ['a non-hex nonce', (c: Uint8Array) => ({...offerFrom(STATION_PK, c), station_nonce: 'zz'.repeat(32)})],
++    ['a 65-byte signature', (c: Uint8Array) => ({...offerFrom(STATION_PK, c), signature: '00'.repeat(65)})],
++    ['a numeric address', (c: Uint8Array) => ({...offerFrom(STATION_PK, c), station_address: 7})],
++  ])('%s: malformed, nothing verified, nonce kept', async (_n, offer) => {
++    const s = station({offer});
++    expect(await requestPairing(manual, wallet, {fetchImpl: s.fetchImpl})).toEqual({ok: false, error: 'malformed'});
++    expect(events).toEqual(['nonce', 'commit', 'POST /pair/start']);
++    expect(revealed(s.sent)).toBe(false);
++  });
++});
++
++test('a manual station pairs with whatever key signs the offer, and the code binds that key', async () => {
++  const s = station({offer: c => offerFrom(IMPOSTER_PK, c)});
++  const result = await requestPairing(manual, wallet, {fetchImpl: s.fetchImpl});
++  expect(result).toMatchObject({
++    ok: true,
++    stationAddress: IMPOSTER_ADDRESS,
++    code: layout.code(IMPOSTER_PK, MOBILE_PK, lastNonce, STATION_NONCE),
++  });
++  expect(JSON.parse(s.sent[1].body).station_address).toBe(IMPOSTER_ADDRESS);
++});
++
++test('upper-case hex in the offer is accepted, as the wire spec allows', async () => {
++  const s = station({
++    offer: c => {
++      const o = offerFrom(STATION_PK, c);
++      return {...o, station_nonce: o.station_nonce.toUpperCase(), signature: o.signature.toUpperCase()};
++    },
++  });
++  expect(await requestPairing(discovered, wallet, {fetchImpl: s.fetchImpl})).toMatchObject({ok: true});
++});
++
++test('a code the station sends is ignored; the device shows only its own', async () => {
++  const s = station({
++    offer: c => ({...offerFrom(STATION_PK, c), code: 'AAAAA-AAAAA'}),
++    finish: response(200, {status: 'awaiting-operator', code: 'BBBBB-BBBBB'}),
++  });
++  const result = await requestPairing(discovered, wallet, {fetchImpl: s.fetchImpl});
++  expect(result).toMatchObject({ok: true, code: layout.code(STATION_PK, MOBILE_PK, lastNonce, STATION_NONCE)});
++});
++
++describe('the finish round', () => {
++  test.each([
++    [404, 'Not Found', {ok: false, error: 'station-outdated'}],
++    [410, 'pairing protocol v1 is retired; update the app', {ok: false, error: 'rejected', detail: 'pairing protocol v1 is retired; update the app'}],
++    [400, 'request names a different station', {ok: false, error: 'rejected', detail: 'request names a different station'}],
++    [200, {status: 'paired'}, {ok: false, error: 'malformed'}],
++    [200, null, {ok: false, error: 'malformed'}],
++  ])('HTTP %i %j gives no code', async (status, body, expected) => {
++    const s = station({finish: response(status, body)});
++    expect(await requestPairing(discovered, wallet, {fetchImpl: s.fetchImpl})).toEqual(expected);
++    expect(events).not.toContain('code');
++  });
++});
++
++test('only /pair/start and /pair/finish are ever requested, with v 2 and no station in the start', async () => {
++  const s = station();
++  await requestPairing(discovered, wallet, {now: 1_760_400_000, fetchImpl: s.fetchImpl});
++  expect(s.sent.map(x => x.path)).toEqual(['/pair/start', '/pair/finish']);
++  const start = JSON.parse(s.sent[0].body);
++  expect(Object.keys(start).sort()).toEqual(['commitment', 'mobile_address', 'requested_at', 'signature', 'v']);
++  expect(start).toMatchObject({v: 2, requested_at: 1_760_400_000});
++  expect(Object.keys(JSON.parse(s.sent[1].body)).sort()).toEqual(
++    ['mobile_address', 'mobile_nonce', 'signature', 'station_address', 'v'],
++  );
++});
++
++test('a signing failure rejects the promise, despite "Never rejects"', async () => {
++  const locked = {...wallet, sign: async () => { throw new Error('keystore locked'); }} as unknown as Wallet;
++  await expect(requestPairing(discovered, locked, {fetchImpl: station().fetchImpl})).rejects.toThrow('keystore locked');
++});
+diff --git a/review27-probes/screen.test.tsx b/review27-probes/screen.test.tsx
+new file mode 100644
+index 0000000..0bdf3c1
+--- /dev/null
++++ b/review27-probes/screen.test.tsx
+@@ -0,0 +1,96 @@
++/**
++ * Review probe for PR 27, the confirm step: what the operator is shown, using
++ * the station fixture's own handshake values.
++ */
++import React from 'react';
++import ReactTestRenderer, {act} from 'react-test-renderer';
++import {SafeAreaProvider} from 'react-native-safe-area-context';
++import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
++
++import {ThemeProvider} from '../src/theme';
++import {Pair} from '../src/screens/join/Pair';
++import {loadWallet} from '../src/wallet/Wallet';
++import {requestPairing} from '../src/network/Pairing';
++import {useWalletSession} from '../src/wallet/WalletSession';
++import fixture from '../__tests__/fixtures/cross_platform_pairing_v2.json';
++
++jest.mock('../src/wallet/Wallet', () => ({loadWallet: jest.fn()}));
++jest.mock('../src/network/Pairing', () => ({requestPairing: jest.fn()}));
++jest.mock('../src/network/pairedStation', () => ({
++  addPairedStation: jest.fn(),
++  chooseActiveStation: jest.requireActual('../src/network/pairedStation').chooseActiveStation,
++  getActiveStationAddress: jest.fn(),
++  loadPairedStations: jest.fn(),
++  setActiveStation: jest.fn(),
++}));
++jest.mock('../src/wallet/WalletSession', () => ({useWalletSession: jest.fn()}));
++
++const h = fixture.handshake;
++const station = {
++  name: 'Evening Ridge', host: 'evening.local.', port: 7500, origin: 'discovered', address: h.station_address,
++};
++
++function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
++  return tree.root
++    .findAll(node => typeof node.type === 'string' && node.children.length > 0)
++    .flatMap(node => node.children)
++    .filter((child): child is string => typeof child === 'string')
++    .join(' ');
++}
++
++async function confirmStep(): Promise<ReactTestRenderer.ReactTestRenderer> {
++  (useWalletSession as jest.Mock).mockReturnValue({adopt: jest.fn(), refresh: jest.fn()});
++  (loadWallet as jest.Mock).mockResolvedValue({address: h.mobile_address});
++  (requestPairing as jest.Mock).mockResolvedValue({
++    ok: true, stationAddress: h.station_address, code: h.code, host: station.host, port: station.port,
++  });
++  let tree!: ReactTestRenderer.ReactTestRenderer;
++  act(() => {
++    tree = ReactTestRenderer.create(
++      <QueryClientProvider client={new QueryClient()}>
++        <SafeAreaProvider
++          initialMetrics={{frame: {x: 0, y: 0, width: 390, height: 844}, insets: {top: 47, left: 0, right: 0, bottom: 34}}}>
++          <ThemeProvider>
++            <Pair
++              navigation={{navigate: jest.fn(), goBack: jest.fn(), getParent: () => ({navigate: jest.fn()})} as never}
++              route={{key: 'Pair', name: 'Pair', params: {station, origin: 'settings'}} as never}
++            />
++          </ThemeProvider>
++        </SafeAreaProvider>
++      </QueryClientProvider>,
++    );
++  });
++  const input = tree.root.find(n => n.props.accessibilityLabel === 'Your wallet passphrase' && n.props.onChangeText);
++  act(() => input.props.onChangeText('pw'));
++  const go = tree.root.find(n => n.props.accessibilityLabel === 'Contact station' && n.props.onPress);
++  await act(async () => {
++    await go.props.onPress();
++  });
++  return tree;
++}
++
++test('the fixture code is the station format: ten Crockford characters, XXXXX-XXXXX', () => {
++  expect(h.code).toMatch(/^[0-9A-HJKMNP-TV-Z]{5}-[0-9A-HJKMNP-TV-Z]{5}$/);
++});
++
++test('the confirm step shows that code verbatim and the phone address the station lists', async () => {
++  const tree = await confirmStep();
++  const shown = tree.root.findAll(n => typeof n.type === 'string' && n.children.includes(h.code));
++  expect(shown).toHaveLength(1);
++  expect(shown[0].props.accessibilityLabel).toBe(
++    `Confirmation code ${h.code.replace('-', '').split('').join(' ')}`,
++  );
++  const text = textOf(tree);
++  expect(text).toContain(h.mobile_address);
++  expect(text).toContain(`${h.mobile_address.slice(0, 9)}…${h.mobile_address.slice(-5)}`);
++  expect(text).not.toContain(h.station_address);
++});
++
++test('nothing on the confirm step describes the old comparison', async () => {
++  const text = textOf(await confirmStep());
++  expect(text).not.toMatch(/reads out|read out|aloud|8[- ](hex|character)|should match this one/i);
++  expect(text).toContain('type the code; the station checks it');
++  expect(text).toContain('Only pair if they match');
++  expect(text).toContain('Codes match — pair');
++  expect(text).toContain('They don’t match');
++});
