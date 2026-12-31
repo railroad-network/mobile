@@ -113,6 +113,8 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
     failure?.error === 'other-station';
   const sameAsFailed = failure?.payment === paymentKey(recipient.trim(), amountCenti, memo);
   const checking = sameAsFailed ? failure?.waitingOn : undefined;
+  // An edited payment is not the one in doubt.
+  const titled = unanswered && !sameAsFailed ? 'earlier-no-answer' : failure?.error;
 
   function resetFlow() {
     setStep('recipient');
@@ -332,7 +334,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
         {failure !== null && (
           <Banner
             variant={unanswered ? 'warning' : 'danger'}
-            title={(failure.error && FAILURE_TITLES[failure.error]) ?? 'Payment not sent'}>
+            title={(titled && FAILURE_TITLES[titled]) ?? 'Payment not sent'}>
             {unanswered && !sameAsFailed
               ? 'Your earlier payment may still go through.'
               : failure.text}

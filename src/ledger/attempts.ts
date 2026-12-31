@@ -74,6 +74,12 @@ function turnedAway(e: unknown): e is StationClientError {
   return e.status >= 400 && e.status < 500 && e.refusal !== 'busy' && e.refusal !== 'replayed';
 }
 
+/** The app's words for why the station did not settle it, where it has some. */
+function reasonFrom(e: unknown): string | undefined {
+  const known = e instanceof StationClientError && (e.refusal === 'busy' || turnedAway(e));
+  return known ? e.message : undefined;
+}
+
 /**
  * Submits `record`. Throws only when the station turned away a record it cannot
  * hold from an earlier press, which is "not sent".
@@ -91,8 +97,7 @@ async function present(
   } catch (e) {
     if (!(e instanceof StationClientError && e.kind === 'method-error')) {
       if (!turnedAway(e)) {
-        const busy = e instanceof StationClientError && e.refusal === 'busy';
-        return {kind: 'no-answer', reason: busy ? e.message : undefined};
+        return {kind: 'no-answer', reason: reasonFrom(e)};
       }
       if (sentBefore) {
         return {kind: 'no-answer', reason: e.message};
@@ -103,8 +108,8 @@ async function present(
     // A record the station already holds is also answered with an error.
     try {
       return (await holds()) ? {kind: 'held'} : {kind: 'refused', message: e.message};
-    } catch {
-      return {kind: 'no-answer'};
+    } catch (lookup) {
+      return {kind: 'no-answer', reason: reasonFrom(lookup)};
     }
   }
 }
@@ -200,12 +205,14 @@ async function settleAndSubmit(
       if (!payment.unanswered) {
         throw e;
       }
+      const reason = reasonFrom(e);
       return {
         ok: false,
         error: 'earlier-no-answer',
-        message: turnedAway(e)
-          ? `${e.message} Your earlier payment may still go through, so this one was not sent.`
-          : 'Your earlier payment may still go through. Your station didn’t answer about it, so this one was not sent.',
+        message:
+          reason === undefined
+            ? 'Your earlier payment may still go through. Your station didn’t answer about it, so this one was not sent.'
+            : `${reason} Your earlier payment may still go through, so this one was not sent.`,
       };
     }
     unansweredByStation.delete(key);
@@ -329,6 +336,10 @@ export async function confirmOnce(
     return {ok: false, error: 'refused', message: answer.message};
   }
   return {ok: true, confirmedAt};
+}
+
+export function hasUnansweredPayment(): boolean {
+  return [...unansweredByStation.values()].some(payment => payment.unanswered);
 }
 
 export function isConfirmationUnanswered(proposalId: string): boolean {

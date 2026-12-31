@@ -75,6 +75,7 @@ import {createSignedVouch} from '../wallet/vouch';
 import {saveVouchNickname} from '../wallet/vouchNicknames';
 import {
   confirmOnce,
+  hasUnansweredPayment,
   isConfirmationUnanswered,
   payOnce,
   type PaymentHandle,
@@ -1064,7 +1065,7 @@ function usePay(): (request: PaymentRequest) => Promise<PayResult> {
     async request => {
       if (client === null || wallet === null) {
         const message = 'Unlock your wallet and pair a station.';
-        return request.checking === undefined
+        return request.checking === undefined && !hasUnansweredPayment()
           ? {ok: false, error: 'locked', message}
           : {
               ok: false,

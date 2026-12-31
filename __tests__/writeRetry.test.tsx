@@ -456,6 +456,24 @@ test('losing the station after a lost reply does not read as not sent', async ()
       error: 'earlier-no-answer',
       unanswered: checking,
     });
+    // Also with no handle, as after the screen was cleared.
+    expect(await pay()).toMatchObject({error: 'earlier-no-answer'});
     expect(await confirm(proposal)).toMatchObject({error: 'no-answer'});
+  });
+});
+
+test('a busy answer about the earlier payment is worded as busy', async () => {
+  mockStation.loseReplies = 1;
+  await act(async () => {
+    await pay();
+    const asked = jest
+      .spyOn(mockStation, 'signedRecord')
+      .mockRejectedValueOnce(
+        new StationClientError('unreachable', 'Station busy.', undefined, 'busy', 503),
+      );
+    expect(await send('rrn1maria', 700, 'grain')).toMatchObject({
+      message: 'Station busy. Your earlier payment may still go through, so this one was not sent.',
+    });
+    asked.mockRestore();
   });
 });

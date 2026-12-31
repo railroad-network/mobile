@@ -239,6 +239,7 @@ test('a changed payment after no answer says the earlier one may still go throug
   await type(field(r, 'Amount'), '4.00');
   await press(button(r, 'Review payment'));
   expect(hasText(r, 'Your earlier payment may still go through')).toBe(true);
+  expect(hasText(r, 'This may have gone through')).toBe(false);
   expect(button(r, 'Sign & propose')).toBeTruthy();
 });
 
