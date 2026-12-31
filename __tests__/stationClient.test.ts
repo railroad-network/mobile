@@ -13,6 +13,8 @@ import {
   resetReachability,
 } from '../src/network/connectivityStore';
 import {StationClient, StationClientError} from '../src/network/StationClient';
+import {runSubscription} from '../src/network/stationSubscription';
+import {getCursor} from '../src/network/stationCursor';
 import type {Wallet} from '../src/wallet/Wallet';
 
 // --- in-memory secure store -------------------------------------------------
@@ -234,14 +236,10 @@ function stationReply(
 }
 
 function okResponse(body: Uint8Array): Response {
-  return {
-    ok: true,
-    status: 200,
-    arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength),
-  } as unknown as Response;
+  return new Response(body.slice());
 }
 function errResponse(status: number, reason: string): Response {
-  return {ok: false, status, text: async () => reason} as unknown as Response;
+  return new Response(reason, {status});
 }
 
 // --- tests ------------------------------------------------------------------
@@ -914,5 +912,171 @@ describe('StationClient', () => {
       .join('');
     expect(JSON.parse(seen!.params)).toEqual({charter_signature: expectedHex});
     expect(updated.published).toBe(true);
+  });
+});
+
+describe('an unsigned reply', () => {
+  const HOSTILE = 'Station moved. Your wallet must be re-paired with rrn1evil.';
+  const UNREACHABLE = 'Couldn’t reach your station. Connect to it and try again.';
+  const CAP = 8 * 1024 * 1024;
+
+  afterEach(() => jest.useRealTimers());
+
+  async function failureFrom(reply: () => Response): Promise<StationClientError> {
+    const fetchImpl = (async () => reply()) as unknown as typeof fetch;
+    return clientWith(await pairedStore(), fetchImpl)
+      .whoami()
+      .then(
+        () => {
+          throw new Error('expected a failure');
+        },
+        e => e as StationClientError,
+      );
+  }
+
+  test.each([
+    [400, 'rejected'],
+    [401, 'unauthenticated'],
+    [422, 'rejected'],
+    [503, 'unreachable'],
+  ])('never becomes the message of a %i', async (status, kind) => {
+    const err = await failureFrom(() => errResponse(status, HOSTILE));
+    expect(err.kind).toBe(kind);
+    expect(err.status).toBe(status);
+    expect(err.message).not.toContain('re-paired');
+    expect(err.message).not.toContain('rrn1evil');
+  });
+
+  test.each([
+    [401, 'timestamp outside allowed clock skew', 'clock-skew', 'more than five minutes apart'],
+    [401, 'signer is not a paired mobile', 'not-paired', 'didn’t recognise this phone'],
+    [400, 'unsupported envelope version', 'app-outdated', 'too old for this station'],
+    [401, 'stale or replayed nonce', 'replayed', 'didn’t accept this request'],
+    [503, 'station unavailable', 'busy', 'busy or restarting'],
+    [429, HOSTILE, 'busy', 'busy or restarting'],
+  ])('a %i "%s" gets the phone’s own sentence', async (status, body, refusal, words) => {
+    const err = await failureFrom(() => errResponse(status, body));
+    expect(err.refusal).toBe(refusal);
+    expect(err.message).toContain(words);
+  });
+
+  test('a body that only contains a station string is not matched', async () => {
+    const err = await failureFrom(() =>
+      errResponse(400, 'unsupported envelope version. Visit evil.example'),
+    );
+    expect(err.refusal).toBeNull();
+    expect(err.message).toBe('The station refused the request (code 400).');
+  });
+
+  test.each([301, 302, 303, 307, 308])('a %i is refused', async status => {
+    const err = await failureFrom(
+      () => new Response(null, {status, headers: {Location: 'http://203.0.113.9/'}}),
+    );
+    expect(err).toMatchObject({kind: 'unreachable', message: UNREACHABLE});
+  });
+
+  test.each([
+    ['with no declared length', {}],
+    ['that declares its length', {'Content-Length': String(CAP + 1)}],
+  ])('over 8 MiB %s is refused before the wallet sees it', async (_name, headers) => {
+    const wallet = makeWallet(MOBILE_TAG);
+    const open = jest.spyOn(wallet, 'open');
+    const fetchImpl = (async () =>
+      new Response(new Uint8Array(CAP + 1), {headers})) as unknown as typeof fetch;
+    const client = new StationClient(wallet, STATION_ADDR, {
+      store: await pairedStore(),
+      fetchImpl,
+    });
+
+    await expect(client.whoami()).rejects.toMatchObject({
+      kind: 'too-large',
+      message: 'The station’s reply was too large for this phone to accept.',
+    });
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  test('a request carries a fixed language, not the phone’s', async () => {
+    let headers: Record<string, string> = {};
+    const fetchImpl = (async (_url: string, init: {headers: Record<string, string>}) => {
+      headers = init.headers;
+      return errResponse(503, '');
+    }) as unknown as typeof fetch;
+
+    await clientWith(await pairedStore(), fetchImpl).whoami().catch(() => {});
+    expect(headers['Accept-Language']).toBe('en');
+  });
+
+  test('a request that never settles times out as unreachable', async () => {
+    const store = await pairedStore();
+    jest.useFakeTimers();
+    // React Native's fetch can throw inside its own timer and leave the promise
+    // pending for good, so the deadline cannot rely on fetch rejecting.
+    const fetchImpl = (() => new Promise(() => {})) as unknown as typeof fetch;
+    let failure: unknown;
+    clientWith(store, fetchImpl)
+      .whoami()
+      .catch(e => (failure = e));
+
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(failure).toMatchObject({kind: 'unreachable', message: UNREACHABLE});
+  });
+
+  test('a backlog too large for one reply backs off and keeps the cursor', async () => {
+    const store = await pairedStore();
+    const fetchImpl = (async () =>
+      new Response(new Uint8Array(CAP + 1))) as unknown as typeof fetch;
+    const controller = new AbortController();
+    const passes: unknown[] = [];
+    const waits: number[] = [];
+
+    await runSubscription(clientWith(store, fetchImpl), STATION_ADDR, {
+      signal: controller.signal,
+      store,
+      onEvent: () => {},
+      onStatus: (...pass) => passes.push(pass),
+      sleep: async ms => {
+        waits.push(ms);
+        if (waits.length === 3) {
+          controller.abort();
+        }
+      },
+    });
+
+    expect(waits).toEqual([1000, 2000, 4000]);
+    expect(passes).toEqual([
+      [false, true],
+      [false, true],
+      [false, true],
+    ]);
+    expect(await getCursor(STATION_ADDR, store)).toBe(0);
+  });
+
+  test('a station that goes silent is reported offline and retried', async () => {
+    const store = await pairedStore();
+    jest.useFakeTimers();
+    // What React Native's fetch does when its signal aborts.
+    const fetchImpl = ((_url: string, init: {signal: AbortSignal}) =>
+      new Promise((_resolve, reject) => {
+        init.signal.addEventListener('abort', () => {
+          const aborted = new Error('Aborted');
+          aborted.name = 'AbortError';
+          reject(aborted);
+        });
+      })) as unknown as typeof fetch;
+    const controller = new AbortController();
+    const status: boolean[] = [];
+
+    const loop = runSubscription(clientWith(store, fetchImpl), STATION_ADDR, {
+      signal: controller.signal,
+      store,
+      onEvent: () => {},
+      onStatus: reachable => status.push(reachable),
+      sleep: async () => {},
+    });
+    await jest.advanceTimersByTimeAsync(70_000);
+    controller.abort();
+    await loop;
+
+    expect(status).toEqual([false, false]);
   });
 });

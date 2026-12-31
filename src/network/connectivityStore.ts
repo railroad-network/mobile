@@ -73,6 +73,23 @@ export function noteReachable(): void {
   setReachability('reachable');
 }
 
+let updatesTooLarge = false;
+
+/** Whether live updates are stopped by a reply too large to accept. */
+export function getUpdatesTooLarge(): boolean {
+  return updatesTooLarge;
+}
+
+function setUpdatesTooLarge(next: boolean): void {
+  if (next === updatesTooLarge) {
+    return;
+  }
+  updatesTooLarge = next;
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
 /**
  * Reports the outcome of one subscribe pass, debouncing failures so a lone
  * reconnect blip doesn't flap the pill. A reachable pass is online immediately
@@ -82,13 +99,25 @@ export function noteReachable(): void {
  * owned here: only the subscribe loop's sustained failures flip to offline, never
  * a one-off failed read.
  */
-export function reportPass(reachable: boolean): void {
+export function reportPass(reachable: boolean, tooLarge = false): void {
+  // Something answered, so the station is not offline. Nothing in an oversized
+  // reply was verified, so it is not online either; verified reads decide that.
+  if (tooLarge) {
+    consecutiveFailures = 0;
+    if (state === 'unreachable') {
+      setReachability('unknown');
+    }
+    setUpdatesTooLarge(true);
+    return;
+  }
   if (reachable) {
+    setUpdatesTooLarge(false);
     noteReachable();
     return;
   }
   consecutiveFailures += 1;
   if (consecutiveFailures >= OFFLINE_AFTER_CONSECUTIVE_FAILURES) {
+    setUpdatesTooLarge(false);
     setReachability('unreachable');
   }
 }
@@ -101,6 +130,7 @@ export function reportPass(reachable: boolean): void {
  */
 export function resetReachability(): void {
   consecutiveFailures = 0;
+  setUpdatesTooLarge(false);
   setReachability('unknown');
 }
 

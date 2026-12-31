@@ -12,8 +12,10 @@
 import {parseAddress} from '../crypto/address';
 import {getRrnCryptoFfi, type PublicKey} from '../crypto/ffi';
 import {bytesToHex, hexToBytes} from '../crypto/hex';
+import {bytesToUtf8} from '../crypto/utf8';
 import type {Wallet} from '../wallet/Wallet';
 import {isValidStationHost, type Station} from './Discovery';
+import {MAX_PAIR_REPLY_BYTES, postToStation, type StationRefusal} from './stationHttp';
 
 const PAIRING_VERSION = 2;
 const START_PATH = '/pair/start';
@@ -76,10 +78,10 @@ export interface PairingSuccess {
 /** Why a pairing attempt did not produce a code to show. */
 export type PairingFailure =
   /** The station could not be reached (offline, wrong host, timed out). */
-  | {ok: false; error: 'network'; detail?: string}
+  | {ok: false; error: 'network'}
   /** The station answered but refused a round (clock skew, expired session, …). */
-  | {ok: false; error: 'rejected'; detail: string}
-  /** A reply did not have the shape of a pairing answer. */
+  | {ok: false; error: 'rejected'; status: number; refusal: StationRefusal | null}
+  /** A reply was not a pairing answer: wrong shape, redirected or too large. */
   | {ok: false; error: 'malformed'}
   /**
    * The offer's signature did not prove the station holds the key behind the
@@ -232,43 +234,31 @@ async function post(
   path: string,
   body: StartWire | FinishWire,
 ): Promise<Answer> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-  let res: Response;
-  try {
-    res = await fetchImpl(`http://${station.host}:${station.port}${path}`, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
-  } catch (e) {
-    return {ok: false, error: 'network', detail: e instanceof Error ? e.message : String(e)};
-  } finally {
-    clearTimeout(timer);
+  const reply = await postToStation({
+    url: `http://${station.host}:${station.port}${path}`,
+    contentType: 'application/json',
+    body: JSON.stringify(body),
+    timeoutMs: REQUEST_TIMEOUT_MS,
+    maxReplyBytes: MAX_PAIR_REPLY_BYTES,
+    fetchImpl,
+  });
+  if (reply.ok) {
+    try {
+      return {ok: true, body: JSON.parse(bytesToUtf8(reply.body))};
+    } catch {
+      return {ok: false, error: 'malformed'};
+    }
   }
-
-  if (res.status === 404) {
-    return {ok: false, error: 'station-outdated'};
-  }
-  if (!res.ok) {
-    const detail = (await safeText(res)).trim();
-    return {ok: false, error: 'rejected', detail: detail || `HTTP ${res.status}`};
-  }
-  try {
-    return {ok: true, body: await res.json()};
-  } catch {
-    return {ok: false, error: 'malformed'};
-  }
-}
-
-/** Reads a response body as text, never throwing (a body may be absent). */
-async function safeText(res: Response): Promise<string> {
-  try {
-    return await res.text();
-  } catch {
-    return '';
+  switch (reply.kind) {
+    case 'network':
+      return {ok: false, error: 'network'};
+    case 'refused':
+      return reply.status === 404
+        ? {ok: false, error: 'station-outdated'}
+        : {ok: false, error: 'rejected', status: reply.status, refusal: reply.refusal};
+    case 'redirected':
+    case 'too-large':
+      return {ok: false, error: 'malformed'};
   }
 }
 
