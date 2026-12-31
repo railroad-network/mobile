@@ -88,8 +88,10 @@ export type StationErrorKind =
   | 'unauthenticated'
   /** The station rejected the request as malformed or wrongly addressed. */
   | 'rejected'
-  /** The reply did not have the shape of a station response, or was too large. */
+  /** The reply did not have the shape of a station response. */
   | 'malformed'
+  /** The reply was over the size this phone accepts. */
+  | 'too-large'
   /** The reply was not verifiably signed by the paired station. */
   | 'unverified'
   /**
@@ -1064,7 +1066,7 @@ export class StationClient {
         throw new StationClientError(kind, message, undefined, refusal, status);
       }
       case 'too-large':
-        throw new StationClientError('malformed', TOO_LARGE_SENTENCE);
+        throw new StationClientError('too-large', TOO_LARGE_SENTENCE);
       case 'network':
       case 'redirected':
         throw new StationClientError('unreachable', UNREACHABLE_SENTENCE);

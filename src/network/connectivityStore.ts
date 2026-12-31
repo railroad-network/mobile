@@ -73,6 +73,23 @@ export function noteReachable(): void {
   setReachability('reachable');
 }
 
+let updatesTooLarge = false;
+
+/** Whether the last subscribe pass was refused for the size of its reply. */
+export function getUpdatesTooLarge(): boolean {
+  return updatesTooLarge;
+}
+
+function setUpdatesTooLarge(next: boolean): void {
+  if (next === updatesTooLarge) {
+    return;
+  }
+  updatesTooLarge = next;
+  for (const listener of listeners) {
+    listener();
+  }
+}
+
 /**
  * Reports the outcome of one subscribe pass, debouncing failures so a lone
  * reconnect blip doesn't flap the pill. A reachable pass is online immediately
@@ -82,7 +99,8 @@ export function noteReachable(): void {
  * owned here: only the subscribe loop's sustained failures flip to offline, never
  * a one-off failed read.
  */
-export function reportPass(reachable: boolean): void {
+export function reportPass(reachable: boolean, tooLarge = false): void {
+  setUpdatesTooLarge(tooLarge);
   if (reachable) {
     noteReachable();
     return;
@@ -101,6 +119,7 @@ export function reportPass(reachable: boolean): void {
  */
 export function resetReachability(): void {
   consecutiveFailures = 0;
+  setUpdatesTooLarge(false);
   setReachability('unknown');
 }
 

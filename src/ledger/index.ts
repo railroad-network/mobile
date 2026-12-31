@@ -48,6 +48,7 @@ export {
   useCharter,
   useConfirmProposal,
   useConnectivity,
+  useUpdatesTooLarge,
   useCosignProposal,
   useDispute,
   useDisputes,

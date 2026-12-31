@@ -16,6 +16,11 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
 import {Home} from '../src/screens/main/Home';
+import {
+  noteReachable,
+  reportPass,
+  resetReachability,
+} from '../src/network/connectivityStore';
 import type {Transaction} from '../src/ledger';
 
 // --- Mocked ledger hooks (keep format/stateBadge/types real) ----------------
@@ -359,4 +364,19 @@ test('a payment request in the inbox reads as a request and asks Pay?', async ()
   expect(hasText(r, 'request to mill_co_op')).toBe(true);
   await press(button(r, 'Seed share, payment request'));
   expect(navigation.navigate).toHaveBeenCalledWith('ConfirmReceived', {id: 'p2'});
+});
+
+test('says why live updates stopped when the backlog is too large', async () => {
+  reportPass(true, true);
+  const r = await renderHome();
+  const banner = () =>
+    r.root.findAll(n => n.props.title === 'Live updates have stopped').length;
+  expect(banner()).toBeGreaterThan(0);
+
+  // Reads that succeed must not clear it; only a subscribe pass does.
+  await act(async () => noteReachable());
+  expect(banner()).toBeGreaterThan(0);
+  await act(async () => reportPass(true));
+  expect(banner()).toBe(0);
+  resetReachability();
 });

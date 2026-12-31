@@ -14,6 +14,7 @@ import {
 } from '../src/network/connectivityStore';
 import {StationClient, StationClientError} from '../src/network/StationClient';
 import {runSubscription} from '../src/network/stationSubscription';
+import {getCursor} from '../src/network/stationCursor';
 import type {Wallet} from '../src/wallet/Wallet';
 
 // --- in-memory secure store -------------------------------------------------
@@ -988,7 +989,7 @@ describe('an unsigned reply', () => {
     });
 
     await expect(client.whoami()).rejects.toMatchObject({
-      kind: 'malformed',
+      kind: 'too-large',
       message: 'The station’s reply was too large for this phone to accept.',
     });
     expect(open).not.toHaveBeenCalled();
@@ -1018,6 +1019,37 @@ describe('an unsigned reply', () => {
 
     await jest.advanceTimersByTimeAsync(10_000);
     expect(failure).toMatchObject({kind: 'unreachable', message: UNREACHABLE});
+  });
+
+  test('a backlog too large for one reply backs off and keeps the cursor', async () => {
+    const store = await pairedStore();
+    const fetchImpl = (async () =>
+      new Response(new Uint8Array(CAP + 1))) as unknown as typeof fetch;
+    const controller = new AbortController();
+    const passes: unknown[] = [];
+    const waits: number[] = [];
+
+    await runSubscription(clientWith(store, fetchImpl), STATION_ADDR, {
+      signal: controller.signal,
+      store,
+      onEvent: () => {},
+      onStatus: (...pass) => passes.push(pass),
+      sleep: async ms => {
+        waits.push(ms);
+        if (waits.length === 3) {
+          controller.abort();
+        }
+      },
+    });
+
+    expect(waits).toEqual([1000, 2000, 4000]);
+    // Something answered, so this is not the offline state.
+    expect(passes).toEqual([
+      [true, true],
+      [true, true],
+      [true, true],
+    ]);
+    expect(await getCursor(STATION_ADDR, store)).toBe(0);
   });
 
   test('a station that goes silent is reported offline and retried', async () => {

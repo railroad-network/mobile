@@ -35,6 +35,7 @@ import {
   useActivity,
   useBalance,
   useConnectivity,
+  useUpdatesTooLarge,
   useIdentity,
   useInbox,
   useRefreshLedger,
@@ -59,6 +60,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
   const activity = useActivity();
   const inbox = useInbox();
   const connectivity = useConnectivity();
+  const updatesTooLarge = useUpdatesTooLarge();
   const refreshLedger = useRefreshLedger();
   const {station, isLoading: stationLoading, needsChoice} = useActiveStation();
   // No station paired yet: the reads have nothing to talk to. Prompt to pair
@@ -164,11 +166,18 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
               Pair with a Railroad station on your network to see your balance and send Commons.
             </Banner>
           </View>
+        ) : connectivity.isOffline ? (
+          <View style={{paddingHorizontal: theme.spacing.lg}}>
+            <Banner variant="warning" title="You’re offline">
+              Showing your last synced balance. New payments will send when you reconnect.
+            </Banner>
+          </View>
         ) : (
-          connectivity.isOffline && (
+          updatesTooLarge && (
             <View style={{paddingHorizontal: theme.spacing.lg}}>
-              <Banner variant="warning" title="You’re offline">
-                Showing your last synced balance. New payments will send when you reconnect.
+              <Banner variant="warning" title="Live updates have stopped">
+                Your station has more waiting than this phone can accept in one
+                reply. Pull down to refresh your balance and activity.
               </Banner>
             </View>
           )

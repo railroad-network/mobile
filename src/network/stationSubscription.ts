@@ -17,7 +17,7 @@
  */
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {getCursor, setCursor} from './stationCursor';
-import {StationClient, type StationEvent} from './StationClient';
+import {StationClient, StationClientError, type StationEvent} from './StationClient';
 
 /** Backoff bounds for reconnecting after the station is unreachable. */
 export interface Backoff {
@@ -45,9 +45,10 @@ export interface SubscriptionOptions {
    * Called after each pass with whether the station was reached: `true` on a
    * successful round-trip, `false` on a (non-abort) failure. Drives the
    * connectivity indicator off this real connection instead of a separate probe
-   * (see {@link network/connectivityStore}). Optional.
+   * (see {@link network/connectivityStore}). A reply too large to accept still
+   * reports reached, with `tooLarge` set. Optional.
    */
-  onStatus?: (reachable: boolean) => void;
+  onStatus?: (reachable: boolean, tooLarge?: boolean) => void;
   /** Abortable delay, injectable so tests can drive it with fake timers. */
   sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
 }
@@ -88,7 +89,9 @@ export async function runSubscription(
         break;
       }
       onError?.(error);
-      onStatus?.(false);
+      const tooLarge =
+        error instanceof StationClientError && error.kind === 'too-large';
+      onStatus?.(tooLarge, tooLarge);
       await sleep(wait, signal);
       wait = Math.min(wait * 2, backoff.maxMs);
     }
