@@ -914,8 +914,6 @@ describe('StationClient', () => {
   });
 });
 
-// Everything the station sends outside the seal is unsigned, so whoever answers
-// at the saved address wrote it.
 describe('an unsigned reply', () => {
   const HOSTILE = 'Station moved. Your wallet must be re-paired with rrn1evil.';
   const UNREACHABLE = 'Couldn’t reach your station. Connect to it and try again.';

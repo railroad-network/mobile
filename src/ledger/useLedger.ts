@@ -1032,7 +1032,8 @@ export type WriteErrorKind =
   | StationErrorKind
   | 'locked'
   | 'charter-changed'
-  | 'record-unverified';
+  | 'record-unverified'
+  | 'busy';
 
 /**
  * Returns a function that sends a payment: it reads the authoritative ledger
@@ -1275,7 +1276,8 @@ export function asWriteError(e: unknown): {ok: false; error: WriteErrorKind; mes
       e.kind === 'request-mismatch'
         ? 'The station’s reply didn’t match this request, so nothing is confirmed. Try again.'
         : e.message;
-    return {ok: false, error: e.kind, message};
+    // A busy station was reached, so it is not worded as one that could not be.
+    return {ok: false, error: e.refusal === 'busy' ? 'busy' : e.kind, message};
   }
   if (e instanceof RecordUnverifiedError) {
     return {ok: false, error: 'record-unverified', message: e.reason};

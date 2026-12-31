@@ -17,7 +17,7 @@
  */
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {getCursor, setCursor} from './stationCursor';
-import {StationClient, StationClientError, type StationEvent} from './StationClient';
+import {StationClient, type StationEvent} from './StationClient';
 
 /** Backoff bounds for reconnecting after the station is unreachable. */
 export interface Backoff {
@@ -87,28 +87,12 @@ export async function runSubscription(
       if (signal.aborted) {
         break;
       }
-      // An abort surfaces as a fetch error; do not treat it as a failure.
-      if (isAbortError(error)) {
-        break;
-      }
       onError?.(error);
-      // A real (non-abort) failure means the station is unreachable.
       onStatus?.(false);
       await sleep(wait, signal);
       wait = Math.min(wait * 2, backoff.maxMs);
     }
   }
-}
-
-/** Whether an error is an abort (from our own AbortController), not a real fault. */
-function isAbortError(error: unknown): boolean {
-  if (error instanceof StationClientError) {
-    // A caller-driven abort turns the fetch into an `unreachable` with an
-    // AbortError message; the `signal.aborted` checks above catch the common
-    // case, this is the belt-and-braces.
-    return /abort/i.test(error.message);
-  }
-  return error instanceof Error && error.name === 'AbortError';
 }
 
 /** A `setTimeout` delay that resolves early (and cleans up) when `signal` aborts. */
