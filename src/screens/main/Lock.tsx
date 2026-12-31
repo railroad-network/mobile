@@ -7,6 +7,8 @@
  * whenever a wallet exists but is not unlocked (fresh launch, or after the app
  * was backgrounded). On success the wallet is held in the {@link WalletSession}
  * and routing swaps to the main stack; the encrypted wallet at rest is untouched.
+ * When the phone will not release the wallet at all, it also offers a restore.
+ * Nothing stored is shown here or on the way there.
  *
  * Rendered on the dark "night" canvas — the same brand moment as onboarding
  * ("travel by night, follow the North Star"), independent of the OS theme.
@@ -17,13 +19,20 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import {Button, Field, Heading, StarMark, Text} from '../../components';
 import {darkColors} from '../../theme';
-import {useWalletSession} from '../../wallet/WalletSession';
+import type {RootScreenProps} from '../../navigation/types';
+import {useWalletSession, type UnlockResult} from '../../wallet/WalletSession';
 
-export function Lock() {
+const ERRORS: Partial<Record<UnlockResult, string>> = {
+  'wrong-passphrase': 'That passphrase didn’t unlock your wallet.',
+  unreadable:
+    'Your phone did not release the wallet, so your passphrase was not checked. Try again first. If you removed only your fingerprint or face, add one again in the phone’s settings. If the screen lock was removed while the fingerprint lock was on, this phone can no longer open the wallet, and you can restore it.',
+};
+
+export function Lock({navigation}: RootScreenProps<'Lock'>) {
   const {unlock} = useWalletSession();
   const [passphrase, setPassphrase] = useState('');
   const [showPass, setShowPass] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [outcome, setOutcome] = useState<UnlockResult | null>(null);
   const [busy, setBusy] = useState(false);
 
   async function attemptUnlock() {
@@ -31,22 +40,17 @@ export function Lock() {
       return;
     }
     setBusy(true);
-    setError(null);
+    setOutcome(null);
     const result = await unlock(passphrase);
     // On success this component unmounts (routing swaps to the main stack), so
     // there is nothing to reset.
     if (result === 'unlocked') {
       return;
     }
-    if (result === 'unreadable') {
-      // The passphrase was not tried, so it stays for the next attempt.
-      setError(
-        'Your phone did not release the wallet, so your passphrase was not checked. If it asked for a fingerprint or face, try again and pass the check. If you removed only your fingerprint or face, add one again in the phone’s settings. If the screen lock was removed while the fingerprint lock was on, this wallet can no longer be opened on this phone.',
-      );
-    } else {
-      setError('That passphrase didn’t unlock your wallet.');
+    if (result === 'wrong-passphrase') {
       setPassphrase('');
     }
+    setOutcome(result);
     setBusy(false);
   }
 
@@ -67,9 +71,14 @@ export function Lock() {
           value={passphrase}
           onChangeText={t => {
             setPassphrase(t);
-            if (error !== null) setError(null);
+            if (outcome !== null) setOutcome(null);
           }}
-          error={error ?? undefined}
+          error={outcome === null ? undefined : ERRORS[outcome]}
+          hint={
+            outcome === 'prompt-not-passed'
+              ? 'The fingerprint or face check was not completed. Try again.'
+              : undefined
+          }
           secureTextEntry={!showPass}
           autoCapitalize="none"
           autoCorrect={false}
@@ -102,6 +111,17 @@ export function Lock() {
           onPress={attemptUnlock}>
           Unlock
         </Button>
+        {outcome === 'unreadable' && (
+          <Text
+            variant="label"
+            color={darkColors.text}
+            onPress={() => navigation.navigate('Restore')}
+            accessibilityRole="button"
+            accessibilityLabel="Restore this wallet"
+            style={styles.restoreLink}>
+            Restore this wallet
+          </Text>
+        )}
       </View>
     </SafeAreaView>
   );
@@ -129,5 +149,9 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: 24,
     paddingBottom: 16,
+  },
+  restoreLink: {
+    textAlign: 'center',
+    paddingVertical: 14,
   },
 });

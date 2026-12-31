@@ -28,7 +28,7 @@ async function submit(result: UnlockResult) {
     r = ReactTestRenderer.create(
       <SafeAreaProvider initialMetrics={metrics}>
         <ThemeProvider>
-          <Lock />
+          <Lock navigation={{navigate: jest.fn()} as any} route={{} as any} />
         </ThemeProvider>
       </SafeAreaProvider>,
     );

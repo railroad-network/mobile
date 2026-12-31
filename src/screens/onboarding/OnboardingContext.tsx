@@ -14,6 +14,9 @@ import {createContext, useContext, useMemo, useState, type ReactNode} from 'reac
 import type {Wallet} from '../../wallet/Wallet';
 
 export interface OnboardingState {
+  /** The flow was entered from the lock screen, to replace a stored wallet. */
+  replacing: boolean;
+
   passphrase: string;
   setPassphrase: (value: string) => void;
 
@@ -50,7 +53,13 @@ export interface OnboardingState {
 
 const OnboardingContext = createContext<OnboardingState | null>(null);
 
-export function OnboardingProvider({children}: {children: ReactNode}) {
+export function OnboardingProvider({
+  children,
+  replacing = false,
+}: {
+  children: ReactNode;
+  replacing?: boolean;
+}) {
   const [passphrase, setPassphrase] = useState('');
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [createdAddress, setCreatedAddress] = useState<string | null>(null);
@@ -59,6 +68,7 @@ export function OnboardingProvider({children}: {children: ReactNode}) {
 
   const value = useMemo<OnboardingState>(
     () => ({
+      replacing,
       passphrase,
       setPassphrase,
       biometricEnabled,
@@ -71,7 +81,7 @@ export function OnboardingProvider({children}: {children: ReactNode}) {
       setRecoveredWallet,
       clearSecrets: () => setPassphrase(''),
     }),
-    [passphrase, biometricEnabled, createdAddress, createdWallet, recoveredWallet],
+    [replacing, passphrase, biometricEnabled, createdAddress, createdWallet, recoveredWallet],
   );
 
   return (

@@ -112,6 +112,35 @@ function OnboardingNavigator() {
 }
 
 /**
+ * The onboarding recover screens, reached from the lock screen. They end by
+ * putting the restored wallet in place of the stored one.
+ */
+function RestoreNavigator() {
+  return (
+    <OnboardingProvider replacing>
+      <OnboardingStack.Navigator screenOptions={{headerShown: false}}>
+        <OnboardingStack.Screen name="RecoverChoice" component={RecoverChoice} />
+        <OnboardingStack.Screen
+          name="RecoverFromCircle"
+          component={RecoverFromCircle}
+        />
+        <OnboardingStack.Screen
+          name="RecoverFromExport"
+          component={RecoverFromExport}
+        />
+        <OnboardingStack.Screen name="Passphrase" component={Passphrase} />
+        <OnboardingStack.Screen name="BiometricSetup" component={BiometricSetup} />
+        <OnboardingStack.Screen
+          name="GenerateWallet"
+          component={GenerateWallet}
+          options={{gestureEnabled: false}}
+        />
+      </OnboardingStack.Navigator>
+    </OnboardingProvider>
+  );
+}
+
+/**
  * Bottom-tab main nav: Home / Send / Community / History / Settings (T1.2.1's
  * confirmed 4-tab scope, plus the Community tab added for M1.4's vouching flow).
  */
@@ -226,7 +255,10 @@ export function RootNavigator() {
       {!walletExists ? (
         <RootStack.Screen name="Onboarding" component={OnboardingNavigator} />
       ) : wallet === null ? (
-        <RootStack.Screen name="Lock" component={Lock} />
+        <>
+          <RootStack.Screen name="Lock" component={Lock} />
+          <RootStack.Screen name="Restore" component={RestoreNavigator} />
+        </>
       ) : (
         <RootStack.Screen name="Main" component={MainNavigator} />
       )}

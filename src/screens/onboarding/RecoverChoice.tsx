@@ -14,6 +14,9 @@
  * Both land in the same tail as a new wallet — set a passphrase for *this* device,
  * choose biometrics, then join/re-pair — so the recovered identity is sealed
  * afresh here and the old device's secret is never carried over.
+ *
+ * The lock screen opens this too, for a wallet the phone will no longer release.
+ * It then says what happened and offers no new identity.
  */
 import {Pressable, View} from 'react-native';
 
@@ -27,7 +30,7 @@ export function RecoverChoice({
   navigation,
 }: OnboardingScreenProps<'RecoverChoice'>) {
   const theme = useTheme();
-  const {setRecoveredWallet} = useOnboarding();
+  const {replacing, setRecoveredWallet} = useOnboarding();
 
   // Bail out of recovery straight into fresh wallet creation, mirroring Welcome's
   // "Create my wallet": drop any identity an abandoned recovery attempt left in
@@ -41,19 +44,22 @@ export function RecoverChoice({
     <OnboardingScaffold
       onBack={() => navigation.goBack()}
       footer={
-        <Button variant="ghost" size="lg" fullWidth onPress={createNew}>
-          Create a new wallet instead
-        </Button>
+        replacing ? undefined : (
+          <Button variant="ghost" size="lg" fullWidth onPress={createNew}>
+            Create a new wallet instead
+          </Button>
+        )
       }>
       <Heading level="headingMedium" style={{marginBottom: theme.spacing.sm}}>
-        Recover your identity
+        {replacing ? 'Restore this wallet' : 'Recover your identity'}
       </Heading>
       <Text
         variant="body"
         color={theme.colors.textSecondary}
         style={{marginBottom: theme.spacing.xl}}>
-        Getting back into an identity you already have — from the people you
-        trusted with recovery, or from a wallet export you saved.
+        {replacing
+          ? 'Your phone did not release the wallet stored on it. To bring your identity back you need a wallet export you saved, or enough people from your recovery circle. Nothing on this phone changes until the restored wallet is saved, and recovery pieces you hold for other people stay.'
+          : 'Getting back into an identity you already have — from the people you trusted with recovery, or from a wallet export you saved.'}
       </Text>
 
       <View style={{gap: theme.spacing.md}}>

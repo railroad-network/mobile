@@ -48,6 +48,11 @@ export async function saveRecoveryConfig(
   });
 }
 
+/** Forgets the recorded recovery setup. The pieces the holders have are untouched. */
+export async function clearRecoveryConfig(store: SecureStore = getSecureStore()): Promise<void> {
+  await store.delete(SecureStoreKeys.RECOVERY_CONFIG);
+}
+
 /**
  * Loads the persisted recovery setup, or `null` if recovery has not been set up
  * (or the stored blob is unreadable — treated as "not set up" rather than

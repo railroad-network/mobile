@@ -9,15 +9,21 @@
  * stack is reset to WalletReady so the screens that held it are unmounted and
  * cannot be revisited.
  *
- * It never writes over a wallet already on the device and never seals under a
- * passphrase that is no longer in memory: either condition stops it before any
- * key is minted or stored (the wallet layer refuses both as well).
+ * It never seals under a passphrase that is no longer in memory, and creating
+ * never writes over a wallet already on the device: either condition stops it
+ * before any key is minted or stored (the wallet layer refuses both as well).
+ *
+ * Entered from the lock screen it replaces the stored wallet with the recovered
+ * one ({@link restoreWallet}), stopping first where the phone belongs to another
+ * identity, and then opens the app.
  */
 import {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, StyleSheet, View} from 'react-native';
 import {usePreventRemove} from '@react-navigation/native';
 
 import {Button, Heading, Text} from '../../components';
+import {shortAddress} from '../../ledger';
+import {forgetWalletMemory} from '../../ledger/walletMemory';
 import {useTheme} from '../../theme';
 import {
   createWallet,
@@ -27,6 +33,7 @@ import {
   WalletExistsError,
   type Wallet,
 } from '../../wallet/Wallet';
+import {OtherIdentityError, restoreWallet} from '../../wallet/restore';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {OnboardingScreenProps} from '../../navigation/types';
 import {useOnboarding} from './OnboardingContext';
@@ -75,11 +82,13 @@ function delay(ms: number): Promise<void> {
 
 /**
  * Why this screen stopped. `no-passphrase` and `exists` are not retryable here:
- * the first starts onboarding over, the second opens the wallet already stored.
+ * the first starts the flow over, the second opens the wallet already stored.
+ * `other-identity` goes on only if the member says to replace the wallet anyway.
  */
 type Failure =
   | {kind: 'no-passphrase'}
   | {kind: 'exists'}
+  | {kind: 'other-identity'; restoring: string}
   | {kind: 'error'; message: string};
 
 const NO_PASSPHRASE_MESSAGE =
@@ -91,6 +100,7 @@ export function GenerateWallet({
 }: OnboardingScreenProps<'GenerateWallet'>) {
   const theme = useTheme();
   const {
+    replacing,
     passphrase,
     biometricEnabled,
     recoveredWallet,
@@ -98,7 +108,7 @@ export function GenerateWallet({
     setCreatedWallet,
     clearSecrets,
   } = useOnboarding();
-  const {refresh} = useWalletSession();
+  const {refresh, adopt} = useWalletSession();
   // A recovered/imported identity is a truthy handle; treat both null and a
   // partial context (undefined) as the ordinary create path.
   const restoring = Boolean(recoveredWallet);
@@ -110,6 +120,7 @@ export function GenerateWallet({
   // re-render) and creating two wallets.
   const startedRef = useRef(false);
   const [attempt, setAttempt] = useState(0);
+  const replaceOtherIdentity = useRef(false);
 
   // While the seal runs, Back (the Android system button included — the stack's
   // `gestureEnabled: false` covers only the iOS swipe) is ignored: leaving here
@@ -123,8 +134,12 @@ export function GenerateWallet({
   // still registered would be swallowed by it.
   useEffect(() => {
     if (!finished) return;
+    if (replacing && recoveredWallet) {
+      adopt(recoveredWallet);
+      return;
+    }
     navigation.reset({index: 0, routes: [{name: 'WalletReady'}]});
-  }, [finished, navigation]);
+  }, [finished, navigation, adopt, replacing, recoveredWallet]);
 
   useEffect(() => {
     // Create exactly once. The ref (not a cleanup flag) is what dedups here:
@@ -138,13 +153,11 @@ export function GenerateWallet({
         // Reaching here without the passphrase (it is wiped after a successful
         // seal) means the flow was re-entered; sealing under what is left would
         // lock the member out. Start over instead of calling the wallet layer.
-        if (passphrase.length < MIN_PASSPHRASE_LENGTH) {
+        if (passphrase.length < MIN_PASSPHRASE_LENGTH || (replacing && !recoveredWallet)) {
           setError({kind: 'no-passphrase'});
           return;
         }
-        // Never write over an identity already on this device — checked before
-        // any write this screen makes.
-        if (await hasWallet()) {
+        if (!replacing && (await hasWallet())) {
           setError({kind: 'exists'});
           return;
         }
@@ -158,7 +171,14 @@ export function GenerateWallet({
         // passphrase rather than minting a fresh keypair. Either way the write is
         // the same keychain-backed, passphrase-sealed store.
         let wallet: Wallet;
-        if (recoveredWallet) {
+        if (replacing && recoveredWallet) {
+          await restoreWallet(recoveredWallet, passphrase, {
+            requireBiometric: biometricEnabled,
+            replaceOtherIdentity: replaceOtherIdentity.current,
+          });
+          wallet = recoveredWallet;
+          forgetWalletMemory();
+        } else if (recoveredWallet) {
           await persistWallet(recoveredWallet, passphrase, undefined, {
             requireBiometric: biometricEnabled,
           });
@@ -192,6 +212,10 @@ export function GenerateWallet({
           setError({kind: 'exists'});
           return;
         }
+        if (e instanceof OtherIdentityError && recoveredWallet) {
+          setError({kind: 'other-identity', restoring: recoveredWallet.address});
+          return;
+        }
         const fallback = restoring
           ? 'Could not restore your wallet.'
           : 'Could not create your wallet.';
@@ -213,7 +237,16 @@ export function GenerateWallet({
   }
 
   function startOver() {
-    navigation.reset({index: 0, routes: [{name: 'Welcome'}]});
+    navigation.reset({index: 0, routes: [{name: replacing ? 'RecoverChoice' : 'Welcome'}]});
+  }
+
+  function returnToLockScreen() {
+    navigation.getParent()?.goBack();
+  }
+
+  function replaceAnyway() {
+    replaceOtherIdentity.current = true;
+    retry();
   }
 
   // Opening the stored wallet hands off to the session, which swallows a failed
@@ -234,6 +267,49 @@ export function GenerateWallet({
       return;
     }
     await refresh();
+  }
+
+  if (error?.kind === 'other-identity') {
+    return (
+      <OnboardingScaffold
+        center
+        footer={
+          <>
+            <Button variant="primary" size="lg" fullWidth onPress={returnToLockScreen}>
+              Keep the stored wallet
+            </Button>
+            <Button variant="ghost" size="lg" fullWidth onPress={replaceAnyway}>
+              Replace it anyway
+            </Button>
+          </>
+        }>
+        <View style={styles.center}>
+          <Heading
+            level="headingSmall"
+            style={[styles.centerText, {marginBottom: theme.spacing.sm}]}>
+            This is a different identity
+          </Heading>
+          <Text
+            variant="body"
+            color={theme.colors.textSecondary}
+            style={[styles.centerText, {marginBottom: theme.spacing.md}]}>
+            You are restoring {shortAddress(error.restoring)}, and this phone was
+            set up for someone else. If that is not what you meant, keep the
+            stored wallet and use another export or recovery circle.
+          </Text>
+          <Text
+            variant="body"
+            color={theme.colors.textSecondary}
+            style={styles.centerText}>
+            If you replace it, paired stations, nicknames, preferences and the
+            recovery pieces you hold stay. Pieces sealed to the other identity
+            cannot be used with this one, and you will need to pair with your
+            station again. The other identity’s recovery setup and background
+            sync are removed from this phone.
+          </Text>
+        </View>
+      </OnboardingScaffold>
+    );
   }
 
   if (error !== null) {
