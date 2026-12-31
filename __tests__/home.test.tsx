@@ -367,7 +367,7 @@ test('a payment request in the inbox reads as a request and asks Pay?', async ()
 });
 
 test('says why live updates stopped when the backlog is too large', async () => {
-  reportPass(true, true);
+  reportPass(false, true);
   const r = await renderHome();
   const banner = () =>
     r.root.findAll(n => n.props.title === 'Live updates have stopped').length;

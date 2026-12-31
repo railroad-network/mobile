@@ -45,8 +45,8 @@ export interface SubscriptionOptions {
    * Called after each pass with whether the station was reached: `true` on a
    * successful round-trip, `false` on a (non-abort) failure. Drives the
    * connectivity indicator off this real connection instead of a separate probe
-   * (see {@link network/connectivityStore}). A reply too large to accept still
-   * reports reached, with `tooLarge` set. Optional.
+   * (see {@link network/connectivityStore}). `tooLarge` marks a failed pass
+   * whose reply was over the cap. Optional.
    */
   onStatus?: (reachable: boolean, tooLarge?: boolean) => void;
   /** Abortable delay, injectable so tests can drive it with fake timers. */
@@ -89,9 +89,10 @@ export async function runSubscription(
         break;
       }
       onError?.(error);
-      const tooLarge =
-        error instanceof StationClientError && error.kind === 'too-large';
-      onStatus?.(tooLarge, tooLarge);
+      onStatus?.(
+        false,
+        error instanceof StationClientError && error.kind === 'too-large',
+      );
       await sleep(wait, signal);
       wait = Math.min(wait * 2, backoff.maxMs);
     }

@@ -1043,11 +1043,10 @@ describe('an unsigned reply', () => {
     });
 
     expect(waits).toEqual([1000, 2000, 4000]);
-    // Something answered, so this is not the offline state.
     expect(passes).toEqual([
-      [true, true],
-      [true, true],
-      [true, true],
+      [false, true],
+      [false, true],
+      [false, true],
     ]);
     expect(await getCursor(STATION_ADDR, store)).toBe(0);
   });

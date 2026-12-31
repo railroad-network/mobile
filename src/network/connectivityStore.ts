@@ -75,7 +75,7 @@ export function noteReachable(): void {
 
 let updatesTooLarge = false;
 
-/** Whether the last subscribe pass was refused for the size of its reply. */
+/** Whether live updates are stopped by a reply too large to accept. */
 export function getUpdatesTooLarge(): boolean {
   return updatesTooLarge;
 }
@@ -100,13 +100,20 @@ function setUpdatesTooLarge(next: boolean): void {
  * a one-off failed read.
  */
 export function reportPass(reachable: boolean, tooLarge = false): void {
-  setUpdatesTooLarge(tooLarge);
+  // Nothing in an oversized reply was verified, so it says nothing about
+  // whether the station is there; verified reads decide that.
+  if (tooLarge) {
+    setUpdatesTooLarge(true);
+    return;
+  }
   if (reachable) {
+    setUpdatesTooLarge(false);
     noteReachable();
     return;
   }
   consecutiveFailures += 1;
   if (consecutiveFailures >= OFFLINE_AFTER_CONSECUTIVE_FAILURES) {
+    setUpdatesTooLarge(false);
     setReachability('unreachable');
   }
 }
