@@ -135,6 +135,15 @@ test('paying your own address is blocked', async () => {
   expect(hasText(r, 'your own address')).toBe(true);
 });
 
+test('an amount typed with a comma is reviewed and signed as that amount', async () => {
+  const r = await renderSend();
+  await toReview(r, {amount: '3,50'});
+  expect(hasText(r, '3.50')).toBe(true);
+  expect(hasText(r, '3,50')).toBe(false);
+  await press(button(r, 'Sign & propose'));
+  expect(mockSendProposal).toHaveBeenCalledWith('rrn1receiver', 350, '');
+});
+
 test('a malformed amount is rejected', async () => {
   const r = await renderSend();
   await type(field(r, 'Pay to'), 'rrn1receiver');

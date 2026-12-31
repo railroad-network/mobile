@@ -48,6 +48,20 @@ describe('parseCommons', () => {
     expect(parseCommons('1234.56')).toEqual({centi: 123456});
   });
 
+  test('takes a comma as the decimal separator, like a point', () => {
+    expect(parseCommons('3,50')).toEqual({centi: 350});
+    expect(parseCommons('3,5')).toEqual({centi: 350});
+    expect(parseCommons('0,05')).toEqual({centi: 5});
+    expect(parseCommons('1234,56')).toEqual({centi: 123456});
+  });
+
+  test('refuses thousands separators rather than guessing at them', () => {
+    const grouped = ['1.234', '1,234', '1,234.50', '1.234,50', '1,234,567', '1 234', '1 234,50'];
+    for (const bad of [...grouped, '1\u00a0234', '1\u202f234', '1\u2019234', "1'234"]) {
+      expect(parseCommons(bad)).toEqual({error: expect.stringContaining('thousands separators')});
+    }
+  });
+
   test('trims surrounding whitespace', () => {
     expect(parseCommons('  3.50  ')).toEqual({centi: 350});
   });
@@ -63,7 +77,7 @@ describe('parseCommons', () => {
   });
 
   test('rejects malformed input (letters, signs, stray dots)', () => {
-    for (const bad of ['abc', '3.5.5', '-3', '+3', '3,50', '.5', '3.']) {
+    for (const bad of ['abc', '3.5.5', '3,5,5', '-3', '+3', '-3,50', '.5', ',5', '3.', '3,']) {
       expect(parseCommons(bad)).toHaveProperty('error');
     }
   });
@@ -182,8 +196,16 @@ describe('parseOfferCommons', () => {
     expect(parseOfferCommons('4.5', pos)).toEqual({centi: 450});
     expect(parseOfferCommons(' 4.20 ', pos)).toEqual({centi: 420});
     expect(parseOfferCommons('0.29', pos)).toEqual({centi: 29}); // no float rounding
-    expect(parseOfferCommons('4.001', pos)).toEqual({error: 'Use at most two decimal places.'});
+    expect(parseOfferCommons('4.001', pos)).toEqual({
+      error: expect.stringContaining('two decimal places'),
+    });
     expect(parseOfferCommons('99999999999999999', pos)).toEqual({error: 'That amount is too large.'});
+  });
+
+  test('takes a comma as the decimal separator, signed or not', () => {
+    expect(parseOfferCommons('4,50', pos)).toEqual({centi: 450});
+    expect(parseOfferCommons('−3,25', neg)).toEqual({centi: -325});
+    expect(parseOfferCommons('-3,25', pos)).toEqual({error: 'Offers on this listing can’t be negative.'});
   });
 
   test('a sign is allowed only when the listing is a subsidy', () => {
@@ -196,9 +218,17 @@ describe('parseOfferCommons', () => {
   });
 
   test('anything that is not a plain amount is refused', () => {
-    const invalid = {error: 'Enter an amount in Commons, like 4 or 4.50'};
-    for (const s of ['1e3', '0x10', '--1', '-−1', '+5', '-', '4.', '.5', 'Infinity', 'NaN', '4,000']) {
+    const invalid = {error: expect.stringContaining('Enter an amount in Commons')};
+    for (const s of ['1e3', '0x10', '--1', '-−1', '+5', '-', '4.', '.5', 'Infinity', 'NaN', '4,000.00', '4 000']) {
       expect(parseOfferCommons(s, neg)).toEqual(invalid);
+    }
+  });
+
+  test('every refusal of a grouped number names thousands separators', () => {
+    for (const s of ['4,000', '4.000', '4,000.00', '4 000', '-4,000.00']) {
+      expect(parseOfferCommons(s, neg)).toEqual({
+        error: expect.stringContaining('thousands separators'),
+      });
     }
   });
 
