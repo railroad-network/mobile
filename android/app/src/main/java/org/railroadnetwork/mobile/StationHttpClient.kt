@@ -1,0 +1,76 @@
+package org.railroadnetwork.mobile
+
+import com.facebook.react.modules.network.NetworkingModule
+import java.io.IOException
+import okhttp3.Headers
+import okhttp3.Interceptor
+import okhttp3.Response
+import okhttp3.ResponseBody
+import okio.Buffer
+import okio.BufferedSource
+import okio.ForwardingSource
+import okio.buffer
+
+private const val MAX_UNZIPPED_BYTES = 16L * 1024 * 1024
+
+/**
+ * Configures the requests behind React Native's `fetch`, which the app uses only
+ * for the station. The transport is plain HTTP, so whoever answers at the saved
+ * address chooses the reply, and these are the things `stationHttp.ts` cannot do
+ * from JavaScript. Call before React Native loads.
+ */
+internal fun installStationHttpRules() {
+  // Not OkHttpClientProvider: React Native also builds its Metro, WebSocket and
+  // image clients from it.
+  NetworkingModule.setCustomClientBuilder { builder ->
+    builder
+      .followRedirects(false)
+      .followSslRedirects(false)
+      // An application interceptor, so it sees the body after it is unzipped.
+      .addInterceptor(StationReplyGuard)
+  }
+}
+
+private object StationReplyGuard : Interceptor {
+  override fun intercept(chain: Interceptor.Chain): Response {
+    val response = chain.proceed(chain.request())
+    // React Native's fetch throws outside its promise on a status out of this
+    // range, which ends a release build.
+    if (response.code !in 200..599) {
+      response.close()
+      throw IOException("unusable HTTP status")
+    }
+    val body = response.body ?: return response
+    return response
+      .newBuilder()
+      // The app reads none of them, and React Native logs a malformed name.
+      .headers(Headers.Builder().build())
+      .body(CappedBody(body))
+      .build()
+  }
+}
+
+private class CappedBody(private val body: ResponseBody) : ResponseBody() {
+  private val capped =
+    object : ForwardingSource(body.source()) {
+        private var total = 0L
+
+        override fun read(sink: Buffer, byteCount: Long): Long {
+          val read = super.read(sink, byteCount)
+          if (read > 0) {
+            total += read
+            if (total > MAX_UNZIPPED_BYTES) {
+              throw IOException("reply too large")
+            }
+          }
+          return read
+        }
+      }
+      .buffer()
+
+  override fun contentType() = body.contentType()
+
+  override fun contentLength() = body.contentLength()
+
+  override fun source(): BufferedSource = capped
+}
