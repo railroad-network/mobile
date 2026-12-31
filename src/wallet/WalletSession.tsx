@@ -34,8 +34,8 @@ import {hasWallet, loadWallet, type Wallet} from './Wallet';
 import {WalletUnreadableError} from './walletFile';
 
 /**
- * How an unlock went. `unreadable`: the phone did not give up the stored wallet,
- * so the passphrase was never tried.
+ * How an unlock went. `unreadable`: no stored wallet was released to try the
+ * passphrase on.
  */
 export type UnlockResult = 'unlocked' | 'wrong-passphrase' | 'unreadable';
 

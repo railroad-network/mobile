@@ -214,8 +214,8 @@ describe('SecureStore', () => {
     expect(mock.setGenericPassword).toHaveBeenCalledTimes(1);
   });
 
-  // The fallback above turns on the library's own words for a keystore that is
-  // too weak, so an upgrade that rewords them has to be noticed here.
+  // The store's software fallback turns on the library's own words for a keystore
+  // that is too weak, so an upgrade that rewords them has to be noticed here.
   test('the library still words that refusal the way the fallback expects', () => {
     const source = readFileSync(
       require.resolve('react-native-keychain/package.json').replace(

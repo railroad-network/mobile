@@ -7,9 +7,9 @@
  * copy: it writes the other slot, reads that back, and only then removes the old
  * one.
  *
- * Two copies exist only after an interrupted change or a failed removal. Both
- * open with the same passphrase, because the passphrase is changed only once a
- * single copy is left.
+ * Two copies exist only after an interrupted change or a failed removal. A
+ * passphrase change leaves no second copy under the old passphrase: it starts
+ * only once a single copy is left.
  */
 import {SecureStoreKeys, type SecureStoreKey} from '../crypto/constants';
 import type {SecureStore} from '../crypto/SecureStore';
@@ -28,7 +28,7 @@ const OLD: Slot = {key: SecureStoreKeys.WALLET_FILE};
 /**
  * The order copies are read in, and so which one is kept. A copy that needs no
  * prompt comes first, since removing the phone's screen lock cannot destroy it.
- * The gated slot comes last, so a member who cancels is not asked again.
+ * The gated slot comes last: a cancelled prompt ends the search before it.
  */
 const SLOTS = [PLAIN, OLD, GATED];
 
@@ -46,8 +46,8 @@ export class WalletUnreadableError extends Error {
   }
 }
 
-// Android's codes for a prompt the member dismissed.
-const CANCELLED = /code: (10|13),/;
+// A prompt the member dismissed: Android's two codes, and iOS's message.
+const CANCELLED = /code: (10|13),|User canceled the operation/;
 
 async function occupied(store: SecureStore): Promise<Slot[]> {
   const present = await Promise.all(SLOTS.map(slot => store.has(slot.key)));
@@ -114,9 +114,10 @@ async function moveOutOfOldSlot(copy: Copy, store: SecureStore): Promise<Copy> {
 
 /**
  * The first copy that can be read and that `open` accepts, or `null` with none
- * stored. Each slot is read on its own, so one the OS will not release never
- * hides another. Rejects with what `open` rejected with, or with
- * {@link WalletUnreadableError} when nothing could be read.
+ * stored. Each slot is read on its own, so one the OS cannot release does not
+ * hide another; a prompt the member cancels ends the search. Rejects with what
+ * `open` rejected with, or with {@link WalletUnreadableError} when nothing could
+ * be read.
  */
 async function findCopy<T>(
   store: SecureStore,
@@ -172,7 +173,10 @@ export async function walletFileExists(store: SecureStore): Promise<boolean> {
   return (await occupied(store)).length > 0;
 }
 
-/** Whether the file opens only past the biometric gate. No prompt. */
+/**
+ * Whether the file opens only past the biometric gate. No prompt. A file still in
+ * the old slot reads as unlocked, because only reading it would tell.
+ */
 export async function isWalletFileLocked(store: SecureStore): Promise<boolean> {
   return (await store.has(GATED.key)) && !(await store.has(PLAIN.key));
 }
@@ -229,8 +233,8 @@ export function setWalletFileLock(locked: boolean, store: SecureStore): Promise<
 }
 
 /**
- * Replaces the stored file with `reseal`'s bytes, under the same lock. Returns
- * `false` with no file stored.
+ * Replaces the stored file with `reseal`'s bytes, under the same lock where it is
+ * known. Returns `false` with no file stored.
  */
 export function resealWalletFile<T>(
   store: SecureStore,

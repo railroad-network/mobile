@@ -1,7 +1,7 @@
 /**
  * A model of react-native-keychain 10.0.0 on Android, for tests of what happens
  * to a stored entry when a write is refused or the process dies part-way. The
- * rules it follows are read from the library's Kotlin:
+ * rules it follows are the library's and the Android keystore's:
  *   - one keystore key per service; a write or read whose gate differs from the
  *     key's deletes the key and makes a new one before anything else;
  *   - a new gated key needs a secure lock screen;
@@ -45,7 +45,7 @@ export function createKeychainModel() {
       model.secureHardware = true;
       model.resetRefused.clear();
     },
-    /** A fresh process: nothing is dead, and no recent authentication. */
+    /** A later launch: nothing is dead, and the last authentication has lapsed. */
     boot(): void {
       model.dead = false;
       model.killAt = Infinity;

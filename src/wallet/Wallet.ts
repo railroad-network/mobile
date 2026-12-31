@@ -313,10 +313,10 @@ export async function hasWallet(
 }
 
 /**
- * Re-encrypts the stored wallet under `newPassphrase` (T1.2.8 change passphrase).
+ * Re-encrypts the stored wallet under `newPassphrase` (change passphrase).
  * The `oldPassphrase` is verified first by opening the wallet — a wrong old
  * passphrase rejects with the FFI wallet error and nothing is written. The new
- * bytes keep the biometric gate the stored file has. A `newPassphrase` below
+ * bytes keep the biometric gate the stored file has, where the OS reports it. A `newPassphrase` below
  * {@link MIN_PASSPHRASE_LENGTH} is refused ({@link WeakPassphraseError}). It
  * re-writes the same identity, so it does not take the overwrite guard.
  */
@@ -344,7 +344,7 @@ export async function isBiometricUnlockOn(
 }
 
 /**
- * Turns biometric unlock on or off (T1.2.8), keeping the *unchanged* encrypted
+ * Turns biometric unlock on or off, keeping the *unchanged* encrypted
  * wallet bytes. A rejection leaves the wallet openable. Reading the current
  * bytes may itself prompt for biometrics if they are gated.
  */

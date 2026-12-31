@@ -1,5 +1,5 @@
 /**
- * Local device preferences (T1.2.8): the user's chosen nickname. It is
+ * Local device preferences: the user's chosen nickname. It is
  * device-local and non-secret — it never leaves the phone. Persisted through
  * {@link SecureStore} (the app's one persistence backend) as JSON, without a
  * biometric gate.

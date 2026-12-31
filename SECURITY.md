@@ -67,7 +67,7 @@ lock is on still leaves that phone unable to open the wallet, and the app says s
 where the lock is turned on. Two gaps remain on iOS. Rewriting an entry deletes
 it before adding it, so an app killed in the middle of a passphrase change can
 lose the stored wallet. And iOS does not report whether a wallet stored by an
-earlier build was locked: it stays where it is until a change, and a passphrase
-change then stores it without the lock.
+earlier build was locked: it stays where it is until a change, the Settings
+switch reads off for it, and a passphrase change stores it without the lock.
 
 Thank you for helping keep Railroad Network and its users safe.
