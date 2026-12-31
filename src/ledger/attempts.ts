@@ -10,7 +10,7 @@ import {confirmRefusal, RecordUnverifiedError, type VerifiedProposal} from '../w
 import type {Wallet} from '../wallet/Wallet';
 import {formatCommons, shortAddress} from './format';
 import type {Transaction} from './types';
-import type {WriteResult} from './useLedger';
+import type {WriteErrorKind, WriteResult} from './useLedger';
 
 /** How long, in seconds, a freshly-sent proposal stays valid before auto-cancel. */
 const PROPOSAL_EXPIRY_SECS = 24 * 3600;
@@ -32,8 +32,21 @@ interface Confirmation extends SignedBytes {
   confirmedAt: number;
 }
 
+/** Names one unanswered payment, so that checking on it cannot become a new one. */
+export interface PaymentHandle {
+  stationAddress: string;
+  id: string;
+}
+
+export type PayResult =
+  | {ok: true; id: string; repeat: boolean}
+  | {ok: false; error: WriteErrorKind; message: string; unanswered?: PaymentHandle};
+
 const unansweredByStation = new Map<string, Payment>();
 const unansweredByProposal = new Map<string, Confirmation>();
+/** Ids of payments the station turned out to hold, whichever screen found out. */
+const arrived = new Set<string>();
+const sendingByStation = new Map<string, {requestKey: string; result: Promise<PayResult>}>();
 
 type Answer = {kind: 'held'} | {kind: 'refused'; message: string} | {kind: 'no-answer'};
 
@@ -85,17 +98,58 @@ export interface PaymentRequest {
   amountCenti: number;
   memo: string | undefined;
   listingIdHex?: string;
+  /** Set when the member is checking on an unanswered payment of this request. */
+  checking?: PaymentHandle;
 }
 
-export async function payOnce(
+export function payOnce(
+  client: StationClient,
+  wallet: Wallet,
+  request: PaymentRequest,
+  onHeld: (row: Transaction) => Promise<void>,
+): Promise<PayResult> {
+  const {receiverAddress, amountCenti, memo, listingIdHex, checking} = request;
+  const key = client.stationAddress;
+  const requestKey = JSON.stringify([receiverAddress, amountCenti, memo?.trim() ?? '', listingIdHex]);
+  if (checking !== undefined && arrived.has(checking.id)) {
+    return Promise.resolve({ok: true, id: checking.id, repeat: true});
+  }
+  if (checking !== undefined && checking.stationAddress !== key) {
+    return Promise.resolve({
+      ok: false,
+      error: 'other-station',
+      message:
+        'That payment went to your other station and may still go through there. Press again only to send one through this station too.',
+    });
+  }
+  // A second press while the first is in flight must not sign a second record.
+  const sending = sendingByStation.get(key);
+  if (sending !== undefined) {
+    return sending.requestKey === requestKey
+      ? sending.result
+      : Promise.resolve({
+          ok: false,
+          error: 'earlier-no-answer',
+          message: 'Another payment is still being sent, so this one was not. Try again shortly.',
+          unanswered: checking,
+        });
+  }
+  const result = settleAndSubmit(client, wallet, request, requestKey, onHeld).finally(() =>
+    sendingByStation.delete(key),
+  );
+  sendingByStation.set(key, {requestKey, result});
+  return result;
+}
+
+async function settleAndSubmit(
   client: StationClient,
   wallet: Wallet,
   {receiverAddress, amountCenti, memo, listingIdHex}: PaymentRequest,
+  requestKey: string,
   onHeld: (row: Transaction) => Promise<void>,
-): Promise<WriteResult<{id: string; repeat: boolean}>> {
+): Promise<PayResult> {
   const key = client.stationAddress;
   const now = Math.floor(Date.now() / 1000);
-  const requestKey = JSON.stringify([receiverAddress, amountCenti, memo?.trim() ?? '', listingIdHex]);
   let payment = unansweredByStation.get(key);
   const repeat = payment?.requestKey === requestKey && now < (payment.row.expiresAt ?? 0);
 
@@ -113,6 +167,7 @@ export async function payOnce(
     }
     unansweredByStation.delete(key);
     if (held) {
+      arrived.add(payment.row.id);
       await onHeld(payment.row);
       const {amountCenti: earlier, counterparty} = payment.row;
       return {
@@ -169,14 +224,14 @@ export async function payOnce(
       error: 'no-answer',
       message:
         'Your station didn’t answer, so this may have gone through. Checking again can’t send it twice.',
+      unanswered: {stationAddress: key, id: row.id},
     };
   }
-  if (unansweredByStation.get(key) === payment) {
-    unansweredByStation.delete(key);
-  }
+  unansweredByStation.delete(key);
   if (answer.kind === 'refused') {
     return {ok: false, error: 'refused', message: answer.message};
   }
+  arrived.add(row.id);
   await onHeld(row);
   return {ok: true, id: row.id, repeat};
 }
@@ -193,6 +248,8 @@ export async function confirmOnce(
     if (refusal !== undefined) {
       throw new RecordUnverifiedError(refusal);
     }
+    // Read before signing, so a station out of reach is "not sent", not unanswered.
+    await client.transactions(wallet.address);
     const {payloadBytes, signature} = await createConfirmation(wallet, v.id, confirmedAt);
     confirmation = {payloadBytes, signature, confirmedAt};
     unansweredByProposal.set(v.id, confirmation);
@@ -226,4 +283,6 @@ export function isConfirmationUnanswered(proposalId: string): boolean {
 export function clearAttempts(): void {
   unansweredByStation.clear();
   unansweredByProposal.clear();
+  arrived.clear();
+  sendingByStation.clear();
 }

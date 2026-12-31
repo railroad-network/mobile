@@ -81,4 +81,4 @@ export {
   type WriteErrorKind,
   type WriteResult,
 } from './useLedger';
-export {isConfirmationUnanswered} from './attempts';
+export {isConfirmationUnanswered, type PaymentHandle} from './attempts';

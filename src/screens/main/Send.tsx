@@ -44,6 +44,7 @@ import {
   useConnectivity,
   useIdentity,
   useSendProposal,
+  type PaymentHandle,
   type WriteErrorKind,
 } from '../../ledger';
 import {useWalletSession} from '../../wallet/WalletSession';
@@ -59,6 +60,7 @@ interface SendFailure {
   error?: WriteErrorKind;
   text: string;
   payment: string;
+  waitingOn?: PaymentHandle;
 }
 
 function paymentKey(receiver: string, amountCenti: number, memo: string): string {
@@ -105,7 +107,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   const recipientLabel = recipient.trim().length > 0 ? shortAddress(recipient.trim()) : 'this neighbour';
   const unanswered = failure?.error === 'no-answer' || failure?.error === 'earlier-no-answer';
   const sameAsFailed = failure?.payment === paymentKey(recipient.trim(), amountCenti, memo);
-  const isRecheck = failure?.error === 'no-answer' && sameAsFailed;
+  const checking = sameAsFailed ? failure?.waitingOn : undefined;
 
   function resetFlow() {
     setStep('recipient');
@@ -165,7 +167,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
     setFailure(null);
     // The wallet is already unlocked for the session (the lock screen handled
     // that), so signing and sending happen with no further prompt.
-    const result = await sendProposal(addr, amountCenti, memo);
+    const result = await sendProposal(addr, amountCenti, memo, checking);
     setBusy(false);
     if (result.ok) {
       setSentId(result.id);
@@ -175,7 +177,12 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
     }
     // Online-only: a payment that could not reach the station is not queued for
     // later — the user is told plainly and can retry when connected.
-    setFailure({error: result.error, text: failureText(result), payment});
+    setFailure({
+      error: result.error,
+      text: failureText(result),
+      payment,
+      waitingOn: result.unanswered,
+    });
   }
 
   // --- Rendering ------------------------------------------------------------
@@ -332,7 +339,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
           fullWidth
           loading={busy}
           onPress={submitSend}>
-          {isRecheck ? 'Check again' : 'Sign & propose'}
+          {checking !== undefined ? 'Check again' : 'Sign & propose'}
         </Button>
       </ScrollView>
     );
@@ -392,6 +399,7 @@ function failureText({error, message}: {error: WriteErrorKind; message: string})
     case 'no-answer':
     case 'earlier-no-answer':
     case 'earlier-payment':
+    case 'other-station':
       return message;
     default:
       return `Couldn’t send: ${message}`;

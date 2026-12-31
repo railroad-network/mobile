@@ -138,7 +138,10 @@ function Probe() {
 
 let stations = 0;
 
+let signedBefore = 0;
+
 beforeEach(() => {
+  signedBefore = mockSignatures;
   mockStation.stationAddress = `rrn1station${++stations}`;
   mockStation.payments.clear();
   mockStation.confirmations.clear();
@@ -278,6 +281,61 @@ test('a changed payment replaces an earlier one that never arrived', async () =>
     expect(await send('rrn1maria', 700, 'grain')).toMatchObject({ok: true, repeat: false});
   });
   expect([...mockStation.payments.values()]).toEqual([700]);
+});
+
+const firstPress = async () => {
+  const result = await pay();
+  if (result.ok || result.unanswered === undefined) {
+    throw new Error('expected an unanswered payment');
+  }
+  return result.unanswered;
+};
+
+test('checking on a payment another screen has settled does not pay again', async () => {
+  mockStation.loseReplies = 1;
+  await act(async () => {
+    const checking = await firstPress();
+    expect(await send('rrn1sam', 900, 'eggs')).toMatchObject({error: 'earlier-payment'});
+    expect(await send('rrn1maria', 500, 'grain', checking)).toMatchObject({ok: true, repeat: true});
+  });
+  expect([...mockStation.payments.values()]).toEqual([500]);
+});
+
+test('checking after a change of station signs nothing', async () => {
+  mockStation.loseReplies = 1;
+  let checking!: Awaited<ReturnType<typeof firstPress>>;
+  await act(async () => {
+    checking = await firstPress();
+  });
+  mockStation.stationAddress = 'rrn1elsewhere';
+  await act(async () => {
+    expect(await send('rrn1maria', 500, 'grain', checking)).toMatchObject({
+      ok: false,
+      error: 'other-station',
+    });
+  });
+  expect(mockStation.submitted).toHaveLength(1);
+});
+
+test('presses that overlap send one record', async () => {
+  mockStation.loseReplies = 1;
+  await act(async () => {
+    const [first, second, other] = await Promise.all([pay(), pay(), send('rrn1sam', 900, 'eggs')]);
+    expect(second).toEqual(first);
+    expect(other).toMatchObject({ok: false, error: 'earlier-no-answer'});
+    expect(await pay()).toMatchObject({ok: true});
+  });
+  expect(mockStation.payments.size).toBe(1);
+  expect(new Set(mockStation.submitted).size).toBe(1);
+});
+
+test('a confirmation is not signed while the station cannot be reached', async () => {
+  mockStation.down = true;
+  await act(async () => {
+    expect(await confirm(incoming())).toMatchObject({ok: false, error: 'unreachable'});
+  });
+  expect(mockStation.submitted).toEqual([]);
+  expect(mockSignatures).toBe(signedBefore);
 });
 
 describe('a day later', () => {

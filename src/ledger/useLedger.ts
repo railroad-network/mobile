@@ -72,7 +72,13 @@ import {
 } from '../wallet/verifiedRecord';
 import {createSignedVouch} from '../wallet/vouch';
 import {saveVouchNickname} from '../wallet/vouchNicknames';
-import {confirmOnce, payOnce, type PaymentRequest} from './attempts';
+import {
+  confirmOnce,
+  payOnce,
+  type PaymentHandle,
+  type PaymentRequest,
+  type PayResult,
+} from './attempts';
 import {applyDecisions, recordDecision, type Decision} from './decisions';
 import {shortAddress} from './format';
 import {addToOutbox, getOutbox} from './outbox';
@@ -1035,9 +1041,11 @@ export type WriteErrorKind =
   /** An earlier payment turned out to have arrived, so the new one was not sent. */
   | 'earlier-payment'
   /** An earlier payment is still unanswered, so the new one was not sent. */
-  | 'earlier-no-answer';
+  | 'earlier-no-answer'
+  /** The payment being checked went to a station that is no longer active. */
+  | 'other-station';
 
-function usePay(): (request: PaymentRequest) => Promise<WriteResult<{id: string; repeat: boolean}>> {
+function usePay(): (request: PaymentRequest) => Promise<PayResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
@@ -1078,10 +1086,12 @@ export function useSendProposal(): (
   receiverAddress: string,
   amountCenti: number,
   memo: string | undefined,
-) => Promise<WriteResult<{id: string; repeat: boolean}>> {
+  checking?: PaymentHandle,
+) => Promise<PayResult> {
   const pay = usePay();
   return useCallback(
-    (receiverAddress, amountCenti, memo) => pay({receiverAddress, amountCenti, memo}),
+    (receiverAddress, amountCenti, memo, checking) =>
+      pay({receiverAddress, amountCenti, memo, checking}),
     [pay],
   );
 }
@@ -1118,11 +1128,13 @@ export function useSettleAgreement(): (args: {
   providerAddress: string;
   amountCenti: number;
   listingIdHex: string;
-}) => Promise<WriteResult<{id: string}>> {
+  checking?: PaymentHandle;
+}) => Promise<PayResult> {
   const pay = usePay();
   return useCallback(
-    ({inquiryId, listingTitle, providerAddress, amountCenti, listingIdHex}) =>
+    ({inquiryId, listingTitle, providerAddress, amountCenti, listingIdHex, checking}) =>
       pay({
+        checking,
         receiverAddress: providerAddress,
         amountCenti,
         memo: inquiryMemo(inquiryId, listingTitle),

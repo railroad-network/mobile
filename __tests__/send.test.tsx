@@ -163,7 +163,7 @@ test('the happy path signs, sends, and shows success — no passphrase re-prompt
   await press(button(r, 'Sign & propose'));
 
   // Sent with the positive (sender-pays) amount to the receiver.
-  expect(mockSendProposal).toHaveBeenCalledWith('rrn1receiver', 350, '');
+  expect(mockSendProposal).toHaveBeenCalledWith('rrn1receiver', 350, '', undefined);
   expect(hasText(r, 'Payment proposed')).toBe(true);
 });
 
@@ -187,6 +187,7 @@ test('an unanswered send says it may have gone through and offers to check', asy
     ok: false,
     error: 'no-answer',
     message: 'This may have gone through.',
+    unanswered: {stationAddress: 'rrn1station', id: 'tx-1'},
   });
   const r = await renderSend();
   await toReview(r);
@@ -194,11 +195,20 @@ test('an unanswered send says it may have gone through and offers to check', asy
   expect(hasText(r, 'No answer from your station')).toBe(true);
   expect(hasText(r, 'This may have gone through.')).toBe(true);
   expect(hasText(r, 'not sent')).toBe(false);
-  expect(button(r, 'Check again')).toBeTruthy();
+  await press(button(r, 'Check again'));
+  expect(mockSendProposal).toHaveBeenLastCalledWith('rrn1receiver', 350, '', {
+    stationAddress: 'rrn1station',
+    id: 'tx-1',
+  });
 });
 
 test('a changed payment after no answer says the earlier one may still go through', async () => {
-  mockSendProposal.mockResolvedValue({ok: false, error: 'no-answer', message: 'No reply.'});
+  mockSendProposal.mockResolvedValue({
+    ok: false,
+    error: 'no-answer',
+    message: 'No reply.',
+    unanswered: {stationAddress: 'rrn1station', id: 'tx-1'},
+  });
   const r = await renderSend();
   await toReview(r);
   await press(button(r, 'Sign & propose'));
