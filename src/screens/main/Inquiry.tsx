@@ -192,6 +192,7 @@ function SettleAction({theme, thread}: {theme: Theme; thread: StationInquiryThre
   const {data: activity} = useActivity();
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const [unanswered, setUnanswered] = useState(false);
 
   const memo = inquiryMemo(thread.inquiry_id, thread.listing_title);
   const paid = (activity ?? []).find(tx => tx.memo === memo && tx.state !== 'cancelled');
@@ -213,6 +214,7 @@ function SettleAction({theme, thread}: {theme: Theme; thread: StationInquiryThre
     });
     setSending(false);
     if (!result.ok) {
+      setUnanswered(result.error === 'no-answer');
       setError(result.message ?? (isRequest ? 'Could not send the request.' : 'Could not send the payment.'));
     }
     // On success the enqueued pending transaction makes `paid` truthy on the next
@@ -251,9 +253,11 @@ function SettleAction({theme, thread}: {theme: Theme; thread: StationInquiryThre
   return (
     <View style={{gap: theme.spacing.sm}}>
       <Button fullWidth onPress={onSend} loading={sending} disabled={sending}>
-        {isRequest
-          ? `Request ${formatCommons(requestedCenti)} from the provider`
-          : `Send ${formatCommons(priceCenti)} payment`}
+        {unanswered
+          ? 'Check again'
+          : isRequest
+            ? `Request ${formatCommons(requestedCenti)} from the provider`
+            : `Send ${formatCommons(priceCenti)} payment`}
       </Button>
       {error !== undefined && (
         <Text variant="caption" color={theme.colors.danger}>

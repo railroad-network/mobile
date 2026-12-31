@@ -44,6 +44,7 @@ import {
   useConnectivity,
   useIdentity,
   useSendProposal,
+  type WriteErrorKind,
 } from '../../ledger';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {useTheme, type Theme} from '../../theme';
@@ -53,6 +54,23 @@ import type {MainTabScreenProps} from '../../navigation/types';
 const MEMO_MAX = 200;
 
 type Step = 'recipient' | 'amount' | 'review' | 'success';
+
+interface SendFailure {
+  error?: WriteErrorKind;
+  text: string;
+  payment: string;
+}
+
+function paymentKey(receiver: string, amountCenti: number, memo: string): string {
+  return JSON.stringify([receiver, amountCenti, memo.trim()]);
+}
+
+const FAILURE_TITLES: Partial<Record<WriteErrorKind, string>> = {
+  'no-answer': 'No answer from your station',
+  'earlier-no-answer': 'No answer from your station',
+  refused: 'Payment refused',
+  'earlier-payment': 'Your earlier payment went through',
+};
 
 export function Send({navigation}: MainTabScreenProps<'Send'>) {
   const theme = useTheme();
@@ -73,17 +91,21 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   const [amountError, setAmountError] = useState<string | null>(null);
 
   // Submit step.
-  const [sendError, setSendError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<SendFailure | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Result of a completed send, for the success screen.
   const [sentId, setSentId] = useState('');
+  const [sentOnRepeat, setSentOnRepeat] = useState(false);
 
   const parsed = parseCommons(amount);
   const amountCenti = 'centi' in parsed ? parsed.centi : 0;
   const availableAfter = (balance?.centi ?? 0) - amountCenti;
   const insufficient = balance !== undefined && amountCenti > balance.centi;
   const recipientLabel = recipient.trim().length > 0 ? shortAddress(recipient.trim()) : 'this neighbour';
+  const unanswered = failure?.error === 'no-answer' || failure?.error === 'earlier-no-answer';
+  const sameAsFailed = failure?.payment === paymentKey(recipient.trim(), amountCenti, memo);
+  const isRecheck = failure?.error === 'no-answer' && sameAsFailed;
 
   function resetFlow() {
     setStep('recipient');
@@ -93,8 +115,9 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
     setMemo('');
     setRecipientError(null);
     setAmountError(null);
-    setSendError(null);
+    setFailure(null);
     setSentId('');
+    setSentOnRepeat(false);
   }
 
   // --- Step transitions -----------------------------------------------------
@@ -131,30 +154,28 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
       return;
     }
     const addr = recipient.trim();
+    const payment = paymentKey(addr, amountCenti, memo);
     // Authoritative self-send guard against the *real* wallet address (the
     // recipient step only knows the displayed identity).
     if (wallet !== null && wallet.address === addr) {
-      setSendError('That’s your own address — you can’t pay yourself.');
+      setFailure({text: 'That’s your own address — you can’t pay yourself.', payment});
       return;
     }
     setBusy(true);
-    setSendError(null);
+    setFailure(null);
     // The wallet is already unlocked for the session (the lock screen handled
     // that), so signing and sending happen with no further prompt.
     const result = await sendProposal(addr, amountCenti, memo);
     setBusy(false);
     if (result.ok) {
       setSentId(result.id);
+      setSentOnRepeat(result.repeat);
       setStep('success');
       return;
     }
     // Online-only: a payment that could not reach the station is not queued for
     // later — the user is told plainly and can retry when connected.
-    setSendError(
-      result.error === 'unreachable'
-        ? 'Couldn’t reach your station. Connect to it and try again.'
-        : `Couldn’t send: ${result.message}`,
-    );
+    setFailure({error: result.error, text: failureText(result), payment});
   }
 
   // --- Rendering ------------------------------------------------------------
@@ -296,9 +317,13 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
             Connect to your station to send this payment.
           </Banner>
         )}
-        {sendError !== null && (
-          <Banner variant="danger" title="Payment not sent">
-            {sendError}
+        {failure !== null && (
+          <Banner
+            variant={unanswered ? 'warning' : 'danger'}
+            title={(failure.error && FAILURE_TITLES[failure.error]) ?? 'Payment not sent'}>
+            {unanswered && !sameAsFailed
+              ? 'Your earlier payment may still go through. Your station is asked about it before this one is sent.'
+              : failure.text}
           </Banner>
         )}
         <Button
@@ -307,7 +332,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
           fullWidth
           loading={busy}
           onPress={submitSend}>
-          Sign &amp; propose
+          {isRecheck ? 'Check again' : 'Sign & propose'}
         </Button>
       </ScrollView>
     );
@@ -322,6 +347,11 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
           Waiting for {recipientLabel} to confirm. Once they do, a dispute window opens before it
           settles.
         </Text>
+        {sentOnRepeat && (
+          <Text variant="body" color={theme.colors.textSecondary} style={styles.centered}>
+            This is the same payment as your earlier try, so it was sent only once.
+          </Text>
+        )}
         <Card style={styles.qrCard}>
           {sentId.length > 0 && (
             <View style={styles.qrFrame}>
@@ -354,6 +384,19 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   );
 }
 
+
+function failureText({error, message}: {error: WriteErrorKind; message: string}): string {
+  switch (error) {
+    case 'unreachable':
+      return 'Couldn’t reach your station. Connect to it and try again.';
+    case 'no-answer':
+    case 'earlier-no-answer':
+    case 'earlier-payment':
+      return message;
+    default:
+      return `Couldn’t send: ${message}`;
+  }
+}
 
 /** A label / value row inside a review card. */
 function Row({theme, label, children}: {theme: Theme; label: string; children: React.ReactNode}) {

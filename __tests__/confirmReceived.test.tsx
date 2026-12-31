@@ -228,6 +228,20 @@ test('a confirm that cannot reach the station surfaces a failure and stays on th
   expect(hasText(r, 'You confirmed receipt')).toBe(false);
 });
 
+test('an unanswered confirm offers to check again, and nothing that says it did not happen', async () => {
+  mockVerified.data = verifiedProposal({amountCenti: -2000});
+  mockConfirmProposal.mockResolvedValue({ok: false, error: 'no-answer', message: 'No reply.'});
+  const r = await renderScreen();
+  await press(button(r, 'Pay 20.00'));
+  expect(hasText(r, 'may have gone through')).toBe(true);
+  expect(hasText(r, 'Not confirmed')).toBe(false);
+  expect(buttons(r, 'Decline')).toHaveLength(0);
+
+  mockConfirmProposal.mockResolvedValue({ok: true});
+  await press(button(r, 'Check again'));
+  expect(hasText(r, 'You agreed to pay')).toBe(true);
+});
+
 // --- payment requests -------------------------------------------------------
 
 test('a payment request reads as a request the member pays', async () => {

@@ -66,7 +66,7 @@ const mockSettle = jest.fn(
     providerAddress: string;
     amountCenti: number;
     listingIdHex: string;
-  }) => ({ok: true, id: 'tx1'}) as const,
+  }): Promise<{ok: boolean; id?: string; error?: string; message?: string}> => ({ok: true, id: 'tx1'}),
 );
 const mockActivity: {data: {memo?: string; state: string}[]} = {data: []};
 jest.mock('../src/ledger', () => ({
@@ -330,6 +330,16 @@ test('the buyer settles an agreed inquiry with a one-tap payment', async () => {
     amountCenti: 4300,
     listingIdHex: 'l1',
   });
+});
+
+test('an unanswered payment offers to check again', async () => {
+  mockSession.wallet = {address: BUYER};
+  mockThread.data = thread({state: 'closed', outcome: 'agreed', final_price_centi: 4300, closed_at: NOW + 100});
+  mockSettle.mockResolvedValueOnce({ok: false, error: 'no-answer', message: 'It may have gone through.'});
+  const r = await render();
+  await press(button(r, 'Send 43.00 payment'));
+  expect(hasText(r, 'It may have gone through.')).toBe(true);
+  expect(button(r, 'Check again')).toBeTruthy();
 });
 
 test('the settle button is withheld once a payment for the inquiry exists', async () => {

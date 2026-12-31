@@ -22,13 +22,9 @@ const mockStation = {
   payments: new Map<string, number>(),
   confirmations: new Map<string, string>(),
   submitted: [] as string[],
-  /** The station cannot be reached at all. */
   down: false,
-  /** How many of the next writes are admitted with the reply lost. */
   loseReplies: 0,
-  /** How many of the next writes never arrive. */
   loseRequests: 0,
-  /** Set to make the station refuse every write. */
   refusal: null as string | null,
 
   async nextNonce() {
@@ -211,4 +207,102 @@ test('pressing again after a lost confirmation reply reports the confirmation', 
     expect(await confirm(proposal)).toMatchObject({ok: true});
   });
   expect(new Set(mockStation.submitted).size).toBe(1);
+});
+
+test('a payment that never arrived is sent by the next press', async () => {
+  mockStation.loseRequests = 1;
+  await act(async () => {
+    expect(await pay()).toMatchObject({ok: false, error: 'no-answer'});
+    expect(await pay()).toMatchObject({ok: true, repeat: true});
+  });
+  expect(mockStation.payments.size).toBe(1);
+  expect(new Set(mockStation.submitted).size).toBe(1);
+});
+
+test('nothing is signed or sent while the station cannot be reached', async () => {
+  mockStation.down = true;
+  await act(async () => {
+    expect(await pay()).toMatchObject({ok: false, error: 'unreachable'});
+  });
+  expect(mockStation.submitted).toEqual([]);
+});
+
+test('a refusal is reported as one, and the next press signs afresh', async () => {
+  mockStation.refusal = 'below the debt floor';
+  await act(async () => {
+    expect(await pay()).toEqual({ok: false, error: 'refused', message: 'below the debt floor'});
+    mockStation.refusal = null;
+    expect(await pay()).toMatchObject({ok: true, repeat: false});
+  });
+  expect(new Set(mockStation.submitted).size).toBe(2);
+});
+
+test('a refusal the station cannot be asked about stays unanswered', async () => {
+  mockStation.refusal = 'duplicate proposal';
+  const asked = jest
+    .spyOn(mockStation, 'signedRecord')
+    .mockRejectedValueOnce(new StationClientError('unreachable', 'Aborted'));
+  await act(async () => {
+    expect(await pay()).toMatchObject({ok: false, error: 'no-answer'});
+  });
+  asked.mockRestore();
+});
+
+test('a changed payment waits for the earlier one to be settled', async () => {
+  mockStation.loseReplies = 1;
+  await act(async () => {
+    await pay();
+    mockStation.down = true;
+    expect(await send('rrn1maria', 700, 'grain')).toMatchObject({
+      ok: false,
+      error: 'earlier-no-answer',
+    });
+    mockStation.down = false;
+    expect(await send('rrn1maria', 700, 'grain')).toMatchObject({
+      ok: false,
+      error: 'earlier-payment',
+    });
+  });
+  expect([...mockStation.payments.values()]).toEqual([500]);
+
+  await act(async () => {
+    expect(await send('rrn1maria', 700, 'grain')).toMatchObject({ok: true});
+  });
+  expect([...mockStation.payments.values()]).toEqual([500, 700]);
+});
+
+test('a changed payment replaces an earlier one that never arrived', async () => {
+  mockStation.loseRequests = 1;
+  await act(async () => {
+    await pay();
+    expect(await send('rrn1maria', 700, 'grain')).toMatchObject({ok: true, repeat: false});
+  });
+  expect([...mockStation.payments.values()]).toEqual([700]);
+});
+
+describe('a day later', () => {
+  const later = () => jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 25 * 3600 * 1000);
+
+  afterEach(() => jest.restoreAllMocks());
+
+  test('an unanswered payment that arrived is reported, not sent again', async () => {
+    mockStation.loseReplies = 1;
+    await act(async () => {
+      await pay();
+      later();
+      expect(await pay()).toMatchObject({ok: false, error: 'earlier-payment'});
+    });
+    expect(mockStation.payments.size).toBe(1);
+  });
+
+  test('an unanswered confirmation is still presented as it was signed', async () => {
+    const proposal = incoming();
+    mockStation.loseReplies = 1;
+    await act(async () => {
+      await confirm(proposal);
+      later();
+      expect(await confirm(proposal)).toEqual({ok: true});
+    });
+    expect(new Set(mockStation.submitted).size).toBe(1);
+  });
 });

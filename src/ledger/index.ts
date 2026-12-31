@@ -78,5 +78,7 @@ export {
   useVouchCounts,
   useVouches,
   type Connectivity,
+  type WriteErrorKind,
   type WriteResult,
 } from './useLedger';
+export {isConfirmationUnanswered} from './attempts';
