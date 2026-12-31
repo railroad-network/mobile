@@ -13,6 +13,7 @@ export {
   formatSignedCommons,
   parseCommons,
   parseOfferCommons,
+  ungroupAmount,
   relativeTime,
   shortAddress,
   MINUS,

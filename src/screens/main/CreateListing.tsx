@@ -34,7 +34,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Amount, Badge, Banner, Button, Card, Field, ScreenHeader, Text} from '../../components';
 import {parseCommons} from '../../ledger';
-import {formatCommonsMagnitude} from '../../ledger/format';
+import {formatCommonsMagnitude, ungroupAmount} from '../../ledger/format';
 import {
   CATEGORIES,
   SURFACES,
@@ -328,7 +328,7 @@ function formStateFromDetail(d: StationListingDetail): FormState {
     title: d.title,
     description: d.description,
     category: d.category,
-    amountText: centi === 0 ? '' : formatCommonsMagnitude(centi).replace(/,/g, ''),
+    amountText: centi === 0 ? '' : ungroupAmount(formatCommonsMagnitude(centi)),
     isSubsidy: centi < 0,
     negotiable: d.negotiable,
     availabilityStatus: d.availability.status,

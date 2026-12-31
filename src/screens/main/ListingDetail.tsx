@@ -40,7 +40,13 @@ import {
   Identicon,
   Text,
 } from '../../components';
-import {dayLabel, formatCommons, parseOfferCommons, shortAddress} from '../../ledger';
+import {
+  dayLabel,
+  formatCommons,
+  parseOfferCommons,
+  shortAddress,
+  ungroupAmount,
+} from '../../ledger';
 import {
   bandVariant,
   cadenceLabel,
@@ -261,7 +267,7 @@ function InquireAction({
       />
       <Field
         label="Your offer (optional)"
-        placeholder={`e.g. ${formatCommons(listing.amount_centi)}`}
+        placeholder={`e.g. ${ungroupAmount(formatCommons(listing.amount_centi))}`}
         value={offerText}
         onChangeText={setOfferText}
         keyboardType="numbers-and-punctuation"

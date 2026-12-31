@@ -165,3 +165,19 @@ test('saving with nothing changed is refused without a round trip', async () => 
   expect(hasText(r, 'You haven’t changed anything yet.')).toBe(true);
   expect(mockEdit).not.toHaveBeenCalled();
 });
+
+test('a four-figure price pre-fills in a form that saves unchanged', async () => {
+  mockListing.amount_centi = 123400;
+  try {
+    const r = await render();
+    await advance(r); // description → pricing
+    const amount = r.root.find(n => n.props.accessibilityLabel === 'Amount');
+    expect(amount.props.value).toBe('1234.00');
+    await advance(r); // pricing → availability
+    await advance(r); // availability → review
+    await press(pressable(r, 'Save changes'));
+    expect(hasText(r, 'You haven’t changed anything yet.')).toBe(true);
+  } finally {
+    mockListing.amount_centi = 350;
+  }
+});

@@ -57,6 +57,14 @@ export function formatSignedCommons(centi: number): string {
 }
 
 /**
+ * Drops the thousands grouping from a formatted amount, for text a field shows
+ * or pre-fills: the parsers below refuse grouped input.
+ */
+export function ungroupAmount(formatted: string): string {
+  return formatted.replace(/,/g, '');
+}
+
+/**
  * Parses a user-typed Commons amount (e.g. `"3.50"`) into unsigned integer
  * centi, or returns an error message: `"3.5"` → `350`, `"3.50"` → `350`, `"3"`
  * → `300`; at most two decimal places (`"3.001"` is rejected). A comma and a
@@ -90,7 +98,7 @@ const AMOUNT_DIGITS = /^\d+([.,]\d+)?$/;
 
 /** The offer field's message for anything that is not an amount. */
 export const OFFER_INVALID =
-  'Enter an amount in Commons, like 4 or 4.50, without thousands separators';
+  'Enter an amount in Commons, like 4.50 or 4,50, without thousands separators';
 
 /** The offer field's message for a negative offer on a listing that isn't a subsidy. */
 export const OFFER_NEGATIVE_REFUSED = 'Offers on this listing can’t be negative.';
