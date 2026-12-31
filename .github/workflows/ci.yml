@@ -293,12 +293,17 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # A debug build with no Metro loads the bundle from its assets, so this
+      # puts the network probe in the app's place without a second native build.
+      - name: Bundle the network probe
+        run: |
+          mkdir -p android/app/src/main/assets
+          yarn react-native bundle --platform android --dev false \
+            --entry-file ci/networkProbe.js \
+            --bundle-output android/app/src/main/assets/index.android.bundle
       # Jetifier is obsolete on current React Native (AndroidX is the
       # default; the CLI no longer exposes a --no-jetifier flag).
-      # Smoke build only (compiles + installs on a booted emulator, does not
-      # exercise the app) — mirrors the ios-build scope; full E2E/screenshot
-      # testing is out of scope here (M1.2, via Maestro).
-      - name: Run yarn android --no-packager on emulator
+      - name: Run the network probe on the emulator
         uses: reactivecircus/android-emulator-runner@v2
         env:
           # Gradle reads ORG_GRADLE_PROJECT_* as project properties. Constrains
@@ -310,7 +315,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
-          script: yarn android --no-packager
+          script: ci/networkProbe.sh
 
   gate:
     name: gate

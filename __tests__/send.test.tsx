@@ -17,6 +17,8 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
 import {Send} from '../src/screens/main/Send';
+import {asWriteError} from '../src/ledger/useLedger';
+import {StationClientError} from '../src/network/StationClient';
 
 // --- Mocks ------------------------------------------------------------------
 
@@ -135,6 +137,15 @@ test('paying your own address is blocked', async () => {
   expect(hasText(r, 'your own address')).toBe(true);
 });
 
+test('an amount typed with a comma is reviewed and signed as that amount', async () => {
+  const r = await renderSend();
+  await toReview(r, {amount: '3,50'});
+  expect(hasText(r, '3.50')).toBe(true);
+  expect(hasText(r, '3,50')).toBe(false);
+  await press(button(r, 'Sign & propose'));
+  expect(mockSendProposal).toHaveBeenCalledWith('rrn1receiver', 350, '');
+});
+
 test('a malformed amount is rejected', async () => {
   const r = await renderSend();
   await type(field(r, 'Pay to'), 'rrn1receiver');
@@ -165,6 +176,18 @@ test('the happy path signs, sends, and shows success — no passphrase re-prompt
   // Sent with the positive (sender-pays) amount to the receiver.
   expect(mockSendProposal).toHaveBeenCalledWith('rrn1receiver', 350, '');
   expect(hasText(r, 'Payment proposed')).toBe(true);
+});
+
+test('a busy station is not worded as one that cannot be reached', async () => {
+  const busy = 'The station is busy or restarting. Try again in a moment.';
+  mockSendProposal.mockResolvedValue(
+    asWriteError(new StationClientError('unreachable', busy, undefined, 'busy', 503)),
+  );
+  const r = await renderSend();
+  await toReview(r);
+  await press(button(r, 'Sign & propose'));
+  expect(hasText(r, busy)).toBe(true);
+  expect(hasText(r, 'Couldn’t reach your station')).toBe(false);
 });
 
 test('a send that cannot reach the station surfaces a failure and stays on review', async () => {

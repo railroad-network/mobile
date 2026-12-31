@@ -306,10 +306,20 @@ test('1e3 and 0x10 are not amounts', async () => {
   await press(button(r, 'Inquire'));
   for (const s of ['1e3', '0x10']) {
     await typeOffer(r, s);
-    expect(hasText(r, 'Enter an amount in Commons, like 4 or 4.50')).toBe(true);
+    expect(hasText(r, 'Enter an amount in Commons')).toBe(true);
     expect(button(r, 'Send inquiry').props.accessibilityState?.disabled).toBe(true);
   }
   await typeOffer(r, '4.20');
   await press(button(r, 'Send inquiry'));
   expect(mockOpenInquiry).toHaveBeenCalledWith({listingId: 'abc123', message: '', offerCenti: 420});
+});
+
+test('the example offer on a four-figure price can be typed back', async () => {
+  detail.data = listing({amount_centi: 123400, negotiable: true});
+  const r = await renderDetail(nav());
+  await press(button(r, 'Inquire'));
+  const offer = r.root.find(n => n.props.accessibilityLabel === 'Your offer (optional)');
+  await typeOffer(r, offer.props.placeholder.replace('e.g. ', ''));
+  await press(button(r, 'Send inquiry'));
+  expect(mockOpenInquiry).toHaveBeenCalledWith({listingId: 'abc123', message: '', offerCenti: 123400});
 });

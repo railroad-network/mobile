@@ -123,7 +123,7 @@ const station: Station = {
 };
 
 function json(body: unknown): Response {
-  return {ok: true, status: 200, json: async () => body, text: async () => ''} as unknown as Response;
+  return new Response(JSON.stringify(body));
 }
 
 describe('pairing v2 against the station fixture', () => {

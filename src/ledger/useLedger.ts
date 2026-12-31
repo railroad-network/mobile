@@ -20,6 +20,7 @@ import {loadProfile} from '../wallet/profile';
 import {useWalletSession} from '../wallet/WalletSession';
 import {
   getReachability,
+  getUpdatesTooLarge,
   subscribeReachability,
   type Reachability,
 } from '../network/connectivityStore';
@@ -974,6 +975,11 @@ export function useConnectivity(): Connectivity {
   return connectivityFrom(client !== null && station !== null, reachability);
 }
 
+/** Whether live updates are stopped because the station's reply is too large. */
+export function useUpdatesTooLarge(): boolean {
+  return useSyncExternalStore(subscribeReachability, getUpdatesTooLarge);
+}
+
 /**
  * Returns a function that refetches all ledger data — wired to pull-to-refresh.
  * Resolves once the active ledger queries have refetched.
@@ -1032,7 +1038,8 @@ export type WriteErrorKind =
   | StationErrorKind
   | 'locked'
   | 'charter-changed'
-  | 'record-unverified';
+  | 'record-unverified'
+  | 'station-busy';
 
 /**
  * Returns a function that sends a payment: it reads the authoritative ledger
@@ -1275,7 +1282,12 @@ export function asWriteError(e: unknown): {ok: false; error: WriteErrorKind; mes
       e.kind === 'request-mismatch'
         ? 'The station’s reply didn’t match this request, so nothing is confirmed. Try again.'
         : e.message;
-    return {ok: false, error: e.kind, message};
+    // A busy station was reached, so it is not worded as one that could not be.
+    return {
+      ok: false,
+      error: e.refusal === 'busy' ? 'station-busy' : e.kind,
+      message,
+    };
   }
   if (e instanceof RecordUnverifiedError) {
     return {ok: false, error: 'record-unverified', message: e.reason};
