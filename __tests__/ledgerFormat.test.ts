@@ -218,7 +218,7 @@ describe('parseOfferCommons', () => {
   });
 
   test('anything that is not a plain amount is refused', () => {
-    const invalid = {error: expect.stringContaining('Enter an amount in Commons')};
+    const invalid = {error: expect.stringContaining('4.50 or 4,50')};
     for (const s of ['1e3', '0x10', '--1', '-−1', '+5', '-', '4.', '.5', 'Infinity', 'NaN', '4,000.00', '4 000']) {
       expect(parseOfferCommons(s, neg)).toEqual(invalid);
     }
