@@ -37,6 +37,9 @@ import {
   useActivity,
   useRaiseDispute,
 } from '../../ledger';
+import {FailureNotice} from '../../components/FailureNotice';
+import {failureTitle} from '../../errors/copy';
+import type {Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
 
@@ -99,7 +102,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
   const [disputing, setDisputing] = useState(false);
   const [reason, setReason] = useState('');
   const [raising, setRaising] = useState(false);
-  const [disputeError, setDisputeError] = useState<string | null>(null);
+  const [disputeFailure, setDisputeFailure] = useState<Failure | null>(null);
 
   // A confirmed-but-not-yet-settled transaction can still be contested: raising
   // a dispute freezes settlement while a jury weighs it.
@@ -108,7 +111,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
   async function submitDispute() {
     if (tx === undefined || raising || reason.trim().length === 0) return;
     setRaising(true);
-    setDisputeError(null);
+    setDisputeFailure(null);
     const result = await raiseDispute(tx.id, reason.trim());
     setRaising(false);
     if (result.ok) {
@@ -117,7 +120,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
       navigation.navigate('DisputeDetail', {txId: tx.id});
       return;
     }
-    setDisputeError(raiseErrorMessage(result.error, result.message));
+    setDisputeFailure(result.failure);
   }
 
   const settleAt = tx !== undefined ? settlementAt(tx) : undefined;
@@ -187,9 +190,11 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
           {/* Raise a dispute while the transaction is still settling. */}
           {canRaise && (
             <View style={{gap: theme.spacing.sm}}>
-              {disputeError !== null && (
-                <Banner variant="danger" title="Couldn’t raise the dispute">
-                  {disputeError}
+              {disputeFailure !== null && (
+                <Banner
+                  variant="danger"
+                  title={failureTitle(disputeFailure.outcome, 'raise-dispute')}>
+                  <FailureNotice failure={disputeFailure} action="raise-dispute" />
                 </Banner>
               )}
               {disputing ? (
@@ -223,7 +228,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
                     size="md"
                     onPress={() => {
                       setDisputing(false);
-                      setDisputeError(null);
+                      setDisputeFailure(null);
                     }}>
                     Cancel
                   </Button>
@@ -319,23 +324,6 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
       )}
     </ScrollView>
   );
-}
-
-/** Friendly copy for a failed raise, special-casing the common rejections. */
-function raiseErrorMessage(error: string, message: string): string {
-  if (error === 'unreachable') {
-    return 'Couldn’t reach your station. Connect to it and try again.';
-  }
-  if (/window|closed/i.test(message)) {
-    return 'The window to dispute this transaction has closed.';
-  }
-  if (/confirmed|not.*disputed|state/i.test(message)) {
-    return 'This transaction can’t be disputed in its current state.';
-  }
-  if (/party/i.test(message)) {
-    return 'Only a party to this transaction can dispute it.';
-  }
-  return `Couldn’t raise the dispute: ${message}`;
 }
 
 function DetailRow({

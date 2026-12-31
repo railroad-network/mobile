@@ -44,7 +44,8 @@ import {
   type ContractTerminatedBy,
   type ContractTermsInput,
 } from '../wallet/contract';
-import {asWriteError, type WriteErrorKind} from '../ledger/useLedger';
+import {appFailure, type Failure} from '../errors/failure';
+import {asWriteError} from '../ledger/useLedger';
 import {
   type StationContractDetail,
   type StationContractRow,
@@ -101,7 +102,7 @@ export const marketplaceKeys = {
 /** The outcome of a listing write. Never throws to the screen (mirrors the ledger's). */
 export type ListingWriteResult<T = unknown> =
   | ({ok: true} & T)
-  | {ok: false; error: WriteErrorKind; message: string};
+  | {ok: false; failure: Failure};
 
 /**
  * A ranked, paged browse search. Disabled when locked / unpaired. Any change to
@@ -186,16 +187,12 @@ export function useCreateListing(): (
   return useCallback(
     async draft => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       try {
         const {community} = await client.whoami();
         if (community === undefined) {
-          return {
-            ok: false,
-            error: 'rejected',
-            message: 'Your station is too old to accept listings — update it first.',
-          };
+          return {ok: false, failure: appFailure('not-sent', 'station-too-old')};
         }
         const createdAt = Math.floor(Date.now() / 1000);
         const signed = await createSignedListing(wallet, community, draft, createdAt);
@@ -226,7 +223,7 @@ export function useEditListing(): (
   return useCallback(
     async (listingId, patch) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       try {
         const signed = await createSignedListingUpdate(wallet, listingId, patch);
@@ -253,7 +250,7 @@ export function useCloseListing(): (listingId: string) => Promise<ListingWriteRe
   return useCallback(
     async listingId => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       try {
         const closedAt = Math.floor(Date.now() / 1000);
@@ -303,9 +300,7 @@ export function useMyInquiries(): UseQueryResult<StationMyInquiryRow[], Error> {
 
 /**
  * Returns a function that opens an inquiry against a listing: signs the opening
- * on-device, transmits it, and refreshes the inquiry lists. A requirements
- * refusal surfaces as a typed failure carrying the station's reason, so the
- * screen can say *why* rather than a generic error.
+ * on-device, transmits it, and refreshes the inquiry lists.
  */
 export function useOpenInquiry(): (args: {
   listingId: string;
@@ -318,7 +313,7 @@ export function useOpenInquiry(): (args: {
   return useCallback(
     async ({listingId, message, offerCenti}) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       try {
         const openedAt = Math.floor(Date.now() / 1000);
@@ -355,7 +350,7 @@ export function useSendInquiryMessage(): (args: {
   return useCallback(
     async ({inquiryId, body, counterOfferCenti}) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       try {
         const sentAt = Math.floor(Date.now() / 1000);
@@ -391,7 +386,7 @@ export function useCloseInquiry(): (args: {
   return useCallback(
     async ({inquiryId, outcome}) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       try {
         const closedAt = Math.floor(Date.now() / 1000);
@@ -472,7 +467,7 @@ export function useCreateContract(): (args: {
   return useCallback(
     async ({inquiryId, listingId, providerAddress, terms}) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       try {
         const startedAt = Math.floor(Date.now() / 1000);
@@ -509,7 +504,7 @@ export function useTerminateContract(): (args: {
   return useCallback(
     async ({contractId, terminatedBy}) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       try {
         const requestedAt = Math.floor(Date.now() / 1000);

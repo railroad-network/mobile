@@ -74,6 +74,18 @@ describe('crashLog', () => {
     expect(log.some(r => r.id === 'r0')).toBe(false);
   });
 
+  test('requests that did not go through never push out a crash', async () => {
+    const store = new MemStore();
+    await recordCrash(report({id: 'crash'}), store);
+    for (let i = 0; i < MAX_ENTRIES + 5; i++) {
+      await recordError('failure', `refused ${i}`, undefined, store);
+    }
+    const log = await loadCrashLog(store);
+    expect(log).toHaveLength(MAX_ENTRIES + 1);
+    expect(log[log.length - 1].id).toBe('crash');
+    expect(log[0].message).toBe(`refused ${MAX_ENTRIES + 4}`);
+  });
+
   test('recordError builds a report from a thrown value', async () => {
     const store = new MemStore();
     await recordError('rejection', 'network down', undefined, store);

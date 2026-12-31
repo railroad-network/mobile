@@ -17,6 +17,15 @@ import {ThemeProvider} from '../src/theme';
 import {DisputeDetail} from '../src/screens/main/DisputeDetail';
 import type {DisputeDetail as DisputeDetailData} from '../src/network/StationClient';
 import {RecordUnverifiedError, type VerifiedProposal} from '../src/wallet/verifiedRecord';
+import {asWriteError} from '../src/ledger/useLedger';
+import {StationClientError} from '../src/network/StationClient';
+
+const answered = (message: string, reason?: string) =>
+  asWriteError(
+    Object.assign(new StationClientError('method-error', message, -32602), {writeAttempted: true, reason}),
+  );
+
+jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 
 const SELF = 'rrn1self0000000000000000000000000000000';
 const OTHER = 'rrn1other000000000000000000000000000000';
@@ -248,11 +257,9 @@ test('casting a verdict takes two taps and records success', async () => {
 });
 
 test('a duplicate verdict is surfaced in plain language', async () => {
-  mockCastVerdictFn.mockResolvedValue({
-    ok: false,
-    error: 'rejected',
-    message: 'juror has already voted on this dispute',
-  });
+  mockCastVerdictFn.mockResolvedValue(
+    answered('juror has already voted on this dispute', 'dispute.already_voted'),
+  );
   mockDispute.data = detail({
     sender: OTHER,
     receiver: JUROR2,
@@ -262,7 +269,7 @@ test('a duplicate verdict is surfaced in plain language', async () => {
   const r = await renderDetail();
   await press(pressableByLabel(r, 'Reject').onPress);
   await press(pressableByLabel(r, 'Cast “Reject”').onPress);
-  expect(hasText(r, 'You’ve already cast your verdict')).toBe(true);
+  expect(hasText(r, 'You’ve already voted.')).toBe(true);
 });
 
 test('the raiser is read-only — no response, no verdict', async () => {

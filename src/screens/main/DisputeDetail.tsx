@@ -54,6 +54,9 @@ import {
 } from '../../ledger';
 import type {VerifiedProposal} from '../../wallet/verifiedRecord';
 import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
+import {FailureNotice} from '../../components/FailureNotice';
+import {failureTitle} from '../../errors/copy';
+import type {Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import type {
   DisputeDetail as DisputeDetailData,
@@ -317,12 +320,15 @@ function DisputeAction({
     'none',
   );
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{
+    failure: Failure;
+    action: 'respond' | 'verdict' | 'escalate';
+  } | null>(null);
 
   async function doRespond() {
     if (busy || statement.trim().length === 0) return;
     setBusy(true);
-    setError(null);
+    setFailed(null);
     const result = await respond(dispute.tx_id, statement.trim());
     setBusy(false);
     if (result.ok) {
@@ -330,13 +336,13 @@ function DisputeAction({
       onActed();
       return;
     }
-    setError(actionErrorMessage('respond', result.error, result.message));
+    setFailed({failure: result.failure, action: 'respond'});
   }
 
   async function doRule(v: VerifiedProposal) {
     if (busy || ruling === null) return;
     setBusy(true);
-    setError(null);
+    setFailed(null);
     const result = await castVerdict(v, ruling === 'uphold');
     setBusy(false);
     if (result.ok) {
@@ -344,13 +350,13 @@ function DisputeAction({
       onActed();
       return;
     }
-    setError(actionErrorMessage('rule', result.error, result.message));
+    setFailed({failure: result.failure, action: 'verdict'});
   }
 
   async function doOpen(reason: 'appeal' | 'cannot_seat') {
     if (busy) return;
     setBusy(true);
-    setError(null);
+    setFailed(null);
     const result = await openEscalation(dispute.tx_id, reason);
     setBusy(false);
     if (result.ok) {
@@ -358,12 +364,12 @@ function DisputeAction({
       onActed();
       return;
     }
-    setError(escalationErrorMessage('open', result.error, result.message));
+    setFailed({failure: result.failure, action: 'escalate'});
   }
 
-  const banner = error !== null && (
-    <Banner variant="danger" title="That didn’t go through">
-      {error}
+  const banner = failed !== null && (
+    <Banner variant="danger" title={failureTitle(failed.failure.outcome, failed.action)}>
+      <FailureNotice failure={failed.failure} action={failed.action} />
     </Banner>
   );
 
@@ -594,7 +600,7 @@ function EscalationSection({
   const [ballot, setBallot] = useState<'uphold' | 'reject' | null>(null);
   const [acted, setActed] = useState<'none' | 'voted'>('none');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
 
   if (esc === undefined) {
     return null;
@@ -603,7 +609,7 @@ function EscalationSection({
   async function doVote(v: VerifiedProposal) {
     if (busy || ballot === null) return;
     setBusy(true);
-    setError(null);
+    setFailure(null);
     const result = await castBallot(v, ballot === 'uphold');
     setBusy(false);
     if (result.ok) {
@@ -611,12 +617,12 @@ function EscalationSection({
       onActed();
       return;
     }
-    setError(escalationErrorMessage('vote', result.error, result.message));
+    setFailure(result.failure);
   }
 
-  const banner = error !== null && (
-    <Banner variant="danger" title="That didn’t go through">
-      {error}
+  const banner = failure !== null && (
+    <Banner variant="danger" title={failureTitle(failure.outcome, 'community-ballot')}>
+      <FailureNotice failure={failure} action="community-ballot" />
     </Banner>
   );
   const escTerminal = isTerminal(dispute.resolution);
@@ -953,64 +959,6 @@ function verdictVariant(verdict: 'uphold' | 'reject' | 'awaiting'): BadgeVariant
     case 'awaiting':
       return 'neutral';
   }
-}
-
-/** Friendly copy for a failed action, special-casing the common rejections. */
-function actionErrorMessage(
-  action: 'respond' | 'rule',
-  error: string,
-  message: string,
-): string {
-  if (error === 'unreachable') {
-    return 'Couldn’t reach your station. Connect to it and try again.';
-  }
-  if (/already/i.test(message)) {
-    return action === 'respond'
-      ? 'You’ve already responded to this dispute.'
-      : 'You’ve already cast your verdict.';
-  }
-  if (action === 'rule' && /seat|panel|juror/i.test(message)) {
-    return 'You’re no longer on the panel for this dispute.';
-  }
-  if (/window|closed|not disputed/i.test(message)) {
-    return 'This dispute is no longer open.';
-  }
-  return action === 'respond'
-    ? `Couldn’t file your response: ${message}`
-    : `Couldn’t cast your verdict: ${message}`;
-}
-
-/** Friendly copy for a failed escalation action (opening one, or voting in one). */
-function escalationErrorMessage(
-  action: 'open' | 'vote',
-  error: string,
-  message: string,
-): string {
-  if (error === 'unreachable') {
-    return 'Couldn’t reach your station. Connect to it and try again.';
-  }
-  if (action === 'open') {
-    if (/already.*escalat/i.test(message)) {
-      return 'This dispute has already been escalated to the community.';
-    }
-    if (/party/i.test(message)) {
-      return 'Only a party to the dispute can escalate it.';
-    }
-    if (/escalatable|window|ruling|seat|state/i.test(message)) {
-      return 'This dispute can’t be escalated right now.';
-    }
-    return `Couldn’t escalate: ${message}`;
-  }
-  if (/already/i.test(message)) {
-    return 'You’ve already cast your ballot.';
-  }
-  if (/eligible|established|party/i.test(message)) {
-    return 'Only established members who aren’t a party can vote.';
-  }
-  if (/window|closed/i.test(message)) {
-    return 'Community voting on this dispute has closed.';
-  }
-  return `Couldn’t cast your ballot: ${message}`;
 }
 
 const styles = StyleSheet.create({

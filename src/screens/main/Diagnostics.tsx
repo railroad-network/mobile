@@ -8,9 +8,7 @@
  * clipboard, and each entry can be copied on its own. **Clear** empties the log
  * once a report has been sent.
  *
- * This is read/format/copy only: the reports are produced by
- * {@link components/ErrorBoundary} and {@link diagnostics/globalHandler} and
- * stored by {@link diagnostics/crashLog}. Newest first.
+ * This is read/format/copy only. Newest first.
  */
 import {useCallback, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
@@ -35,6 +33,7 @@ const KIND_LABEL: Record<CrashReport['kind'], string> = {
   fatal: 'Fatal error',
   error: 'Error',
   rejection: 'Unhandled rejection',
+  failure: 'Request that did not go through',
 };
 
 export function Diagnostics({navigation}: MainStackScreenProps<'Diagnostics'>) {

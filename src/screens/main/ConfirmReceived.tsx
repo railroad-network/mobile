@@ -35,6 +35,9 @@ import {
   Identicon,
   Text,
 } from '../../components';
+import {FailureNotice} from '../../components/FailureNotice';
+import {failureTitle} from '../../errors/copy';
+import {appFailure, type Failure} from '../../errors/failure';
 import {
   isConfirmationUnanswered,
   paymentCopy,
@@ -46,7 +49,6 @@ import {
   useConfirmProposal,
   useRecordDecision,
   useVerifiedProposal,
-  type WriteErrorKind,
 } from '../../ledger';
 import {useTheme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
@@ -84,8 +86,8 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   const tx = data?.find(t => t.id === route.params.id);
 
   const [step, setStep] = useState<Step>({kind: 'detail'});
-  const [failure, setFailure] = useState<{error: WriteErrorKind; message: string} | null>(() =>
-    isConfirmationUnanswered(route.params.id) ? {error: 'no-answer', message: ''} : null,
+  const [failure, setFailure] = useState<Failure | null>(() =>
+    isConfirmationUnanswered(route.params.id) ? appFailure('unknown', 'no-answer') : null,
   );
   const [busy, setBusy] = useState(false);
 
@@ -112,11 +114,10 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   }
 
   const v = verified.data;
-  const unanswered = failure?.error === 'no-answer';
-  const noAnswerBanner = (
-    <Banner variant="warning" title="This may have gone through">
-      {failure?.message ||
-        'Your station didn’t answer, so your confirmation may have gone through. Checking again can’t confirm it twice.'}
+  const unanswered = failure?.outcome === 'unknown';
+  const noAnswerBanner = unanswered && (
+    <Banner variant="warning" title={failureTitle('unknown', 'confirm')}>
+      <FailureNotice failure={failure} action="confirm" />
     </Banner>
   );
 
@@ -131,7 +132,7 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
       return;
     }
     setBusy(true);
-    setFailure(f => (f?.error === 'no-answer' ? f : null));
+    setFailure(f => (f?.outcome === 'unknown' ? f : null));
     // The wallet is already unlocked for the session (lock screen), so this signs
     // and transmits the confirmation with no further prompt. The hook records the
     // local `confirmed` overlay on success.
@@ -142,7 +143,7 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
       setStep({kind: 'confirmed', v: proposal, at: when});
       return;
     }
-    setFailure(result);
+    setFailure(result.failure);
   }
 
   // Step: confirmed (success) ------------------------------------------------
@@ -333,12 +334,8 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
           {unanswered ? (
             noAnswerBanner
           ) : failure !== null ? (
-            <Banner
-              variant="danger"
-              title={failure.error === 'refused' ? 'Confirmation refused' : 'Not confirmed'}>
-              {failure.error === 'unreachable'
-                ? 'Couldn’t reach your station. Connect to it and try again.'
-                : `Couldn’t confirm: ${failure.message}`}
+            <Banner variant="danger" title={failureTitle(failure.outcome, 'confirm')}>
+              <FailureNotice failure={failure} action="confirm" />
             </Banner>
           ) : null}
           <Button

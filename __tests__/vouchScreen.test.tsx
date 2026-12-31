@@ -17,6 +17,10 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
 import {Vouch} from '../src/screens/main/Vouch';
+import {asWriteError} from '../src/ledger/useLedger';
+import {StationClientError} from '../src/network/StationClient';
+
+jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 
 // --- Mocks ------------------------------------------------------------------
 
@@ -227,11 +231,9 @@ test('a failed counts read hides the chain line rather than faking a number', as
 });
 
 test('a vouch that cannot reach the station surfaces a failure and stays on review', async () => {
-  mockSubmitVouch.mockResolvedValue({
-    ok: false,
-    error: 'unreachable',
-    message: 'ECONNREFUSED',
-  });
+  mockSubmitVouch.mockResolvedValue(
+    asWriteError(new StationClientError('unreachable', 'ECONNREFUSED')),
+  );
   const r = await renderVouch();
   await toReview(r);
   await press(button(r, 'Sign & vouch'));

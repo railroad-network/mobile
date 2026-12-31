@@ -34,6 +34,9 @@ import {
   StarMark,
   Text,
 } from '../../components';
+import {FailureNotice} from '../../components/FailureNotice';
+import {failureTitle} from '../../errors/copy';
+import {appFailure, type Failure} from '../../errors/failure';
 import {
   formatCommons,
   parseAddressQr,
@@ -75,7 +78,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   const [stakeError, setStakeError] = useState<string | null>(null);
 
   // Submit step.
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Result of a completed vouch, for the success screen.
@@ -126,11 +129,11 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
     // Authoritative self-vouch guard against the *real* wallet address (the
     // subject step only knows the displayed identity).
     if (wallet !== null && wallet.address === subject) {
-      setSubmitError('That’s your own address — you can’t vouch for yourself.');
+      setFailure(appFailure('not-sent', 'own-address'));
       return;
     }
     setBusy(true);
-    setSubmitError(null);
+    setFailure(null);
     const result = await submitVouch(subject, statement.trim(), stakeCenti, nickname.trim());
     setBusy(false);
     if (result.ok) {
@@ -139,13 +142,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
       setStep('success');
       return;
     }
-    // Online-only: a vouch that could not reach the station is not queued for
-    // later — the user is told plainly and can retry when connected.
-    setSubmitError(
-      result.error === 'unreachable'
-        ? 'Couldn’t reach your station. Connect to it and try again.'
-        : `Couldn’t vouch: ${result.message}`,
-    );
+    setFailure(result.failure);
   }
 
   // --- Rendering ------------------------------------------------------------
@@ -300,9 +297,9 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
             Connect to your station to submit this vouch.
           </Banner>
         )}
-        {submitError !== null && (
-          <Banner variant="danger" title="Vouch not sent">
-            {submitError}
+        {failure !== null && (
+          <Banner variant="danger" title={failureTitle(failure.outcome, 'vouch')}>
+            <FailureNotice failure={failure} action="vouch" />
           </Banner>
         )}
         <Button variant="primary" size="lg" fullWidth loading={busy} onPress={submit}>

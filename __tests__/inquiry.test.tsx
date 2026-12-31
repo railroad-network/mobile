@@ -16,6 +16,13 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {Inquiry} from '../src/screens/main/Inquiry';
 import {ThemeProvider} from '../src/theme';
 import type {StationContractRow, StationInquiryThread} from '../src/network/StationClient';
+import {asWriteError} from '../src/ledger/useLedger';
+import {StationClientError} from '../src/network/StationClient';
+
+const lost = () =>
+  asWriteError(Object.assign(new StationClientError('unreachable', 'Aborted'), {writeAttempted: true}));
+
+jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 
 const mockThread: {data?: StationInquiryThread; isLoading: boolean; isError: boolean; error: Error | null} = {
   data: undefined,
@@ -347,15 +354,10 @@ test('an unanswered payment offers to check again', async () => {
   mockSession.wallet = {address: BUYER};
   mockThread.data = thread({state: 'closed', outcome: 'agreed', final_price_centi: 4300, closed_at: NOW + 100});
   const unanswered = {stationAddress: 'rrn1station', id: 'tx1'};
-  mockSettle.mockResolvedValueOnce({
-    ok: false,
-    error: 'no-answer',
-    message: 'It may have gone through.',
-    unanswered,
-  });
+  mockSettle.mockResolvedValueOnce({...lost(), unanswered});
   const r = await render();
   await press(button(r, 'Send 43.00 payment'));
-  expect(hasText(r, 'It may have gone through.')).toBe(true);
+  expect(hasText(r, 'this may have gone through')).toBe(true);
   // The check succeeds, and the activity refresh brings nothing back.
   await press(button(r, 'Check again'));
   expect(mockSettle).toHaveBeenLastCalledWith(expect.objectContaining({checking: unanswered}));

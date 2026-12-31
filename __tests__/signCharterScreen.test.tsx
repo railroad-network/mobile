@@ -14,6 +14,15 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {ThemeProvider} from '../src/theme';
 import {SignCharter} from '../src/screens/main/SignCharter';
 import type {StationPendingCharter} from '../src/network/StationClient';
+import {asWriteError} from '../src/ledger/useLedger';
+import {StationClientError} from '../src/network/StationClient';
+import {appFailure} from '../src/errors/failure';
+
+const unreachable = () => asWriteError(new StationClientError('unreachable', 'ECONNREFUSED'));
+
+const charterChanged = () => ({ok: false as const, failure: appFailure('not-sent', 'charter-changed')});
+
+jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 
 type Query<T> = {data?: T; isLoading: boolean; isError: boolean; refetch: () => void};
 let mockIdentity: {data?: {address?: string}} = {data: {address: 'rrn1self'}};
@@ -136,7 +145,7 @@ test('signing calls through and then shows the waiting state', async () => {
 });
 
 test('surfaces a signing failure', async () => {
-  mockSign.mockResolvedValue({ok: false, error: 'unreachable', message: 'no route'});
+  mockSign.mockResolvedValue(unreachable());
   const r = await renderScreen();
   await act(async () => {
     findButton(r, 'Sign the founding charter')!.props.onPress();
@@ -264,11 +273,7 @@ test('signing passes the displayed snapshot to the signer', async () => {
 });
 
 test('a station-side body change refuses the signature and says why', async () => {
-  mockSign.mockResolvedValue({
-    ok: false,
-    error: 'charter-changed',
-    message: 'The charter changed on the station — read the new version before signing.',
-  });
+  mockSign.mockResolvedValue(charterChanged());
   const r = await renderScreen();
   await act(async () => {
     findButton(r, 'Sign the founding charter')!.props.onPress();

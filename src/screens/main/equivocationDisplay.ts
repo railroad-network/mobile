@@ -42,22 +42,3 @@ const EVIDENCE_KIND_LABEL: Record<string, string> = {
 export function evidenceKindLabel(kind: string): string {
   return EVIDENCE_KIND_LABEL[kind] ?? kind;
 }
-
-/**
- * The station's gate refusals, matched in order by a substring of its message.
- * The first match wins.
- */
-const GATE_ERRORS: readonly (readonly [string, string])[] = [
-  ['already voted', 'You’ve already cast your ballot.'],
-  ['live seat', 'You don’t hold a seat on this round’s panel.'],
-  [
-    'cannot be re-seated',
-    'This case can’t be re-seated right now — it may already have a new jury, or you aren’t eligible.',
-  ],
-  ['no equivocation case', 'Your station doesn’t know this case.'],
-];
-
-export function gateErrorMessage(message: string): string {
-  const match = GATE_ERRORS.find(([needle]) => message.includes(needle));
-  return match === undefined ? `Couldn’t send it: ${message}` : match[1];
-}

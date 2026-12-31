@@ -209,7 +209,13 @@ interface ReplyOverrides {
 
 function stationReply(
   sealed: Uint8Array,
-  build: (method: string, params: string) => {result?: string; error?: {code: number; message: string}},
+  build: (
+    method: string,
+    params: string,
+  ) => {
+    result?: string;
+    error?: {code: number; message: string; reason?: unknown; params?: unknown};
+  },
   overrides: ReplyOverrides = {},
 ): Uint8Array {
   const {nonce, method, params, signerHex, signerTag, requestHash} = readRequest(sealed);
@@ -359,6 +365,54 @@ describe('StationClient', () => {
     expect(err).toBeInstanceOf(StationClientError);
     expect(err.kind).toBe('method-error');
     expect(err.code).toBe(-32601);
+  });
+
+  const answering = (error: {code: number; message: string; reason?: unknown; params?: unknown}) =>
+    (async (_url: string, init: {body: Uint8Array}) =>
+      okResponse(stationReply(init.body, () => ({error})))) as unknown as typeof fetch;
+
+  const write = (client: StationClient) =>
+    client.submitSignedRecord('submit_dispute', 'signed_dispute', new Uint8Array(1), new Uint8Array(64));
+
+  test('a method error keeps the reason and the numbers it names', async () => {
+    const fetchImpl = answering({
+      code: -32602,
+      message: 'below the floor',
+      reason: 'ledger.debt_floor_exceeded',
+      params: {floor_centi: -2000},
+    });
+    const err = await write(clientWith(await pairedStore(), fetchImpl)).catch(e => e);
+    expect(err).toMatchObject({
+      reason: 'ledger.debt_floor_exceeded',
+      params: {floor_centi: -2000},
+      writeAttempted: true,
+    });
+  });
+
+  test('a reason that is not a code is dropped', async () => {
+    const fetchImpl = answering({code: -32602, message: 'no', reason: 'Call 555 0100 now'});
+    const err = await write(clientWith(await pairedStore(), fetchImpl)).catch(e => e);
+    expect(err.reason).toBeUndefined();
+  });
+
+  test.each([
+    ['signed record', write],
+    ['charter signature', (c: StationClient) => c.submitCharterSignature(new Uint8Array(64))],
+  ])('a %s whose reply is lost is marked as having left the phone', async (_name, send) => {
+    const fetchImpl = (async () => {
+      throw new TypeError('Network request failed');
+    }) as unknown as typeof fetch;
+    const client = clientWith(await pairedStore(), fetchImpl);
+
+    await expect(send(client)).rejects.toMatchObject({kind: 'unreachable', writeAttempted: true});
+    await expect(client.whoami()).rejects.toMatchObject({kind: 'unreachable', writeAttempted: false});
+  });
+
+  test('a write with nowhere to go never left the phone', async () => {
+    const err = await write(clientWith(new MemStore(), answering({code: 0, message: ''}))).catch(
+      e => e,
+    );
+    expect(err).toMatchObject({kind: 'unreachable', writeAttempted: false});
   });
 
   test('a 401 is unauthenticated', async () => {

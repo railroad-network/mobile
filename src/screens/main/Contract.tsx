@@ -26,6 +26,8 @@ import {
 import {dayLabel, formatCommons, relativeTime, shortAddress} from '../../ledger';
 import {cadenceLabel, perPeriodLabel, useContractDetail, useTerminateContract} from '../../marketplace';
 import {StationClientError, type StationContractDetail} from '../../network/StationClient';
+import {FailureNotice} from '../../components/FailureNotice';
+import type {Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -253,7 +255,7 @@ function TerminateAction({
   const terminate = useTerminateContract();
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | undefined>();
+  const [failure, setFailure] = useState<Failure | undefined>();
 
   const hasFee = contract.early_termination_penalty_centi > 0;
   const noticeLine =
@@ -270,7 +272,7 @@ function TerminateAction({
 
   const onConfirm = async () => {
     setBusy(true);
-    setError(undefined);
+    setFailure(undefined);
     const result = await terminate({contractId: contract.contract_id, terminatedBy: mineRole});
     setBusy(false);
     if (result.ok) {
@@ -278,7 +280,7 @@ function TerminateAction({
       // The detail query refetches (and polls), so the state banner and CTA
       // update themselves once the termination is on the log.
     } else {
-      setError(result.message ?? 'Could not end the contract.');
+      setFailure(result.failure);
     }
   };
 
@@ -288,10 +290,8 @@ function TerminateAction({
         <Button fullWidth variant="secondary" onPress={() => setConfirming(true)}>
           End this contract
         </Button>
-        {error !== undefined && (
-          <Text variant="caption" color={theme.colors.danger}>
-            {error}
-          </Text>
+        {failure !== undefined && (
+          <FailureNotice failure={failure} action="end-contract" color={theme.colors.danger} />
         )}
       </View>
     );
@@ -311,10 +311,8 @@ function TerminateAction({
       <Button fullWidth variant="secondary" onPress={() => setConfirming(false)} disabled={busy}>
         Keep it
       </Button>
-      {error !== undefined && (
-        <Text variant="caption" color={theme.colors.danger}>
-          {error}
-        </Text>
+      {failure !== undefined && (
+        <FailureNotice failure={failure} action="end-contract" color={theme.colors.danger} />
       )}
     </Card>
   );
