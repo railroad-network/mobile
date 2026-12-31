@@ -5,7 +5,8 @@
  * lock screen. Drives the whole app over a model of the Android keychain.
  */
 import React from 'react';
-import {Platform} from 'react-native';
+import {AppState, Platform, type AppStateStatus} from 'react-native';
+import {QueryClient} from '@tanstack/react-query';
 import * as Keychain from 'react-native-keychain';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 
@@ -34,12 +35,20 @@ const OFFER = 'Restore this wallet';
 
 type Renderer = ReactTestRenderer.ReactTestRenderer;
 let app: Renderer;
+let appStateListeners: ((state: AppStateStatus) => void)[];
 
 beforeEach(() => {
   jest.useFakeTimers();
   Object.defineProperty(Platform, 'OS', {value: 'android', configurable: true});
   phone.reset();
   installSealingFfi();
+  appStateListeners = [];
+  jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {
+    appStateListeners.push(listener);
+    return {
+      remove: () => appStateListeners.splice(appStateListeners.indexOf(listener), 1),
+    } as never;
+  });
 });
 
 afterEach(async () => {
@@ -113,7 +122,7 @@ async function exportOfAnotherIdentity() {
   return bytesToBase64(await saveWalletToBytes(other, EXPORT_PASS));
 }
 
-async function restoreUpToSave(exported: string) {
+async function restoreUpToNotNow(exported: string) {
   await press(OFFER);
   await press('Recover from an exported wallet');
   await type('Wallet export', exported);
@@ -123,6 +132,10 @@ async function restoreUpToSave(exported: string) {
   await type('Confirm passphrase', NEW_PASS);
   await press('Continue');
   await press('Not now');
+}
+
+async function restoreUpToSave(exported: string) {
+  await restoreUpToNotNow(exported);
   await settle(5000);
 }
 
@@ -225,4 +238,35 @@ test('another identity replaces the wallet only once the member says so', async 
   phone.boot();
   expect((await loadWallet(NEW_PASS))?.address).not.toBe(member.address);
   expect(Object.keys(await loadHeldShards())).toEqual(['rrn1friend']);
+});
+
+test('leaving the app while it restores ends at the lock screen', async () => {
+  const member = await memberPhone({locked: true});
+  phone.removeScreenLock();
+  await lockedOut();
+  await restoreUpToNotNow(member.export);
+
+  await act(async () => {
+    [...appStateListeners].forEach(listener => listener('background'));
+    [...appStateListeners].forEach(listener => listener('active'));
+  });
+  await settle(5000);
+
+  expect(offered('Unlock')).toBe(true);
+  expect(shown()).not.toContain('Ada Stored');
+  phone.boot();
+  await unlock(NEW_PASS);
+  expect(offered('Unlock')).toBe(false);
+});
+
+test('nothing the replaced wallet fetched is kept', async () => {
+  const cleared = jest.spyOn(QueryClient.prototype, 'clear');
+  await memberPhone({locked: true});
+  phone.removeScreenLock();
+  await lockedOut();
+
+  await press(OFFER);
+
+  expect(cleared).toHaveBeenCalled();
+  cleared.mockRestore();
 });

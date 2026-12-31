@@ -1,4 +1,6 @@
+import {useEffect} from 'react';
 import {StyleSheet, View} from 'react-native';
+import {useQueryClient} from '@tanstack/react-query';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 
@@ -116,6 +118,11 @@ function OnboardingNavigator() {
  * putting the restored wallet in place of the stored one.
  */
 function RestoreNavigator() {
+  // Not every cached read is keyed by address, so none is carried over to
+  // whichever identity is restored.
+  const queryClient = useQueryClient();
+  useEffect(() => queryClient.clear(), [queryClient]);
+
   return (
     <OnboardingProvider replacing>
       <OnboardingStack.Navigator screenOptions={{headerShown: false}}>

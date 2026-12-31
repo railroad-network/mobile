@@ -120,14 +120,30 @@ describe('the identity the phone belongs to', () => {
     expect(await openedAddress()).toBe(wallet.address);
   });
 
-  test('is not blocked by a record the phone cannot read', async () => {
+  test.each([
+    ['held pieces', SecureStoreKeys.RECOVERY_SHARDS],
+    ['notification preferences', SecureStoreKeys.NOTIFICATION_PREFS],
+  ])('is not blocked by %s the phone cannot read', async (_, record) => {
     const wallet = await memberPhone();
-    const slot = SecureStoreKeys.RECOVERY_SHARDS;
+    await setBackgroundSyncEnabled(false);
     phone.screenLock = false;
     await expect(
-      getSecureStore().save(slot, new Uint8Array([1]), {requireBiometric: true}),
+      getSecureStore().save(record, new Uint8Array([1]), {requireBiometric: true}),
     ).rejects.toThrow();
     phone.boot();
+
+    await restore(wallet);
+
+    expect(await openedAddress()).toBe(wallet.address);
+  });
+
+  test.each([
+    ['recovery setup', (wallet: Wallet) => setupFor(wallet.address)],
+    ['background copy', (wallet: Wallet) => provisionBackgroundCredential(wallet)],
+  ])('is not doubted for old pieces when its own %s names it', async (_, record) => {
+    const wallet = await createWallet(PASS);
+    await saveHeldShard(piece('rrn1friend', 'rrn1theidentitybefore'));
+    await record(wallet);
 
     await restore(wallet);
 
@@ -170,6 +186,27 @@ describe('another identity', () => {
     expect(await loadBackgroundCredential()).toBeNull();
     expect((await getPrefs()).backgroundSyncEnabled).toBe(false);
   });
+});
+
+test('once the new file is in place, a dismissed prompt cannot leave the old records', async () => {
+  const wallet = await memberPhone();
+  await setupFor(wallet.address);
+  await provisionBackgroundCredential(wallet);
+  const store = getSecureStore();
+  const load = store.load.bind(store);
+  const reading = jest.spyOn(store, 'load').mockImplementation((key, reportGate) =>
+    key === SecureStoreKeys.WALLET_FILE_PLAIN
+      ? Promise.reject(new Error('code: 13, msg: Cancel'))
+      : load(key, reportGate),
+  );
+  const other = anotherWallet();
+
+  await restore(other, true);
+
+  reading.mockRestore();
+  expect(await openedAddress()).toBe(other.address);
+  expect(await loadRecoveryConfig()).toBeNull();
+  expect(await loadBackgroundCredential()).toBeNull();
 });
 
 test('a restore the phone refuses leaves the wallet, the setup and the copy', async () => {

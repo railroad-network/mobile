@@ -15,10 +15,11 @@
  *
  * Entered from the lock screen it replaces the stored wallet with the recovered
  * one ({@link restoreWallet}), stopping first where the phone belongs to another
- * identity, and then opens the app.
+ * identity, and then opens the app. If the app was left meanwhile it returns to
+ * the lock screen instead, as leaving the app locks it.
  */
 import {useEffect, useRef, useState} from 'react';
-import {ActivityIndicator, StyleSheet, View} from 'react-native';
+import {ActivityIndicator, AppState, StyleSheet, View} from 'react-native';
 import {usePreventRemove} from '@react-navigation/native';
 
 import {Button, Heading, Text} from '../../components';
@@ -121,6 +122,16 @@ export function GenerateWallet({
   const startedRef = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const replaceOtherIdentity = useRef(false);
+  const leftApp = useRef(false);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'background') {
+        leftApp.current = true;
+      }
+    });
+    return () => sub.remove();
+  }, []);
 
   // While the seal runs, Back (the Android system button included — the stack's
   // `gestureEnabled: false` covers only the iOS swipe) is ignored: leaving here
@@ -135,7 +146,11 @@ export function GenerateWallet({
   useEffect(() => {
     if (!finished) return;
     if (replacing && recoveredWallet) {
-      adopt(recoveredWallet);
+      if (leftApp.current) {
+        navigation.getParent()?.reset({index: 0, routes: [{name: 'Lock'}]});
+      } else {
+        adopt(recoveredWallet);
+      }
       return;
     }
     navigation.reset({index: 0, routes: [{name: 'WalletReady'}]});

@@ -262,10 +262,9 @@ export function storeWalletFile(
     }
     if (present.includes(slot)) {
       await stage(bytes, locked, store);
+      // Nothing may fail this once the write lands: the old file is gone then,
+      // and a read refused afterwards could not bring it back.
       await save(slot, bytes, store);
-      if (!(await holds(slot, bytes, store))) {
-        throw new Error('the new copy of the wallet did not read back');
-      }
     } else {
       await writeBeside(slot, bytes, store);
     }

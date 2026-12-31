@@ -33,6 +33,11 @@ export class OtherIdentityError extends Error {
  * recovery setup or the background copy names another identity, or pieces are
  * held and none is sealed to this one. With none of those stored it cannot tell,
  * and the restore goes ahead. A record it cannot read counts as not stored.
+ * Held pieces are asked only where no other record names this identity, since
+ * an earlier replacement leaves pieces sealed to the one before.
+ *
+ * A rejection leaves the stored wallet in place. Once it is replaced this
+ * resolves, whether or not the other identity's records could be removed.
  */
 export async function restoreWallet(
   wallet: Wallet,
@@ -49,7 +54,10 @@ export async function restoreWallet(
   const copyIsAnothers = copy !== null && !copyIsThisIdentity;
   const key = wallet.publicKey().toBytes();
   const piecesAreAnothers =
-    held.length > 0 && !held.some(piece => shardIsForKey(piece.holderAddress, key));
+    setup?.originalAddress !== wallet.address &&
+    !copyIsThisIdentity &&
+    held.length > 0 &&
+    !held.some(piece => shardIsForKey(piece.holderAddress, key));
   if (!options.replaceOtherIdentity && (setupIsAnothers || copyIsAnothers || piecesAreAnothers)) {
     throw new OtherIdentityError();
   }
@@ -59,11 +67,12 @@ export async function restoreWallet(
     overwrite: true,
   });
 
+  const nothing = () => {};
   if (setupIsAnothers) {
-    await clearRecoveryConfig(store);
+    await clearRecoveryConfig(store).catch(nothing);
   }
   if (!copyIsThisIdentity) {
-    await clearBackgroundCredential(store);
-    await setBackgroundSyncEnabled(false, store);
+    await clearBackgroundCredential(store).catch(nothing);
+    await setBackgroundSyncEnabled(false, store).catch(nothing);
   }
 }
