@@ -114,7 +114,7 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   const v = verified.data;
   const unanswered = failure?.error === 'no-answer';
   const noAnswerBanner = (
-    <Banner variant="warning" title="No answer from your station">
+    <Banner variant="warning" title="This may have gone through">
       {failure?.message ||
         'Your station didn’t answer, so your confirmation may have gone through. Checking again can’t confirm it twice.'}
     </Banner>

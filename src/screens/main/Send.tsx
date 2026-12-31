@@ -68,8 +68,8 @@ function paymentKey(receiver: string, amountCenti: number, memo: string): string
 }
 
 const FAILURE_TITLES: Partial<Record<WriteErrorKind, string>> = {
-  'no-answer': 'No answer from your station',
-  'earlier-no-answer': 'No answer from your station',
+  'no-answer': 'This may have gone through',
+  'earlier-no-answer': 'Your earlier payment may go through',
   refused: 'Payment refused',
   'earlier-payment': 'Your earlier payment went through',
   'other-station': 'Sent to your other station',

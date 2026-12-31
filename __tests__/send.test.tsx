@@ -215,7 +215,7 @@ test('an unanswered send says it may have gone through and offers to check', asy
   const r = await renderSend();
   await toReview(r);
   await press(button(r, 'Sign & propose'));
-  expect(hasText(r, 'No answer from your station')).toBe(true);
+  expect(hasText(r, 'This may have gone through')).toBe(true);
   expect(hasText(r, 'This may have gone through.')).toBe(true);
   expect(hasText(r, 'not sent')).toBe(false);
   await press(button(r, 'Check again'));

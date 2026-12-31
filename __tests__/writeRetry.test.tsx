@@ -15,6 +15,8 @@ import {StationClientError} from '../src/network/StationClient';
 import type {StationRefusal} from '../src/network/stationHttp';
 import type {VerifiedProposal} from '../src/wallet/verifiedRecord';
 
+let mockPaired = true;
+
 const mockDecode = (bytes: Uint8Array) => JSON.parse(String.fromCharCode(...bytes));
 const mockEncode = (value: unknown) =>
   Uint8Array.from(JSON.stringify(value), c => c.charCodeAt(0));
@@ -96,7 +98,7 @@ const mockStation = {
 
 jest.mock('../src/network/useStation', () => ({
   ...jest.requireActual('../src/network/useStation'),
-  useStationClient: () => mockStation,
+  useStationClient: () => (mockPaired ? mockStation : null),
 }));
 
 jest.mock('../src/wallet/WalletSession', () => ({
@@ -136,6 +138,15 @@ let send: ReturnType<typeof useSendProposal>;
 let settle: ReturnType<typeof useSettleAgreement>;
 let confirm: ReturnType<typeof useConfirmProposal>;
 
+let tree: ReactTestRenderer.ReactTestRenderer;
+let queries: QueryClient;
+
+const app = () => (
+  <QueryClientProvider client={queries}>
+    <Probe />
+  </QueryClientProvider>
+);
+
 function Probe() {
   send = useSendProposal();
   settle = useSettleAgreement();
@@ -159,12 +170,10 @@ beforeEach(() => {
   mockStation.refusal = null;
   mockStation.lost = null;
   mockStation.turnAway = null;
+  mockPaired = true;
+  queries = new QueryClient();
   act(() => {
-    ReactTestRenderer.create(
-      <QueryClientProvider client={new QueryClient()}>
-        <Probe />
-      </QueryClientProvider>,
-    );
+    tree = ReactTestRenderer.create(app());
   });
 });
 
@@ -387,6 +396,7 @@ test.each([
   ['busy', httpError(503, 'busy')],
   ['rate-limited', httpError(429, 'busy')],
   ['replayed', httpError(401, 'replayed')],
+  ['nameless 401', httpError(401, null)],
   ['too-large', new StationClientError('too-large', 'too large')],
   ['unverifiable', new StationClientError('unverified', 'bad signature')],
 ])('a %s reply to a write that landed leaves it unanswered', async (_name, reply) => {
@@ -429,4 +439,23 @@ test('a turned-away confirmation is not held as unanswered', async () => {
     expect(await confirm(proposal)).toMatchObject({ok: false, error: 'rejected'});
   });
   expect(isConfirmationUnanswered(proposal.id)).toBe(false);
+});
+
+test('losing the station after a lost reply does not read as not sent', async () => {
+  const proposal = incoming();
+  let checking!: Awaited<ReturnType<typeof firstPress>>;
+  mockStation.loseReplies = 2;
+  await act(async () => {
+    checking = await firstPress();
+    await confirm(proposal);
+  });
+  mockPaired = false;
+  act(() => tree.update(app()));
+  await act(async () => {
+    expect(await send('rrn1maria', 500, 'grain', checking)).toMatchObject({
+      error: 'earlier-no-answer',
+      unanswered: checking,
+    });
+    expect(await confirm(proposal)).toMatchObject({error: 'no-answer'});
+  });
 });

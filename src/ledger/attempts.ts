@@ -61,10 +61,14 @@ type Answer =
 /**
  * Whether the station turned the request away before acting on it, as it does
  * with a 4xx. Not so for a replay: that is also its answer to a request the
- * transport sent twice. A busy status (429, 503) can follow a write.
+ * transport sent twice, and a 401 that does not say why may be one. A busy
+ * status (429, 503) can follow a write.
  */
 function turnedAway(e: unknown): e is StationClientError {
   if (!(e instanceof StationClientError) || e.status === undefined) {
+    return false;
+  }
+  if (e.status === 401 && !e.refusal) {
     return false;
   }
   return e.status >= 400 && e.status < 500 && e.refusal !== 'busy' && e.refusal !== 'replayed';
@@ -87,7 +91,8 @@ async function present(
   } catch (e) {
     if (!(e instanceof StationClientError && e.kind === 'method-error')) {
       if (!turnedAway(e)) {
-        return {kind: 'no-answer'};
+        const busy = e instanceof StationClientError && e.refusal === 'busy';
+        return {kind: 'no-answer', reason: busy ? e.message : undefined};
       }
       if (sentBefore) {
         return {kind: 'no-answer', reason: e.message};

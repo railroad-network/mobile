@@ -75,6 +75,7 @@ import {createSignedVouch} from '../wallet/vouch';
 import {saveVouchNickname} from '../wallet/vouchNicknames';
 import {
   confirmOnce,
+  isConfirmationUnanswered,
   payOnce,
   type PaymentHandle,
   type PaymentRequest,
@@ -1062,7 +1063,15 @@ function usePay(): (request: PaymentRequest) => Promise<PayResult> {
   return useCallback(
     async request => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        const message = 'Unlock your wallet and pair a station.';
+        return request.checking === undefined
+          ? {ok: false, error: 'locked', message}
+          : {
+              ok: false,
+              error: 'earlier-no-answer',
+              message: `${message} Your earlier payment may still go through.`,
+              unanswered: request.checking,
+            };
       }
       try {
         const result = await payOnce(client, wallet, request, row =>
@@ -1169,7 +1178,14 @@ export function useConfirmProposal(): (v: VerifiedProposal) => Promise<WriteResu
   return useCallback(
     async v => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        const message = 'Unlock your wallet and pair a station.';
+        return isConfirmationUnanswered(v.id)
+          ? {
+              ok: false,
+              error: 'no-answer',
+              message: `${message} Your confirmation may already have gone through.`,
+            }
+          : {ok: false, error: 'locked', message};
       }
       try {
         const result = await confirmOnce(client, wallet, v);
