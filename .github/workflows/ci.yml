@@ -12,10 +12,14 @@ concurrency:
   group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+permissions:
+  contents: read
+
 jobs:
   lint:
     name: lint
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -36,6 +40,7 @@ jobs:
   test:
     name: test
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -55,6 +60,7 @@ jobs:
   ios-build:
     name: ios-build
     runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -162,6 +168,7 @@ jobs:
   android-build:
     name: android-build
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -304,3 +311,24 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: yarn android --no-packager
+
+  gate:
+    name: gate
+    # `always()`, not `!cancelled()`: GitHub counts a skipped check as passing.
+    if: always()
+    needs: [lint, test, ios-build, android-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make sure Python can read YAML
+        run: python3 -c 'import yaml' || { sudo apt-get update && sudo apt-get install -y python3-yaml; }
+      - name: Test the gate and the workflow check
+        run: python3 -m unittest discover -s scripts/ci -v
+      - name: Check that the gate sees every pull-request job
+        run: python3 scripts/ci/check-workflows.py
+      - name: Verdict
+        if: always()
+        run: bash scripts/ci/gate.sh
+        env:
+          RESULTS: ${{ toJSON(needs) }}
