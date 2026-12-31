@@ -11,6 +11,7 @@ import * as Keychain from 'react-native-keychain';
 import {installSealingFfi} from '../__mocks__/sealingFfi';
 import type {KeychainModel} from '../__mocks__/keychainModel';
 import {SecureStoreKeys} from '../src/crypto/constants';
+import {getRrnCryptoFfi} from '../src/crypto/ffi';
 import {getSecureStore} from '../src/crypto/SecureStore';
 import {
   changePassphrase,
@@ -18,8 +19,10 @@ import {
   hasWallet,
   isBiometricUnlockOn,
   loadWallet,
+  persistWallet,
   saveWalletToBytes,
   setBiometricUnlock,
+  Wallet,
   WalletUnreadableError,
 } from '../src/wallet/Wallet';
 
@@ -352,7 +355,10 @@ describe('a removal that fails', () => {
     phone.resetRefused.add(GATED);
     phone.boot();
 
-    await expect(changePassphrase(PASS, NEW_PASS)).rejects.toThrow('refused the delete');
+    await expect(changePassphrase(PASS, NEW_PASS)).rejects.toMatchObject({
+      name: 'WalletRefusedError',
+      cause: {message: expect.stringContaining('refused the delete')},
+    });
 
     expect(await addressOpenedBy(PASS)).toBe(address);
     await expect(loadWallet(NEW_PASS)).rejects.toThrow('wrong passphrase');
@@ -366,4 +372,58 @@ test('changes made at the same time still leave the wallet', async () => {
 
   expect(await addressOpenedBy(PASS)).toBe(address);
   expect(await isBiometricUnlockOn()).toBe(false);
+});
+
+describe('replacing the stored wallet', () => {
+  const restored = () =>
+    Wallet.fromContents(getRrnCryptoFfi().WalletContents.createNew());
+  const replace = (wallet: Wallet, locked: boolean) =>
+    persistWallet(wallet, NEW_PASS, undefined, {requireBiometric: locked, overwrite: true});
+
+  test.each([false, true])(
+    'keeps the old one when the phone will not release the new one, lock %s',
+    async locked => {
+      const address = await makeWallet(locked);
+      phone.writesUnreadable = true;
+
+      await expect(replace(restored(), locked)).rejects.toThrow();
+
+      phone.writesUnreadable = false;
+      phone.boot();
+      expect(await addressOpenedBy(PASS)).toBe(address);
+    },
+  );
+
+  test.each([false, true])(
+    'leaves one of the two openable wherever the app dies, lock %s',
+    async locked => {
+      for (let step = 0; ; step++) {
+        phone.reset();
+        const old = await makeWallet(locked);
+        const next = restored();
+        phone.killAt = step;
+        const finished = await replace(next, locked).then(
+          () => true,
+          () => false,
+        );
+        phone.boot();
+        const opened =
+          (await addressOpenedBy(NEW_PASS).catch(() => undefined)) ??
+          (await addressOpenedBy(PASS).catch(() => undefined));
+        expect([old, next.address]).toContain(opened);
+        if (finished) {
+          expect(opened).toBe(next.address);
+          return;
+        }
+      }
+    },
+  );
+
+  test('leaves no second copy behind once it opens', async () => {
+    await makeWallet(false);
+    await replace(restored(), false);
+    await addressOpenedBy(NEW_PASS);
+
+    expect(phone.services()).toEqual([PLAIN]);
+  });
 });
