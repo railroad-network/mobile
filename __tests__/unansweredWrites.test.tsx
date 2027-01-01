@@ -1,8 +1,5 @@
 /**
  * @format
- *
- * Vouches, listings, inquiries and messages are signed anew on every try, so
- * one that may have landed stays in doubt until the same thing gets through.
  */
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
@@ -26,6 +23,8 @@ const mockClient = {
   submitListing: jest.fn(),
   submitInquiry: jest.fn(),
   submitInquiryMessage: jest.fn(),
+  myListings: jest.fn(async () => ({listings: []})),
+  myInquiries: jest.fn(async () => ({inquiries: []})),
 };
 
 jest.mock('../src/network/useStation', () => ({

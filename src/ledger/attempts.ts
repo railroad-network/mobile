@@ -1,14 +1,22 @@
 /**
- * Payments and confirmations handed to the station whose answer has not come
- * back. The signed bytes are kept so that pressing again presents the same
- * record, which the station admits at most once. Each is kept under the address
- * that signed it, and lasts while that identity is the one on the phone.
+ * Writes handed to the station whose answer has not come back. What was signed
+ * is kept so that pressing again presents the same record, which the station
+ * admits at most once; where the station takes an act only once, it is enough to
+ * know that a try went unanswered. Each is kept under the address that signed
+ * it, and lasts while that identity is the one on the phone.
  */
-import {appFailure, paymentHeldBack, recordFailure, type Failure} from '../errors/failure';
-import {StationClientError, type StationClient} from '../network/StationClient';
+import {
+  appFailure,
+  failureFrom,
+  paymentHeldBack,
+  recordFailure,
+  stationAtFault,
+  type Failure,
+} from '../errors/failure';
+import {READ_REPLICA, StationClientError, type StationClient} from '../network/StationClient';
 import {turnedAway} from '../network/stationHttp';
 import {createConfirmation} from '../wallet/confirmation';
-import {dropIdentitiesExcept, watchForDrop} from '../wallet/dropped';
+import {dropIdentitiesExcept, watchForDrop, watchForLock} from '../wallet/dropped';
 import {createSendProposal} from '../wallet/proposal';
 import {confirmRefusal, RecordUnverifiedError, type VerifiedProposal} from '../wallet/verifiedRecord';
 import type {Wallet} from '../wallet/Wallet';
@@ -61,6 +69,33 @@ const sendingByStation = new Map<
   string,
   {signer: string; requestKey: string; result: Promise<PayResult>}
 >();
+
+export interface UnseenPayment {
+  signer: string;
+  row: Transaction;
+}
+
+let unseen: readonly UnseenPayment[] = [];
+const watchingUnseen = new Set<() => void>();
+
+function setUnseen(next: readonly UnseenPayment[]): void {
+  unseen = next;
+  watchingUnseen.forEach(changed => changed());
+}
+
+export function subscribeUnseenPayments(changed: () => void): () => void {
+  watchingUnseen.add(changed);
+  return () => watchingUnseen.delete(changed);
+}
+
+export function unseenPayments(): readonly UnseenPayment[] {
+  return unseen;
+}
+
+export function dismissUnseenPayments(): void {
+  setUnseen([]);
+}
+
 /**
  * What a write answers when its wallet left the phone while it was under way:
  * `not-sent` when it was stopped before it was submitted, and `unknown` once the
@@ -195,14 +230,22 @@ async function settleAndSubmit(
 ): Promise<PayResult> {
   const key = client.stationAddress;
   const dropped = watchForDrop(wallet.address);
+  const screenGone = watchForLock();
+  const held = async ({signer, row}: Payment) => {
+    arrived.set(row.id, signer);
+    if (screenGone()) {
+      setUnseen([...unseen, {signer, row}]);
+    }
+    await onHeld(row);
+  };
   const now = Math.floor(Date.now() / 1000);
   let payment = unansweredByStation.get(key);
   const samePayment = payment?.requestKey === requestKey && now < (payment.row.expiresAt ?? 0);
 
   if (payment !== undefined && !samePayment) {
-    let held: boolean;
+    let reached: boolean;
     try {
-      held = await holdsProposal(client, payment.row.id);
+      reached = await holdsProposal(client, payment.row.id);
     } catch (e) {
       if (!payment.unanswered) {
         throw e;
@@ -213,9 +256,8 @@ async function settleAndSubmit(
       return signerGone('not-sent');
     }
     unansweredByStation.delete(key);
-    if (held) {
-      arrived.set(payment.row.id, payment.signer);
-      await onHeld(payment.row);
+    if (reached) {
+      await held(payment);
       const {amountCenti: earlier, counterparty} = payment.row;
       return {
         ok: false,
@@ -286,8 +328,7 @@ async function settleAndSubmit(
   if (answer.kind === 'refused') {
     return {ok: false, failure: recordFailure('refused', answer.error)};
   }
-  arrived.set(row.id, payment.signer);
-  await onHeld(row);
+  await held(payment);
   return {ok: true, id: row.id, repeat};
 }
 
@@ -347,39 +388,173 @@ export async function confirmOnce(
   return {ok: true, confirmedAt};
 }
 
-/**
- * Writes signed anew on every try, so that a second one that gets through is a
- * second record. Each is keyed by what it would make, to who signed the try.
- */
-const inDoubt = new Map<string, string>();
+interface Write<R, T> {
+  signer: string;
+  station: string;
+  target: readonly unknown[];
+  choice: readonly unknown[];
+  sign: () => Promise<R>;
+  submit: (record: R) => Promise<T>;
+  /**
+   * Set when the station would take a second signing as a second record, so what
+   * was signed is presented again. `forSecs` is how long after signing the
+   * station still takes a record it does not hold.
+   */
+  makesAnother?: {forSecs?: number};
+  /**
+   * Set for a line in a conversation. The thread shows what landed, so the same
+   * words after another of the member's lines, or after the app locked, are new.
+   */
+  conversation?: boolean;
+  /** `'closed'` when the station holds the record and has closed it since. */
+  heldDespiteRefusal?: (record: R) => Promise<boolean | 'closed'>;
+}
 
-/**
- * Starts a try by `signer` at `what`, and returns what to report for how it
- * went. Once a try may have landed, a later one that fails says nothing about
- * it: it keeps its own reason and says that the earlier one may have gone
- * through, until one succeeds. A try whose signer has since been dropped is
- * reported as it went and changes nothing.
- */
-export function keepingDoubt(signer: string, what: readonly unknown[]) {
-  const key = JSON.stringify(what);
+/** `repeat` when this content had been sent before without an answer. */
+type Written<R, T> = WriteResult<{record: R; answer: T | undefined; repeat: boolean}>;
+
+interface Unanswered {
+  signer: string;
+  target: string;
+  record: unknown;
+  signedAt: number;
+  toldOfChange: boolean;
+}
+
+const unanswered = new Map<string, Unanswered>();
+const writing = new Map<string, {signer: string; target: string; result: Promise<unknown>}>();
+
+export function writeOnce<R, T>(write: Write<R, T>): Promise<Written<R, T>> {
+  const target = JSON.stringify([write.signer, write.station, ...write.target]);
+  const key = JSON.stringify([target, ...write.choice]);
+  const sending = writing.get(key);
+  if (sending !== undefined) {
+    return sending.result as Promise<Written<R, T>>;
+  }
+  // A first try is on record only once it is signed, which may wait on a read.
+  if (
+    write.makesAnother &&
+    !unanswered.has(key) &&
+    [...writing.values()].some(other => other.target === target)
+  ) {
+    return Promise.resolve({ok: false, failure: appFailure('not-sent', 'changed')});
+  }
+  const result: Promise<Written<R, T>> = attempt(write, target, key).finally(() => {
+    if (writing.get(key)?.result === result) {
+      writing.delete(key);
+    }
+  });
+  writing.set(key, {signer: write.signer, target, result});
+  return result;
+}
+
+async function attempt<R, T>(
+  write: Write<R, T>,
+  target: string,
+  key: string,
+): Promise<Written<R, T>> {
+  const {signer, makesAnother, conversation} = write;
   const dropped = watchForDrop(signer);
-  return <T>(result: WriteResult<T>): WriteResult<T> => {
-    if (dropped()) {
-      return result;
-    }
-    if (result.ok) {
-      inDoubt.delete(key);
-      return result;
-    }
-    const {failure} = result;
-    if (failure.outcome === 'unknown') {
-      inDoubt.set(key, signer);
-      return result;
-    }
-    return inDoubt.has(key) && 'cause' in failure
+  const screenGone = watchForLock();
+  const kept = unanswered.get(key);
+  const others = [...unanswered]
+    .filter(([otherKey, other]) => other.target === target && otherKey !== key)
+    .map(([, other]) => other);
+
+  if (makesAnother && kept === undefined && others.some(other => !other.toldOfChange)) {
+    others.forEach(other => (other.toldOfChange = true));
+    return {ok: false, failure: appFailure('not-sent', 'changed')};
+  }
+
+  // Where another choice would be another record, its failure is its own.
+  const earlierTryMayHaveLanded = kept !== undefined || (!makesAnother && others.length > 0);
+  const report = (failure: Failure): {ok: false; failure: Failure} =>
+    earlierTryMayHaveLanded &&
+    !dropped() &&
+    (failure.outcome === 'not-sent' || failure.outcome === 'refused')
       ? {ok: false, failure: {...failure, outcome: 'earlier-unknown'}}
-      : result;
+      : {ok: false, failure};
+
+  let record: R;
+  try {
+    record = makesAnother && kept ? (kept.record as R) : await write.sign();
+  } catch (e) {
+    return report(failureFrom(e));
+  }
+  if (dropped()) {
+    return signerGone('not-sent');
+  }
+  const entry = kept ?? {
+    signer,
+    target,
+    record,
+    signedAt: Math.floor(Date.now() / 1000),
+    toldOfChange: false,
   };
+  unanswered.set(key, entry);
+
+  const forget = () => {
+    if (unanswered.get(key) === entry) {
+      unanswered.delete(key);
+    }
+  };
+  const succeeded = (answer: T | undefined): Written<R, T> => {
+    if (!makesAnother || conversation) {
+      for (const [otherKey, other] of unanswered) {
+        if (other.target === target && otherKey !== key && !writing.has(otherKey)) {
+          unanswered.delete(otherKey);
+        }
+      }
+    }
+    if (!screenGone() || conversation) {
+      forget();
+    }
+    return {ok: true, record, answer, repeat: kept !== undefined};
+  };
+
+  try {
+    return succeeded(await write.submit(record));
+  } catch (e) {
+    const refusal =
+      e instanceof StationClientError && e.kind === 'method-error' && !stationAtFault(e)
+        ? e
+        : undefined;
+    if (refusal && write.heldDespiteRefusal) {
+      try {
+        const held = await write.heldDespiteRefusal(record);
+        if (held === 'closed') {
+          forget();
+          return {ok: false, failure: appFailure('not-sent', 'closed-since')};
+        }
+        if (held) {
+          return succeeded(undefined);
+        }
+      } catch (lookup) {
+        if (!(lookup instanceof StationClientError && lookup.kind === 'method-error')) {
+          return {ok: false, failure: recordFailure('unknown', lookup)};
+        }
+      }
+    }
+    // Refused, and too old to be taken later: it is not there and never will be.
+    // A replica refuses every write, so its refusal shows neither.
+    if (
+      refusal &&
+      refusal.code !== READ_REPLICA &&
+      kept !== undefined &&
+      makesAnother?.forSecs !== undefined &&
+      Math.floor(Date.now() / 1000) - kept.signedAt > makesAnother.forSecs &&
+      !dropped()
+    ) {
+      forget();
+      return attempt(write, target, key);
+    }
+    const failure = failureFrom(e);
+    const neverArrived = kept === undefined && failure.outcome !== 'unknown';
+    if (neverArrived) {
+      forget();
+    }
+    return report(failure);
+  }
 }
 
 export function hasUnansweredPayment(): boolean {
@@ -396,18 +571,24 @@ export function isConfirmationUnanswered(proposalId: string): boolean {
  */
 export function clearAttempts(staying?: string): void {
   dropIdentitiesExcept(staying);
-  for (const held of [unansweredByStation, unansweredByProposal, sendingByStation]) {
-    for (const [key, attempt] of held) {
-      if (attempt.signer !== staying) {
+  const bySigner = [
+    unansweredByStation,
+    unansweredByProposal,
+    sendingByStation,
+    unanswered,
+    writing,
+  ];
+  for (const held of bySigner) {
+    for (const [key, entry] of held) {
+      if (entry.signer !== staying) {
         held.delete(key);
       }
     }
   }
-  for (const signerById of [arrived, inDoubt]) {
-    for (const [id, signer] of signerById) {
-      if (signer !== staying) {
-        signerById.delete(id);
-      }
+  for (const [id, signer] of arrived) {
+    if (signer !== staying) {
+      arrived.delete(id);
     }
   }
+  setUnseen(unseen.filter(payment => payment.signer === staying));
 }

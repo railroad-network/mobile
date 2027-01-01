@@ -44,8 +44,8 @@ import {
   type ContractTerminatedBy,
   type ContractTermsInput,
 } from '../wallet/contract';
-import {appFailure, type Failure} from '../errors/failure';
-import {keepingDoubt} from '../ledger/attempts';
+import {NotSentError, appFailure, type Failure} from '../errors/failure';
+import {writeOnce} from '../ledger/attempts';
 import {asWriteError} from '../ledger/useLedger';
 import {
   type StationContractDetail,
@@ -57,6 +57,8 @@ import {
   type StationMyListingRow,
   type StationSurface,
 } from '../network/StationClient';
+
+const nowSecs = () => Math.floor(Date.now() / 1000);
 
 /** How many cards a browse page fetches. The station clamps anything larger. */
 export const PAGE_SIZE = 20;
@@ -177,7 +179,8 @@ export function useMyListings(): UseQueryResult<StationMyListingRow[], Error> {
  * from `whoami` (the listing is stamped with it, as a vouch is), signs the
  * listing on-device, transmits it, and refreshes the marketplace so it shows in
  * browse and My Listings. Online-only like a send — the community is signed into
- * the bytes, so it must be the station's authoritative value at publish time.
+ * the bytes, so it must be the station's authoritative value at publish time. A
+ * retry after a lost reply presents the same listing (see {@link writeOnce}).
  */
 export function useCreateListing(): (
   draft: ListingDraft,
@@ -190,23 +193,35 @@ export function useCreateListing(): (
       if (client === null || wallet === null) {
         return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
-      const report = keepingDoubt(wallet.address, ['listing', client.stationAddress, draft]);
-      try {
-        const {community} = await client.whoami();
-        if (community === undefined) {
-          return {ok: false, failure: appFailure('not-sent', 'station-too-old')};
-        }
-        const createdAt = Math.floor(Date.now() / 1000);
-        const signed = await createSignedListing(wallet, community, draft, createdAt);
-        const {listingId} = await client.submitListing(signed.payloadBytes, signed.signature);
-        await queryClient.invalidateQueries({queryKey: marketplaceKeys.root});
-        return report({
-          ok: true,
-          listingId: listingId.length > 0 ? listingId : signed.listingId,
-        });
-      } catch (e) {
-        return report(asWriteError(e));
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['listing'],
+        choice: [draft],
+        makesAnother: {},
+        sign: async () => {
+          const {community} = await client.whoami();
+          if (community === undefined) {
+            throw new NotSentError('station-too-old');
+          }
+          return createSignedListing(wallet, community, draft, nowSecs());
+        },
+        submit: signed => client.submitListing(signed.payloadBytes, signed.signature),
+        // A listing's id is a hash of all it says, so this one is ours.
+        heldDespiteRefusal: async signed => {
+          const {listings} = await client.myListings();
+          const row = listings.find(l => l.listing_id === signed.listingId);
+          if (row?.state === 'closed' || row?.state === 'expired') {
+            return 'closed';
+          }
+          return row !== undefined;
+        },
+      });
+      if (!result.ok) {
+        return result;
       }
+      await queryClient.invalidateQueries({queryKey: marketplaceKeys.root});
+      return {ok: true, listingId: result.answer?.listingId || result.record.listingId};
     },
     [client, wallet, queryClient],
   );
@@ -257,15 +272,23 @@ export function useCloseListing(): (listingId: string) => Promise<ListingWriteRe
       if (client === null || wallet === null) {
         return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
-      try {
-        const closedAt = Math.floor(Date.now() / 1000);
-        const signed = await createSignedListingClose(wallet, listingId, closedAt);
-        await client.submitListingClose(signed.payloadBytes, signed.signature);
-        await queryClient.invalidateQueries({queryKey: marketplaceKeys.root});
-        return {ok: true};
-      } catch (e) {
-        return asWriteError(e);
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['close-listing', listingId],
+        choice: [],
+        sign: () => createSignedListingClose(wallet, listingId, nowSecs()),
+        submit: signed => client.submitListingClose(signed.payloadBytes, signed.signature),
+        heldDespiteRefusal: async () =>
+          (await client.myListings()).listings.some(
+            l => l.listing_id === listingId && l.close_reason === 'provider_closed',
+          ),
+      });
+      if (!result.ok) {
+        return result;
       }
+      await queryClient.invalidateQueries({queryKey: marketplaceKeys.root});
+      return {ok: true};
     },
     [client, wallet, queryClient],
   );
@@ -320,25 +343,33 @@ export function useOpenInquiry(): (args: {
       if (client === null || wallet === null) {
         return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
-      const report = keepingDoubt(wallet.address, ['inquiry', client.stationAddress, listingId, message, offerCenti]);
-      try {
-        const openedAt = Math.floor(Date.now() / 1000);
-        const signed = await createSignedInquiryOpened(
-          wallet,
-          listingId,
-          message,
-          offerCenti,
-          openedAt,
-        );
-        const {inquiryId} = await client.submitInquiry(signed.payloadBytes, signed.signature);
-        await queryClient.invalidateQueries({queryKey: marketplaceKeys.inquiries(client.stationAddress)});
-        return report({
-          ok: true,
-          inquiryId: inquiryId.length > 0 ? inquiryId : signed.inquiryId,
-        });
-      } catch (e) {
-        return report(asWriteError(e));
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['inquiry', listingId],
+        choice: [message, offerCenti],
+        makesAnother: {},
+        sign: () =>
+          createSignedInquiryOpened(wallet, listingId, message, offerCenti, nowSecs()),
+        submit: signed => client.submitInquiry(signed.payloadBytes, signed.signature),
+        heldDespiteRefusal: async signed => {
+          const {inquiries} = await client.myInquiries();
+          const row = inquiries.find(i => i.inquiry_id === signed.inquiryId);
+          // An agreed one is closed too, and its thread is where it is paid.
+          const over =
+            row?.state === 'expired_pending' ||
+            (row?.state === 'closed' && row.outcome !== 'agreed');
+          if (over) {
+            return 'closed';
+          }
+          return row !== undefined;
+        },
+      });
+      if (!result.ok) {
+        return result;
       }
+      await queryClient.invalidateQueries({queryKey: marketplaceKeys.inquiries(client.stationAddress)});
+      return {ok: true, inquiryId: result.answer?.inquiryId || result.record.inquiryId};
     },
     [client, wallet, queryClient],
   );
@@ -352,7 +383,7 @@ export function useSendInquiryMessage(): (args: {
   inquiryId: string;
   body: string;
   counterOfferCenti: number | null;
-}) => Promise<ListingWriteResult> {
+}) => Promise<ListingWriteResult<{repeat?: boolean}>> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
@@ -361,22 +392,22 @@ export function useSendInquiryMessage(): (args: {
       if (client === null || wallet === null) {
         return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
-      const report = keepingDoubt(wallet.address, ['message', client.stationAddress, inquiryId, body, counterOfferCenti]);
-      try {
-        const sentAt = Math.floor(Date.now() / 1000);
-        const signed = await createSignedInquiryMessage(
-          wallet,
-          inquiryId,
-          body,
-          counterOfferCenti,
-          sentAt,
-        );
-        await client.submitInquiryMessage(signed.payloadBytes, signed.signature);
-        await refreshInquiry(queryClient, client.stationAddress, inquiryId);
-        return report({ok: true});
-      } catch (e) {
-        return report(asWriteError(e));
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['message', inquiryId],
+        conversation: true,
+        choice: [body, counterOfferCenti],
+        makesAnother: {},
+        sign: () =>
+          createSignedInquiryMessage(wallet, inquiryId, body, counterOfferCenti, nowSecs()),
+        submit: signed => client.submitInquiryMessage(signed.payloadBytes, signed.signature),
+      });
+      if (!result.ok) {
+        return result;
       }
+      await refreshInquiry(queryClient, client.stationAddress, inquiryId);
+      return {ok: true, repeat: result.repeat};
     },
     [client, wallet, queryClient],
   );
@@ -398,15 +429,27 @@ export function useCloseInquiry(): (args: {
       if (client === null || wallet === null) {
         return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
-      try {
-        const closedAt = Math.floor(Date.now() / 1000);
-        const signed = await createSignedInquiryClose(wallet, inquiryId, outcome, closedAt);
-        await client.submitInquiryClose(signed.payloadBytes, signed.signature);
-        await refreshInquiry(queryClient, client.stationAddress, inquiryId);
-        return {ok: true};
-      } catch (e) {
-        return asWriteError(e);
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['close-inquiry', inquiryId],
+        choice: [outcome],
+        sign: () => createSignedInquiryClose(wallet, inquiryId, outcome, nowSecs()),
+        submit: signed => client.submitInquiryClose(signed.payloadBytes, signed.signature),
+        // Each outcome is one side's to sign, and only that side is offered it.
+        heldDespiteRefusal: async () => {
+          const thread = await client.inquiryThread(inquiryId);
+          return (
+            thread.outcome === outcome.kind &&
+            (outcome.kind !== 'agreed' || thread.final_price_centi === outcome.finalPriceCenti)
+          );
+        },
+      });
+      if (!result.ok) {
+        return result;
       }
+      await refreshInquiry(queryClient, client.stationAddress, inquiryId);
+      return {ok: true};
     },
     [client, wallet, queryClient],
   );
@@ -479,21 +522,38 @@ export function useCreateContract(): (args: {
       if (client === null || wallet === null) {
         return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
-      try {
-        const startedAt = Math.floor(Date.now() / 1000);
-        const signed = await createSignedServiceContract(wallet, {
-          inquiryId,
-          listingId,
-          providerAddress,
-          terms,
-          startedAt,
-        });
-        const {contractId} = await client.submitContract(signed.payloadBytes, signed.signature);
-        await queryClient.invalidateQueries({queryKey: marketplaceKeys.contracts(client.stationAddress)});
-        return {ok: true, contractId: contractId.length > 0 ? contractId : signed.contractId};
-      } catch (e) {
-        return asWriteError(e);
+      let held: string | undefined;
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['contract', inquiryId],
+        choice: [],
+        sign: () =>
+          createSignedServiceContract(wallet, {
+            inquiryId,
+            listingId,
+            providerAddress,
+            terms,
+            startedAt: nowSecs(),
+          }),
+        submit: signed => client.submitContract(signed.payloadBytes, signed.signature),
+        // The one contract an agreement makes is the buyer's to sign.
+        heldDespiteRefusal: async () => {
+          const {contracts} = await client.marketplaceContracts();
+          held = contracts.find(
+            c => c.inquiry_id === inquiryId && c.role === 'buyer',
+          )?.contract_id;
+          return held !== undefined;
+        },
+      });
+      if (!result.ok) {
+        return result;
       }
+      await queryClient.invalidateQueries({queryKey: marketplaceKeys.contracts(client.stationAddress)});
+      return {
+        ok: true,
+        contractId: held ?? (result.answer?.contractId || result.record.contractId),
+      };
     },
     [client, wallet, queryClient],
   );
@@ -516,20 +576,24 @@ export function useTerminateContract(): (args: {
       if (client === null || wallet === null) {
         return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
-      try {
-        const requestedAt = Math.floor(Date.now() / 1000);
-        const signed = await createSignedContractTermination(
-          wallet,
-          contractId,
-          terminatedBy,
-          requestedAt,
-        );
-        await client.submitContractTermination(signed.payloadBytes, signed.signature);
-        await refreshContract(queryClient, client.stationAddress, contractId);
-        return {ok: true};
-      } catch (e) {
-        return asWriteError(e);
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['end-contract', contractId],
+        choice: [terminatedBy],
+        sign: () =>
+          createSignedContractTermination(wallet, contractId, terminatedBy, nowSecs()),
+        submit: signed =>
+          client.submitContractTermination(signed.payloadBytes, signed.signature),
+        // The station names who ended a contract only once it has ended.
+        heldDespiteRefusal: async () =>
+          (await client.marketplaceContractShow(contractId)).terminated_by === terminatedBy,
+      });
+      if (!result.ok) {
+        return result;
       }
+      await refreshContract(queryClient, client.stationAddress, contractId);
+      return {ok: true};
     },
     [client, wallet, queryClient],
   );
