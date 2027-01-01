@@ -53,7 +53,6 @@ export {
   useUpdatesTooLarge,
   useCosignProposal,
   useDispute,
-  useDisputes,
   useEquivocationCase,
   useEquivocationCases,
   useEnqueueTransaction,

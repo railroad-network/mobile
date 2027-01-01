@@ -98,6 +98,18 @@ test('rows name the accused, basis, round and resolution, and flag an awaited ba
   ).toHaveLength(1);
 });
 
+test('a round that is over awaits no ballot', async () => {
+  mockCases.data = (['confirmed', 'overturned', 'lapsed'] as const).map((resolution, i) =>
+    view({
+      case_id: `${i}`.repeat(64),
+      resolution,
+      panel: [{juror: SELF, seated_at: 1, verdict: 'awaiting'}],
+    }),
+  );
+  const r = await render({navigate: jest.fn()});
+  expect(hasText(r, 'Your ballot is awaited')).toBe(false);
+});
+
 test('a row opens its case by id', async () => {
   mockCases.data = [view({})];
   const navigation = {navigate: jest.fn()};

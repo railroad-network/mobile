@@ -272,6 +272,15 @@ const nativeFfi: RrnCryptoFfi = {
     }
     return toVerifiedRecord(record);
   },
+  disputeStatementOpen: (body, signer, signature, txId) => {
+    const {author, text, signedAt} = gen.disputeStatementOpen(
+      toArrayBuffer(body),
+      toArrayBuffer(signer),
+      toArrayBuffer(signature),
+      toArrayBuffer(txId),
+    );
+    return {author, text, signedAt: Number(signedAt)};
+  },
   pairingNonce: () => toU8(gen.pairingNonce()),
   pairingCommitment: (mobilePk, mobileNonce) =>
     toU8(gen.pairingCommitment(toArrayBuffer(mobilePk), toArrayBuffer(mobileNonce))),

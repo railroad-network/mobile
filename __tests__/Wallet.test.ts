@@ -233,6 +233,9 @@ const fakeFfi: RrnCryptoFfi = {
   parseRecoveryRequest: () => {
     throw new Error('recovery ceremony not exercised by these tests');
   },
+  disputeStatementOpen: () => {
+    throw new Error('unused');
+  },
   signedRecordOpen: () => {
     throw new Error('signed records not exercised by these tests');
   },

@@ -81,6 +81,7 @@ const fakeFfi: RrnCryptoFfi = {
   parseShardPayload: unused,
   parseRecoveryRequest: unused,
   respondToRecovery: unused,
+  disputeStatementOpen: unused,
   signedRecordOpen: unused,
 };
 

@@ -35,8 +35,10 @@ const BY_REASON: Record<string, string> = {
   'ledger.dispute_reason_too_long':
     'Your text is too long. Shorten it and send it again.',
   'ledger.already_responded': 'You’ve already responded to this dispute.',
-  'dispute.not_disputed': 'This dispute is no longer open.',
-  'dispute.not_seated': 'You don’t hold a seat on this panel.',
+  'dispute.not_disputed':
+    'There’s no open dispute here for you. It may be over, or your part in it may have ended.',
+  'dispute.not_seated':
+    'You haven’t been called to this case, or its jury is already complete.',
   'dispute.already_voted': 'You’ve already voted.',
   'dispute.not_escalatable': 'This dispute can’t be escalated right now.',
   'dispute.already_escalated':

@@ -198,6 +198,43 @@ export function certificateRequestSign(
   );
 }
 
+export function disputeStatementOpen(
+  body: ArrayBuffer,
+  signer: ArrayBuffer,
+  signature: ArrayBuffer,
+  txId: ArrayBuffer,
+): DisputeStatement /*throws*/ {
+  return ((__rb: Uint8Array) => {
+    try {
+      return FfiConverterTypeDisputeStatement.lift(__rb);
+    } finally {
+      nativeModule().rustbuffer_free(__rb);
+    }
+  })(
+    uniffiCaller.rustCallWithError(
+      /*liftError:*/ FfiConverterTypeStatementError.lift.bind(
+        FfiConverterTypeStatementError,
+      ),
+      /*caller:*/ callStatus => {
+        return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_func_dispute_statement_open(
+          FfiConverterArrayBuffer.lower(body, nativeModule().rustbuffer_alloc),
+          FfiConverterArrayBuffer.lower(
+            signer,
+            nativeModule().rustbuffer_alloc,
+          ),
+          FfiConverterArrayBuffer.lower(
+            signature,
+            nativeModule().rustbuffer_alloc,
+          ),
+          FfiConverterArrayBuffer.lower(txId, nativeModule().rustbuffer_alloc),
+          callStatus,
+        );
+      },
+      /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+    ),
+  );
+}
+
 export function isValidAddress(address: string): boolean {
   return FfiConverterBool.lift(
     uniffiCaller.rustCall(
@@ -970,6 +1007,59 @@ const FfiConverterTypeCertificateInfo = (() => {
         FfiConverterInt64.allocationSize(value.issuedAt) +
         FfiConverterInt64.allocationSize(value.expiresAt) +
         FfiConverterString.allocationSize(value.certId)
+      );
+    }
+  }
+  return new FFIConverter();
+})();
+
+export type DisputeStatement = {
+  author: string;
+  text: string;
+  evidenceHash?: string;
+  signedAt: bigint;
+};
+
+/**
+ * Generated factory for {@link DisputeStatement} record objects.
+ */
+export const DisputeStatement = (() => {
+  const defaults = () => ({});
+  const create = (() => {
+    return uniffiCreateRecord<DisputeStatement, ReturnType<typeof defaults>>(
+      defaults,
+    );
+  })();
+  return Object.freeze({
+    create,
+    new: create,
+    defaults: () => Object.freeze(defaults()) as Partial<DisputeStatement>,
+  });
+})();
+
+const FfiConverterTypeDisputeStatement = (() => {
+  type TypeName = DisputeStatement;
+  class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+    read(from: RustBuffer): TypeName {
+      return {
+        author: FfiConverterString.read(from),
+        text: FfiConverterString.read(from),
+        evidenceHash: FfiConverterOptionalString.read(from),
+        signedAt: FfiConverterInt64.read(from),
+      };
+    }
+    write(value: TypeName, into: RustBuffer): void {
+      FfiConverterString.write(value.author, into);
+      FfiConverterString.write(value.text, into);
+      FfiConverterOptionalString.write(value.evidenceHash, into);
+      FfiConverterInt64.write(value.signedAt, into);
+    }
+    allocationSize(value: TypeName): number {
+      return (
+        FfiConverterString.allocationSize(value.author) +
+        FfiConverterString.allocationSize(value.text) +
+        FfiConverterOptionalString.allocationSize(value.evidenceHash) +
+        FfiConverterInt64.allocationSize(value.signedAt)
       );
     }
   }
@@ -4038,6 +4128,161 @@ const FfiConverterTypeRecoveryError = (() => {
   return new FfiConverter();
 })();
 
+// Flat error type: StatementError
+export enum StatementError_Tags {
+  Malformed = 'Malformed',
+  BadSignature = 'BadSignature',
+  OtherPayment = 'OtherPayment',
+  SignerNotAuthor = 'SignerNotAuthor',
+}
+export const StatementError = (() => {
+  class Malformed extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'StatementError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 1;
+
+    readonly tag = StatementError_Tags.Malformed;
+
+    constructor(message: string) {
+      super('StatementError', 'Malformed', message);
+    }
+
+    static instanceOf(e: any): e is Malformed {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 1;
+    }
+  }
+  class BadSignature extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'StatementError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 2;
+
+    readonly tag = StatementError_Tags.BadSignature;
+
+    constructor(message: string) {
+      super('StatementError', 'BadSignature', message);
+    }
+
+    static instanceOf(e: any): e is BadSignature {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 2;
+    }
+  }
+  class OtherPayment extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'StatementError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 3;
+
+    readonly tag = StatementError_Tags.OtherPayment;
+
+    constructor(message: string) {
+      super('StatementError', 'OtherPayment', message);
+    }
+
+    static instanceOf(e: any): e is OtherPayment {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 3;
+    }
+  }
+  class SignerNotAuthor extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'StatementError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 4;
+
+    readonly tag = StatementError_Tags.SignerNotAuthor;
+
+    constructor(message: string) {
+      super('StatementError', 'SignerNotAuthor', message);
+    }
+
+    static instanceOf(e: any): e is SignerNotAuthor {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 4;
+    }
+  }
+
+  // Utility function which does not rely on instanceof.
+  function instanceOf(e: any): e is StatementError {
+    return (e as any)[uniffiTypeNameSymbol] === 'StatementError';
+  }
+  return {
+    Malformed,
+    BadSignature,
+    OtherPayment,
+    SignerNotAuthor,
+    instanceOf,
+  };
+})();
+
+// Union type for StatementError error type.
+export type StatementError = InstanceType<
+  (typeof StatementError)[
+    | 'Malformed'
+    | 'BadSignature'
+    | 'OtherPayment'
+    | 'SignerNotAuthor']
+>;
+
+const FfiConverterTypeStatementError = (() => {
+  const intConverter = FfiConverterInt32;
+  type TypeName = StatementError;
+  class FfiConverter extends AbstractFfiConverterByteArray<TypeName> {
+    read(from: RustBuffer): TypeName {
+      switch (intConverter.read(from)) {
+        case 1:
+          return new StatementError.Malformed(FfiConverterString.read(from));
+
+        case 2:
+          return new StatementError.BadSignature(FfiConverterString.read(from));
+
+        case 3:
+          return new StatementError.OtherPayment(FfiConverterString.read(from));
+
+        case 4:
+          return new StatementError.SignerNotAuthor(
+            FfiConverterString.read(from),
+          );
+
+        default:
+          throw new UniffiInternalError.UnexpectedEnumCase();
+      }
+    }
+    write(value: TypeName, into: RustBuffer): void {
+      const obj = value as any;
+      const index = obj[variantOrdinalSymbol] as number;
+      intConverter.write(index, into);
+    }
+    allocationSize(value: TypeName): number {
+      return intConverter.allocationSize(0);
+    }
+  }
+  return new FfiConverter();
+})();
+
 // Enum: VerifiedRecord
 export enum VerifiedRecord_Tags {
   TransactionProposal = 'TransactionProposal',
@@ -5392,11 +5637,11 @@ const FfiConverterSequenceTypeBundleEntryInfo = new FfiConverterArray(
   FfiConverterTypeBundleEntryInfo,
 );
 
-// FfiConverter for bigint | undefined
-const FfiConverterOptionalInt64 = new FfiConverterOptional(FfiConverterInt64);
-
 // FfiConverter for string | undefined
 const FfiConverterOptionalString = new FfiConverterOptional(FfiConverterString);
+
+// FfiConverter for bigint | undefined
+const FfiConverterOptionalInt64 = new FfiConverterOptional(FfiConverterInt64);
 
 // FfiConverter for bigint | undefined
 const FfiConverterOptionalUInt64 = new FfiConverterOptional(FfiConverterUInt64);
@@ -5493,6 +5738,14 @@ function uniffiEnsureInitialized() {
   ) {
     throw new UniffiInternalError.ApiChecksumMismatch(
       'uniffi_rrn_mobile_ffi_checksum_func_certificate_request_sign',
+    );
+  }
+  if (
+    nativeModule().ubrn_uniffi_rrn_mobile_ffi_checksum_func_dispute_statement_open() !==
+    26625
+  ) {
+    throw new UniffiInternalError.ApiChecksumMismatch(
+      'uniffi_rrn_mobile_ffi_checksum_func_dispute_statement_open',
     );
   }
   if (
@@ -5929,6 +6182,7 @@ export default Object.freeze({
     FfiConverterTypeCertError,
     FfiConverterTypeCertificateInfo,
     FfiConverterTypeCryptoError,
+    FfiConverterTypeDisputeStatement,
     FfiConverterTypeDtnError,
     FfiConverterTypeEncryptedWallet,
     FfiConverterTypeEquivocationEvidence,
@@ -5946,6 +6200,7 @@ export default Object.freeze({
     FfiConverterTypeRecoverySession,
     FfiConverterTypeShardInfo,
     FfiConverterTypeSignature,
+    FfiConverterTypeStatementError,
     FfiConverterTypeVerifiedRecord,
     FfiConverterTypeWalletContents,
     FfiConverterTypeWalletError,

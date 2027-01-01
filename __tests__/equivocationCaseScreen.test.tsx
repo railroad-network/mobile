@@ -5,7 +5,9 @@
  * record the core opened, never the station's JSON, and offers a ballot or a
  * re-seat only over that opened record: a seated juror rules on it in the
  * view's round, a non-subject member re-seats a lapsed case at the view's
- * next round, and without an opened record nothing is offered.
+ * next round, and without an opened record nothing is offered. The one
+ * exception is evidence the station keeps private from this member, who may
+ * still ask for a new jury. No juror but the member is named.
  */
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
@@ -31,11 +33,22 @@ const BOB = 'rrn1bobcccccccccccccccccccccccccccccccccccccccccccccccccccbob';
 const CAROL = 'rrn1carolddddddddddddddddddddddddddddddddddddddddddddddcarol';
 const CASE_ID = 'ca'.repeat(32);
 
-const mockView: {data?: EquivocationCaseView; isError: boolean; refetch: jest.Mock} = {
+const mockView: {
+  data?: EquivocationCaseView;
+  error: Error | null;
+  isError: boolean;
+  refetch: jest.Mock;
+} = {
+  error: null,
   isError: false,
   refetch: jest.fn(),
 };
-let mockVerified: {data?: VerifiedEquivocation; isError: boolean; error: unknown};
+let mockVerified: {
+  data?: VerifiedEquivocation;
+  isError: boolean;
+  error: unknown;
+  refetch?: jest.Mock;
+};
 const mockCast = jest.fn();
 const mockReseat = jest.fn();
 
@@ -150,6 +163,7 @@ afterEach(() => {
 beforeEach(() => {
   mockView.data = view();
   mockView.isError = false;
+  mockView.error = null;
   mockVerified = {data: record(), isError: false, error: null};
   mockCast.mockReset().mockResolvedValue({ok: true});
   mockReseat.mockReset().mockResolvedValue({ok: true});
@@ -256,7 +270,7 @@ test('a lapsed case offers re-seat at next_reseat_round to a non-subject only', 
   mockView.data = view({resolution: 'lapsed', round: 1, next_reseat_round: 2, panel: []});
   let r = await render();
   await press(button(r, 'Seat a new jury')?.onPress);
-  expect(mockReseat).toHaveBeenCalledWith(mockVerified.data, 2);
+  expect(mockReseat).toHaveBeenCalledWith(CASE_ID, 2);
   expect(hasText(r, 'A new jury is being seated')).toBe(true);
   act(() => r.unmount());
 
@@ -286,7 +300,7 @@ test('the subject sees no ballot or re-seat button', async () => {
 test("the station's refusals read as plain language", async () => {
   const cases: [string | undefined, string][] = [
     ['dispute.already_voted', 'You’ve already voted.'],
-    ['dispute.not_seated', 'You don’t hold a seat on this panel.'],
+    ['dispute.not_seated', 'You haven’t been called to this case, or its jury is already complete.'],
     ['dispute.window_closed', 'The time for this has passed.'],
     [undefined, 'Couldn’t cast your ballot. Your station refused it.'],
   ];
@@ -308,4 +322,123 @@ test("the station's refusals read as plain language", async () => {
   const r = await render();
   await press(button(r, 'Seat a new jury')?.onPress);
   expect(hasText(r, 'This case can’t get a new jury right now.')).toBe(true);
+});
+
+/** What the station answers a member who may not read a case's evidence. */
+const refused = () =>
+  new StationClientError('method-error', 'no servable record with that id', -32602);
+
+const PRIVATE = 'The evidence is private';
+
+test('evidence kept private still lets this member ask for a new jury', async () => {
+  mockView.data = view({
+    resolution: 'lapsed',
+    next_reseat_round: 1,
+    panel: [],
+    votes_hidden: true,
+  });
+  mockVerified = {isError: true, error: refused()};
+  const r = await render();
+
+  expect(hasText(r, PRIVATE)).toBe(true);
+  expect(hasText(r, 'This couldn’t be checked')).toBe(false);
+  expect(hasText(r, 'without having seen the evidence')).toBe(true);
+  await press(button(r, 'Seat a new jury')?.onPress);
+  expect(mockReseat).toHaveBeenCalledWith(CASE_ID, 1);
+});
+
+test('the accused is not offered a new jury on evidence they are refused', async () => {
+  mockView.data = view({
+    subject: SELF,
+    resolution: 'lapsed',
+    next_reseat_round: 1,
+    panel: [],
+    votes_hidden: true,
+  });
+  mockVerified = {isError: true, error: refused()};
+  const r = await render();
+  expect(button(r, 'Seat a new jury')).toBeUndefined();
+});
+
+test('a station of the older rules keeps no evidence private', async () => {
+  mockView.data = view({resolution: 'lapsed', next_reseat_round: 1, panel: []});
+  mockVerified = {isError: true, error: refused()};
+  const r = await render();
+  expect(hasText(r, PRIVATE)).toBe(false);
+  expect(hasText(r, 'This couldn’t be checked')).toBe(true);
+  expect(button(r, 'Seat a new jury')).toBeUndefined();
+});
+
+test('a member drawn after being refused the evidence fetches it again', async () => {
+  const refetch = jest.fn();
+  mockView.data = view({panel: [], votes_hidden: true});
+  mockVerified = {isError: true, error: refused(), refetch};
+  const r = await render();
+  expect(refetch).not.toHaveBeenCalled();
+
+  mockView.data = view({
+    round: 1,
+    panel: [{juror: SELF, seated_at: 1, verdict: 'awaiting'}],
+    votes_hidden: true,
+  });
+  await act(async () => {
+    r.update(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ThemeProvider>
+          <EquivocationCase
+            navigation={{goBack: jest.fn()} as any}
+            route={{params: {caseId: CASE_ID}} as any}
+          />
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+  });
+  expect(refetch).toHaveBeenCalled();
+});
+
+test('a jury this member is not shown is not a jury with nobody on it', async () => {
+  mockView.data = view({panel: [], votes_hidden: true});
+  const r = await render();
+  expect(hasText(r, 'No jurors')).toBe(false);
+  expect(hasText(r, 'The other jurors and how they rule are not shown.')).toBe(true);
+});
+
+test('no juror is named, even by a station that sends them all', async () => {
+  const r = await render();
+  expect(hasText(r, 'You')).toBe(true);
+  // CAROL also signed a piece of the evidence, which is not a seat.
+  expect(allText(r).split(shortAddress(CAROL)).length - 1).toBe(1);
+});
+
+test('a replica says it only shows records', async () => {
+  mockView.data = undefined;
+  mockView.isError = true;
+  mockView.error = new StationClientError('method-error', 'read-replica', -32010);
+  mockVerified = {isError: true, error: mockView.error};
+  const r = await render();
+  expect(hasText(r, 'This station only shows records, so it can’t show this.')).toBe(true);
+  expect(hasText(r, PRIVATE)).toBe(false);
+  expect(hasText(r, 'This couldn’t be checked')).toBe(false);
+});
+
+test('a seat nobody voted from is not still awaited once the round is over', async () => {
+  for (const resolution of ['confirmed', 'lapsed'] as const) {
+    mockView.data = view({
+      resolution,
+      panel: [{juror: SELF, seated_at: 1, verdict: 'awaiting'}],
+      votes_hidden: true,
+    });
+    const r = await render();
+    expect(hasText(r, 'Did not vote')).toBe(true);
+    expect(hasText(r, 'Awaiting')).toBe(false);
+    act(() => r.unmount());
+    current = undefined;
+  }
+});
+
+test('the private evidence names only the latest round’s jurors as readers', async () => {
+  mockView.data = view({panel: [], votes_hidden: true});
+  mockVerified = {isError: true, error: refused(), refetch: jest.fn()};
+  const r = await render();
+  expect(hasText(r, 'the jurors of its latest round')).toBe(true);
 });

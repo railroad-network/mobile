@@ -180,8 +180,8 @@ test('a ballot is signed over the verified case id and the given round', async (
   );
 });
 
-test('a re-seat is signed over the verified case id and the given round', async () => {
-  const result = await renderHook(useReseatEquivocation)(VERIFIED_CASE, 3);
+test('a re-seat is signed over the given case id and round', async () => {
+  const result = await renderHook(useReseatEquivocation)(CASE_ID, 3);
   expect(result).toEqual({ok: true});
   expect(dispute.createSignedEquivocationReseat).toHaveBeenCalledWith(
     expect.objectContaining({address: 'rrn1self'}),

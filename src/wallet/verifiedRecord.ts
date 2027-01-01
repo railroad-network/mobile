@@ -2,6 +2,7 @@ import {
   getRrnCryptoFfi,
   RecordOpenError,
   type RecordErrorName,
+  type VerifiedDisputeStatement,
   type VerifiedEquivocationFields,
   type VerifiedGovernanceFields,
   type VerifiedRecord,
@@ -10,6 +11,7 @@ import {
 import {hexToBytes} from '../crypto/hex';
 import type {
   EquivocationBasis,
+  SignedStatement,
   StationProposalKind,
   StationSignedRecord,
 } from '../network/StationClient';
@@ -137,6 +139,45 @@ export function openEquivocationRecord(
     throw new RecordUnverifiedError('Malformed');
   }
   return record.inner as VerifiedEquivocation;
+}
+
+/**
+ * One side's words, checked. The field is `statement`, not the core's `text`,
+ * so that the member-text guard sees it wherever it is drawn.
+ */
+export interface CheckedStatement {
+  author: string;
+  statement: string;
+  signedAt: number;
+}
+
+/**
+ * Checks each signed statement of the dispute over `txIdHex`, in order. One
+ * that the core refuses, or whose author is not a party to the payment the
+ * phone opened, is `undefined`: none of its words may be shown as theirs.
+ */
+export function openDisputeStatements(
+  statements: readonly SignedStatement[],
+  txIdHex: string,
+  parties: {sender: string; receiver: string},
+): (CheckedStatement | undefined)[] {
+  return statements.map(served => {
+    let opened: VerifiedDisputeStatement;
+    try {
+      opened = getRrnCryptoFfi().disputeStatementOpen(
+        hexToBytes(served.body_hex),
+        hexToBytes(served.signer_hex),
+        hexToBytes(served.signature_hex),
+        hexToBytes(txIdHex),
+      );
+    } catch {
+      return undefined;
+    }
+    const {author, text, signedAt} = opened;
+    return author === parties.sender || author === parties.receiver
+      ? {author, statement: text, signedAt}
+      : undefined;
+  });
 }
 
 /** The clock difference the station allows before it calls a payment expired. */

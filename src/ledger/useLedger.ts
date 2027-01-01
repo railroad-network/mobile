@@ -34,7 +34,6 @@ import {
 import {
   StationClientError,
   type DisputeDetail,
-  type DisputeSummary,
   type EquivocationCaseView,
   type StationCharter,
   type StationPendingCharter,
@@ -170,7 +169,6 @@ export const ledgerKeys = {
   proposals: (stationAddress: string | null) => ['ledger', 'proposals', stationAddress] as const,
   proposal: (stationAddress: string | null) => ['ledger', 'proposal', stationAddress] as const,
   statutes: (stationAddress: string | null) => ['ledger', 'statutes', stationAddress] as const,
-  disputes: (stationAddress: string | null) => ['ledger', 'disputes', stationAddress] as const,
   dispute: (stationAddress: string | null) => ['ledger', 'dispute', stationAddress] as const,
   equivocationCases: (stationAddress: string | null) =>
     ['ledger', 'equivocationCases', stationAddress] as const,
@@ -613,31 +611,14 @@ export function useSignFoundingCharter(): (
 }
 
 /**
- * Every disputed transaction the station knows (T1.10.6), most-recent first, for
- * the dispute list. Fetched fresh (no stale window) so a just-raised dispute or a
- * just-cast verdict shows on next open. Disabled when locked / unpaired. A
- * resolved transaction has left the `Disputed` state, so it drops out of here.
- */
-export function useDisputes(): UseQueryResult<DisputeSummary[]> {
-  const client = useStationClient();
-  const {wallet} = useWalletSession();
-  return useQuery({
-    queryKey: [...ledgerKeys.disputes(client?.stationAddress ?? null), wallet?.address],
-    enabled: client !== null && wallet !== null,
-    queryFn: async (): Promise<DisputeSummary[]> => (await client!.disputes()).disputes,
-    staleTime: 0,
-  });
-}
-
-/**
- * One dispute in full (T1.10.6) for the detail screen: the summary, both parties'
- * responses, and the seated jury with each juror's verdict. Keyed by the disputed
+ * One dispute in full for the detail screen: the summary, both parties'
+ * responses, the jury's tally and this member's own seat. Keyed by the disputed
  * transaction id; fetched fresh so an action the member just took is reflected
  * when they return to it, and **polls** (every {@link DISPUTE_POLL_MS}) while it
  * is on screen so the panel and tally track the community acting in near-real
  * time. A dispute only exists while its transaction is frozen in `Disputed`, so
  * the query stays live until the station enacts the outcome (after which the read
- * errors — the screen surfaces that as "resolved").
+ * errors, and the screen keeps what it last read).
  */
 export function useDispute(txId: string): UseQueryResult<DisputeDetail> {
   const client = useStationClient();
@@ -686,7 +667,6 @@ export function useRaiseDispute(): (
         return result;
       }
       await queryClient.invalidateQueries({queryKey: ledgerKeys.activity(client.stationAddress)});
-      await queryClient.invalidateQueries({queryKey: ledgerKeys.disputes(client.stationAddress)});
       await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
       return {ok: true};
     },
@@ -946,18 +926,20 @@ export function useCastEquivocationBallot(): (
 
 /**
  * Returns a function that asks the station to seat a new jury for a lapsed
- * equivocation case, signed over the verified record's id. `round` is the
- * view's `next_reseat_round`; the station refuses any other. Online-only.
+ * equivocation case, signed over `caseId`. `round` is the view's
+ * `next_reseat_round`; the station refuses any other. Online-only. Unlike a
+ * ballot it needs no opened record: a member the evidence is kept from may
+ * still ask (ADR-0044 §4).
  */
 export function useReseatEquivocation(): (
-  v: VerifiedEquivocation,
+  caseId: string,
   round: number,
 ) => Promise<WriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
   return useCallback(
-    async (v, round) => {
+    async (caseId, round) => {
       if (client === null || wallet === null) {
         return notSent('locked');
       }
@@ -965,9 +947,9 @@ export function useReseatEquivocation(): (
       const result = await writeOnce({
         signer: wallet.address,
         station: client.stationAddress,
-        target: ['reseat', v.id, round],
+        target: ['reseat', caseId, round],
         choice: [],
-        sign: () => createSignedEquivocationReseat(wallet, v.id, round, nowSecs()),
+        sign: () => createSignedEquivocationReseat(wallet, caseId, round, nowSecs()),
         submit: reseat =>
           client.submitEquivocationReseat(reseat.payloadBytes, reseat.signature),
       });
