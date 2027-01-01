@@ -216,6 +216,9 @@ beforeEach(() => {
 // --- B1: restore from an export ---------------------------------------------
 
 describe('RecoverFromExport', () => {
+  // The first test to render pays for transforming React Native when Jest's cache
+  // is empty, as on every CI run. That has taken over 5 s on a slow runner; the
+  // same test takes under 100 ms once the files are cached.
   test('a good export + passphrase opens it and carries it into the tail', async () => {
     const wallet = {address: 'rrn1recovered'} as any;
     mockImportWalletFromExport.mockResolvedValue(wallet);
@@ -229,7 +232,7 @@ describe('RecoverFromExport', () => {
     expect(mockImportWalletFromExport).toHaveBeenCalledWith('BASE64WALLET', 'correct horse');
     expect(mockSetRecoveredWallet).toHaveBeenCalledWith(wallet);
     expect(navigation.navigate).toHaveBeenCalledWith('Passphrase');
-  });
+  }, 15_000);
 
   test('a wrong passphrase / corrupt export shows an error and stores nothing', async () => {
     mockImportWalletFromExport.mockRejectedValue(new Error('decrypt'));
