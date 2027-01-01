@@ -94,10 +94,9 @@ end to end on a physical Android device against a real station:
 ## Installing (sideload)
 
 There is no app-store distribution: pilot users install a signed release APK
-directly. [`SIDELOAD.md`](SIDELOAD.md) covers both halves: building and
-signing the APK as a maintainer, and installing or updating it as a user,
-including the battery-optimization exemption some phones need for background
-sync. The member-facing version is
+directly. [`SIDELOAD.md`](SIDELOAD.md) covers installing, updating and checking
+the APK, including the battery-optimization exemption some phones need for
+background sync, and how the owner publishes one. The member-facing version is
 [Install the app](https://railroadnetwork.org/members/install-the-app.html)
 on the docs site. Standing up a whole community around it (station, pairing,
 founding Charter, backups) is the operator's runbook in the station repo,
