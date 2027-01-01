@@ -47,7 +47,11 @@ def entries(lines):
 
 def check(lock):
     # Not splitlines(), which also breaks lines where Yarn does not.
-    for header, body in entries(lock.split("\n")):
+    lines = lock.split("\n")
+    # Yarn replaces a checksum made under another cache key without comparing it.
+    # `--immutable` refuses a lock whose own `cacheKey` is not Yarn's.
+    key = next((line[12:] for line in lines if line.startswith("  cacheKey: ")), "")
+    for header, body in entries(lines):
         if not HEADER.fullmatch(header):
             yield f"{header}: not an entry Yarn would write"
         for line in body:
@@ -59,16 +63,15 @@ def check(lock):
         if len(resolutions) != 1:
             yield f"{header} needs exactly one plain `resolution` line"
         # Yarn records no checksum for a package built for one platform.
-        unverified = not any(
-            line.startswith(("  checksum: ", "  conditions: ")) for line in body
-        )
+        verified = (f"  checksum: {key}/", "  conditions: ")
+        unverified = not any(line.startswith(verified) for line in body)
         for resolution in resolutions:
             if resolution in FROM_THIS_REPOSITORY:
                 continue
             if not any(form.fullmatch(resolution) for form in FROM_THE_REGISTRY):
                 yield f"not a registry package under its own name and version: {resolution}"
             elif unverified:
-                yield f"{header} has no `checksum`, so its download would not be verified"
+                yield f"{header} has no `checksum` that Yarn would compare with the download"
 
 
 def main():

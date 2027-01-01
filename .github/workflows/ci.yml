@@ -373,7 +373,8 @@ jobs:
       - name: Check that no package archive is committed
         run: |
           set -euo pipefail
-          committed=$(git ls-files -- .yarn/cache)
+          # Any case: a checkout on a Mac puts .Yarn/Cache in .yarn/cache.
+          committed=$(git ls-files -- ':(icase).yarn/cache')
           if [ -n "$committed" ]; then
             echo "::error::package archives are committed: $committed"
             exit 1

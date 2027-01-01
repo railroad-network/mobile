@@ -104,6 +104,12 @@ class CheckLock(unittest.TestCase):
         self.assertNotEqual(run.returncode, 0, run.stdout)
         self.assertIn("has no `checksum`", run.stdout)
 
+    def test_a_checksum_yarn_would_replace_without_comparing(self):
+        # Yarn only compares a checksum made with the lock's own `cacheKey`.
+        run = self.check(LOCK.replace("  checksum: 10/abc\n", "  checksum: 9/abc\n"))
+        self.assertNotEqual(run.returncode, 0, run.stdout)
+        self.assertIn("has no `checksum`", run.stdout)
+
     def test_an_entry_written_on_one_line(self):
         run = self.check(LOCK + '\nthing: {resolution: "thing@https://example.com/x.tgz"}\n')
         self.assertNotEqual(run.returncode, 0, run.stdout)
