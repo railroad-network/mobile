@@ -33,6 +33,7 @@ import {
 } from '../network/useStation';
 import {
   StationClientError,
+  type MyCases,
   type DisputeDetail,
   type EquivocationCaseView,
   type StationCharter,
@@ -174,6 +175,15 @@ export const ledgerKeys = {
     ['ledger', 'equivocationCases', stationAddress] as const,
   equivocationCase: (stationAddress: string | null) =>
     ['ledger', 'equivocationCase', stationAddress] as const,
+};
+
+/**
+ * `my_cases` is kept apart from {@link ledgerKeys}: a station can be slow to
+ * answer it, and what waits for the ledger to be read again must not wait.
+ */
+export const caseKeys = {
+  root: ['cases'] as const,
+  list: (stationAddress: string | null) => ['cases', stationAddress] as const,
 };
 
 export function useIdentity(): UseQueryResult<Identity> {
@@ -424,10 +434,12 @@ function useSignedRecord<T>(
 }
 
 function isFinalRecordReadError(error: Error): boolean {
-  return (
-    error instanceof RecordUnverifiedError ||
-    (error instanceof StationClientError && error.kind === 'method-error')
-  );
+  return error instanceof RecordUnverifiedError || isMethodError(error);
+}
+
+/** Whether the station answered with a refusal, which asking again won't change. */
+function isMethodError(error: Error): boolean {
+  return error instanceof StationClientError && error.kind === 'method-error';
 }
 
 export function useVerifiedProposal(idHex: string): UseQueryResult<VerifiedProposal> {
@@ -608,6 +620,27 @@ export function useSignFoundingCharter(): (
     },
     [client, wallet, queryClient],
   );
+}
+
+export function useMyCases(): UseQueryResult<MyCases> {
+  const client = useStationClient();
+  const {wallet} = useWalletSession();
+  return useQuery({
+    queryKey: [...caseKeys.list(client?.stationAddress ?? null), wallet?.address],
+    enabled: client !== null && wallet !== null,
+    queryFn: (): Promise<MyCases> => client!.myCases(),
+    staleTime: 0,
+    retry: (failures, error) => !isMethodError(error) && failures < 3,
+  });
+}
+
+export function useRefreshCases(): () => void {
+  const queryClient = useQueryClient();
+  return useCallback(() => {
+    queryClient
+      .invalidateQueries({queryKey: caseKeys.root}, {cancelRefetch: false})
+      .catch(() => {});
+  }, [queryClient]);
 }
 
 /**
@@ -820,7 +853,6 @@ export function useCastEscalationBallot(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      // The tally is counts only, so a refused repeat stays one.
       const result = await writeOnce({
         signer: wallet.address,
         station: client.stationAddress,
@@ -828,6 +860,8 @@ export function useCastEscalationBallot(): (
         choice: [uphold],
         sign: () => createSignedEscalationBallot(wallet, v.id, uphold, nowSecs()),
         submit: ballot => client.submitEscalationBallot(ballot.payloadBytes, ballot.signature),
+        heldDespiteRefusal: async () =>
+          (await client.dispute(v.id)).escalation?.your_ballot === (uphold ? 'uphold' : 'reject'),
       });
       if (!result.ok) {
         return result;

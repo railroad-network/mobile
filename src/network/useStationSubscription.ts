@@ -16,7 +16,7 @@ import {useEffect} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 
 import {recheckUnseenPayments} from '../ledger/attempts';
-import {ledgerKeys} from '../ledger/useLedger';
+import {caseKeys, ledgerKeys} from '../ledger/useLedger';
 import {subscribeRestores} from '../ledger/walletMemory';
 import {reportPass, resetReachability} from './connectivityStore';
 import {runSubscription} from './stationSubscription';
@@ -67,6 +67,13 @@ export function useStationSubscription(): void {
       // the pill — only a sustained run of failures reads as offline.
       onStatus: (reachable, tooLarge) => {
         reportPass(reachable, tooLarge);
+        // A case can start to need the member with no event to say so
+        // (ADR-0048), so every reply is a reason to ask.
+        if (reachable) {
+          queryClient
+            .invalidateQueries({queryKey: caseKeys.list(address)}, {cancelRefetch: false})
+            .catch(() => {});
+        }
         if (reachable && recheckFailed) {
           recheck();
         }

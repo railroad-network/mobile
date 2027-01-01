@@ -32,6 +32,7 @@ import {VouchList} from '../screens/main/VouchList';
 import {VouchDetail} from '../screens/main/VouchDetail';
 import {Governance} from '../screens/main/Governance';
 import {SignCharter} from '../screens/main/SignCharter';
+import {Cases} from '../screens/main/Cases';
 import {DisputeDetail} from '../screens/main/DisputeDetail';
 import {EquivocationCase} from '../screens/main/EquivocationCase';
 import {EquivocationCases} from '../screens/main/EquivocationCases';
@@ -239,6 +240,7 @@ function MainNavigator() {
       <MainStack.Screen name="SignCharter" component={SignCharter} />
       <MainStack.Screen name="GovProposalDetail" component={GovProposalDetail} />
       <MainStack.Screen name="DisputeDetail" component={DisputeDetail} />
+      <MainStack.Screen name="Cases" component={Cases} />
       <MainStack.Screen name="EquivocationCases" component={EquivocationCases} />
       <MainStack.Screen name="EquivocationCase" component={EquivocationCase} />
     </MainStack.Navigator>

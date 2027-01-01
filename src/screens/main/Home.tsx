@@ -40,11 +40,15 @@ import {
   useUpdatesTooLarge,
   useIdentity,
   useInbox,
+  useMyCases,
+  useRefreshCases,
   useRefreshLedger,
   type Transaction,
 } from '../../ledger';
 import {useActiveStation} from '../../network/useStation';
 import {ActivityText, activityLabel} from './ActivityText';
+import {casesCopy} from './caseCopy';
+import {CaseRows, CasesError, predatesCases} from './CaseList';
 import {ChooseStationBanner} from './ChooseStationBanner';
 import {offlineSentence, unseenPayment} from '../../errors/copy';
 import {loadRecoveryConfig} from '../../wallet/recoveryConfig';
@@ -79,6 +83,68 @@ function UnseenPayments() {
   );
 }
 
+function WaitingForYou({
+  history,
+  navigation,
+}: {
+  history: Transaction[];
+  navigation: MainTabScreenProps<'Home'>['navigation'];
+}) {
+  const theme = useTheme();
+  const {data, error, isError} = useMyCases();
+  const refresh = useRefreshCases();
+  useFocusEffect(refresh);
+
+  const heading = (count: number) => (
+    <View style={[styles.sectionHead, {paddingHorizontal: theme.spacing.lg}]}>
+      <Heading level="headingSmall">{casesCopy.waiting}</Heading>
+      {count > 0 && (
+        <Badge variant="warning" size="sm">
+          {casesCopy.count(count)}
+        </Badge>
+      )}
+    </View>
+  );
+
+  if (isError) {
+    return predatesCases(error) ? null : (
+      <View style={{gap: theme.spacing.sm}}>
+        {heading(0)}
+        <View style={{paddingHorizontal: theme.spacing.lg}}>
+          <CasesError error={error} />
+        </View>
+      </View>
+    );
+  }
+  if (data === undefined || data.cards.length + data.more === 0) {
+    return null;
+  }
+  const asking = data.cards.filter(card => card.your_move !== null);
+  return (
+    <View>
+      {asking.length > 0 && (
+        <>
+          {heading(asking.length)}
+          <CaseRows cards={asking} history={history} navigation={navigation} />
+        </>
+      )}
+      {data.more > 0 && (
+        <Text
+          variant="caption"
+          color={theme.colors.textSecondary}
+          style={{paddingHorizontal: theme.spacing.lg}}>
+          {casesCopy.more(data.more)}
+        </Text>
+      )}
+      {data.cards.length > asking.length && (
+        <Button variant="ghost" size="sm" onPress={() => navigation.navigate('Cases')}>
+          {casesCopy.yourCases}
+        </Button>
+      )}
+    </View>
+  );
+}
+
 export function Home({navigation}: MainTabScreenProps<'Home'>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -90,6 +156,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
   const connectivity = useConnectivity();
   const updatesTooLarge = useUpdatesTooLarge();
   const refreshLedger = useRefreshLedger();
+  const refreshCases = useRefreshCases();
   const nicknames = useVouchNicknames();
   const {station, isLoading: stationLoading, needsChoice} = useActiveStation();
   // No station paired yet: the reads have nothing to talk to. Prompt to pair
@@ -121,12 +188,14 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
   const [refreshing, setRefreshing] = useState(false);
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
+    // The spinner does not wait for the cases: a station can be slow with them.
+    refreshCases();
     try {
       await refreshLedger();
     } finally {
       setRefreshing(false);
     }
-  }, [refreshLedger]);
+  }, [refreshLedger, refreshCases]);
 
   const name =
     identity.data?.nickname ??
@@ -298,6 +367,8 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
             </Button>
           </View>
         </View>
+
+        <WaitingForYou history={items} navigation={navigation} />
 
         {/* Inbox — incoming proposals awaiting confirmation (T1.2.6) */}
         {inboxItems.length > 0 && (

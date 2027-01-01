@@ -76,6 +76,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const SUBSCRIBE_TIMEOUT_MS = 35_000;
 
 /** The station's error numbers the app tells apart (its `rpc` module). */
+export const METHOD_NOT_FOUND = -32601;
 export const INVALID_PARAMS = -32602;
 export const INTERNAL_ERROR = -32603;
 export const READ_REPLICA = -32010;
@@ -786,10 +787,24 @@ export class StationClient {
   }
 
   /**
+   * `my_cases` — the cases this member has a part in, ordered by the station
+   * with the ones that ask for a move first (ADR-0048). A reply of another
+   * shape is an error and never an empty list.
+   */
+  async myCases(): Promise<MyCases> {
+    const {cards, more} = await this.call('my_cases', {});
+    if (!Array.isArray(cards) || typeof more !== 'number') {
+      throw new StationClientError('malformed', 'my_cases reply is missing a field');
+    }
+    return {cards: cards as CaseCard[], more};
+  }
+
+  /**
    * `dispute` — one disputed transaction in full, as this member may read it
    * (ADR-0044): the parties, a juror who was called and a voter while the vote
-   * is open. Throws a `method-error` when there is no live dispute for the id,
-   * and in the same words when the member has no part in it.
+   * is open, and the two parties once it has closed. Throws a `method-error`
+   * when there is nothing to show for the id, in the same words when the member
+   * has no part in it.
    */
   async dispute(txId: string): Promise<DisputeDetail> {
     const result = await this.call('dispute', {tx_id: txId});
@@ -1566,6 +1581,34 @@ export interface DisputeDetail {
   /** The signed dispute, then the signed responses in the order they were
    * made. Absent from a station of the older rules. */
   statements?: SignedStatement[];
+  /** Unix seconds: the last instant a party may appeal the jury's ruling. */
+  appeal_closes_at?: number;
+  /** Unix seconds the station closed the case. Absent while it is open. */
+  closed_at?: number;
+}
+
+export type CaseMove = 'answer' | 'rule' | 'appeal' | 'ask_community' | 'vote';
+
+export type CaseOutcome = 'cancelled' | 'stood' | 'confirmed' | 'overturned' | 'lapsed';
+
+/** One case as `my_cases` lists it: no amount, name, member text or count. */
+export interface CaseCard {
+  /** The disputed transaction's id, or the equivocation case's, hex. */
+  case_id: string;
+  kind: 'payment' | 'equivocation';
+  role: 'payer' | 'payee' | 'juror' | 'voter' | 'accused';
+  stage: 'answering' | 'jury' | 'ruled' | 'community' | 'closed';
+  your_move: CaseMove | null;
+  move_by: number | null;
+  /** When the case ends if nobody else acts, or when it closed. */
+  ends_at: number;
+  outcome: CaseOutcome | null;
+}
+
+export interface MyCases {
+  cards: CaseCard[];
+  /** How many the station left out. */
+  more: number;
 }
 
 /** A party's filed response to a dispute (T1.10.6). */
@@ -1613,6 +1656,8 @@ export interface EscalationView {
   quorum_met: boolean;
   /** Whether the uphold share of decisive ballots has cleared the approval bar. */
   approval_met: boolean;
+  /** The reader's own ballot, once cast. */
+  your_ballot?: 'uphold' | 'reject';
 }
 
 /** What proved an equivocation (ADR-0021 §5), as the station and the core spell it. */

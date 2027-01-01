@@ -9,6 +9,7 @@ export type {
 export {
   amountSign,
   dayLabel,
+  deadlineLabel,
   formatCommons,
   formatSignedCommons,
   parseCommons,
@@ -39,6 +40,7 @@ export {outboxCount} from './outbox';
 export {useToday} from './useToday';
 export {clearDecisions, getDecision, type CancelReason, type Decision} from './decisions';
 export {
+  caseKeys,
   inquiryMemo,
   ledgerKeys,
   useActivity,
@@ -59,6 +61,8 @@ export {
   useIdentity,
   useRefreshIdentity,
   useInbox,
+  useMyCases,
+  useRefreshCases,
   useOpenEscalation,
   usePendingCharter,
   useProposal,
