@@ -193,7 +193,8 @@ function ThreadBody({
 
 /** A thread keeps the price it was opened at (ADR-0010, clarification of 2027-01-01). */
 function LowerPrice({theme, thread}: {theme: Theme; thread: StationInquiryThread}) {
-  const {data, isError} = useListingDetail(thread.listing_id);
+  // Withdrawing can't be undone, so the advice to do it keeps up with the thread.
+  const {data, isError} = useListingDetail(thread.listing_id, {refetchInterval: 5000});
   if (isError || data === undefined || data.state !== 'active') {
     return null;
   }

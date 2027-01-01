@@ -150,6 +150,7 @@ export function useMarketplaceSearch(
  */
 export function useListingDetail(
   listingId: string,
+  {refetchInterval}: {refetchInterval?: number} = {},
 ): UseQueryResult<StationListingDetail, Error> {
   const client = useStationClient();
   return useQuery({
@@ -157,6 +158,7 @@ export function useListingDetail(
     enabled: client !== null,
     queryFn: (): Promise<StationListingDetail> => client!.marketplaceListing(listingId),
     staleTime: 0,
+    refetchInterval,
   });
 }
 
@@ -169,6 +171,7 @@ export function useReputationBand(
     enabled: client !== null,
     queryFn: (): Promise<StationReputationBand> => client!.reputationBand(address),
     staleTime: 0,
+    refetchInterval: 30_000,
   });
 }
 
