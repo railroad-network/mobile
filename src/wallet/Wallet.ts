@@ -36,7 +36,7 @@ import {
   resealWalletFile,
   setWalletFileLock,
   storeWalletFile,
-  WALLET_FILE_SLOTS,
+  WALLET_FILE_KEYS,
   walletFileExists,
 } from './walletFile';
 
@@ -407,10 +407,10 @@ export async function factoryReset(
   }
   await Promise.all(
     Object.values(SecureStoreKeys)
-      .filter(key => !signingCopy.includes(key) && !WALLET_FILE_SLOTS.includes(key))
+      .filter(key => !signingCopy.includes(key) && !WALLET_FILE_KEYS.includes(key))
       .map(key => store.delete(key)),
   );
-  for (const key of WALLET_FILE_SLOTS) {
+  for (const key of WALLET_FILE_KEYS) {
     await store.delete(key);
   }
 }

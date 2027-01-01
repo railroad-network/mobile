@@ -8,7 +8,7 @@ import {appFailure, paymentHeldBack, recordFailure, type Failure} from '../error
 import {StationClientError, type StationClient} from '../network/StationClient';
 import {turnedAway} from '../network/stationHttp';
 import {createConfirmation} from '../wallet/confirmation';
-import {dropIdentities, watchForDrop} from '../wallet/dropped';
+import {dropIdentitiesExcept, watchForDrop} from '../wallet/dropped';
 import {createSendProposal} from '../wallet/proposal';
 import {confirmRefusal, RecordUnverifiedError, type VerifiedProposal} from '../wallet/verifiedRecord';
 import type {Wallet} from '../wallet/Wallet';
@@ -395,7 +395,7 @@ export function isConfirmationUnanswered(proposalId: string): boolean {
  * signed. A dropped one still in flight records nothing when it finishes.
  */
 export function clearAttempts(staying?: string): void {
-  dropIdentities(staying);
+  dropIdentitiesExcept(staying);
   for (const held of [unansweredByStation, unansweredByProposal, sendingByStation]) {
     for (const [key, attempt] of held) {
       if (attempt.signer !== staying) {

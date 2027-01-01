@@ -113,7 +113,7 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
 
     const wallet = await loadCredential(store);
     if (wallet === null) {
-      // Not provisioned, or the device is locked (keychain unreadable).
+      // Not provisioned, or the keychain will not release it.
       return {skipped: 'no-credential', received: 0, notified: 0};
     }
 

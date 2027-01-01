@@ -36,7 +36,7 @@ import {useWalletSession, WalletSessionProvider, type WalletSession} from '../sr
 jest.mock('react-native-keychain', () =>
   require('../__mocks__/keychainModel').createKeychainModel(),
 );
-// Without native insets the real provider renders nothing.
+// The screens read insets, and there are no native ones here.
 jest.mock('react-native-safe-area-context', () =>
   require('react-native-safe-area-context/jest/mock').default,
 );

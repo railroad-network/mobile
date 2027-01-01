@@ -1,14 +1,10 @@
-/**
- * Which identities have left this phone while the app was running. A write that
- * was waiting on an earlier step when its wallet was erased or replaced asks here
- * before it goes on.
- */
+// Held in memory: a write can only outlive its wallet within one run of the app.
 
 /** Who stayed each time a wallet left the phone, in order. */
 const drops: (string | undefined)[] = [];
 
 /** Records that every identity but `staying` has left the phone. */
-export function dropIdentities(staying?: string): void {
+export function dropIdentitiesExcept(staying?: string): void {
   drops.push(staying);
 }
 

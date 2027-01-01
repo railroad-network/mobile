@@ -168,15 +168,14 @@ async function noBackgroundKey() {
   );
 }
 
-// The real keystore, refusing to delete one entry.
-function refusingToDelete(refused) {
+function refusingToDelete(entry) {
   const store = getSecureStore();
   return {
     save: (...args) => store.save(...args),
     load: (...args) => store.load(...args),
     has: key => store.has(key),
     delete: async key => {
-      if (key === refused) {
+      if (key === entry) {
         throw new Error('refused');
       }
       await store.delete(key);

@@ -84,9 +84,10 @@ export async function hasBackgroundCredential(
 }
 
 /**
- * Removes the background credential. Called when background sync is turned off,
- * on factory reset, when the last station is unpaired, when a restore puts
- * another identity on the phone, and by a background wake that has no use for it.
+ * Removes the background credential: when background sync is turned off, when the
+ * last station is unpaired, when a restore puts another identity on the phone,
+ * and when a background wake has no use for it. A factory reset deletes the same
+ * two entries itself.
  */
 export async function clearBackgroundCredential(
   store: SecureStore = getSecureStore(),

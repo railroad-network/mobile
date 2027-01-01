@@ -76,9 +76,9 @@ export const SecureStoreKeys = {
    * can open it without a passphrase prompt, on Android also while the phone is
    * locked. The secret still never leaves Rust — this is `saveWalletToBytes`
    * output under a random secret, not raw key material. Cleared when background
-   * sync is turned off, on factory reset, on unpairing the last station, and by
-   * a background wake with no use for it. See
-   * {@link network/backgroundCredential}. */
+   * sync is turned off, on factory reset, on unpairing the last station, when a
+   * restore brings another identity, and by a background wake with no use for
+   * it. See {@link network/backgroundCredential}. */
   BG_SYNC_BLOB: 'rrn.bgsync.blob',
   /** The random high-entropy secret that decrypts {@link BG_SYNC_BLOB} (T1.3.6).
    * Stored alongside it, the same way; the pair together is a background-usable

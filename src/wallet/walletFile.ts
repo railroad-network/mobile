@@ -37,7 +37,7 @@ const OLD: Slot = {key: SecureStoreKeys.WALLET_FILE};
 const SLOTS = [PLAIN, OLD, GATED];
 
 /** The entries a stored wallet can be opened from. */
-export const WALLET_FILE_SLOTS: readonly SecureStoreKey[] = SLOTS.map(slot => slot.key);
+export const WALLET_FILE_KEYS: readonly SecureStoreKey[] = SLOTS.map(slot => slot.key);
 
 interface Copy {
   slot: Slot;

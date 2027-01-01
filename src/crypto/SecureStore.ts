@@ -11,8 +11,6 @@
  *     `accessible` here, so an entry without the biometric gate can be read
  *     while the phone is locked.
  *
- * Either platform puts an entry behind a biometric gate only when asked to.
- *
  * The bytes are stored base64-encoded (Keychain stores strings); each logical
  * key maps to its own keychain `service` so entries are isolated and
  * individually deletable.
