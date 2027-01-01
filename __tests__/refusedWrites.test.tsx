@@ -272,7 +272,7 @@ test('a second press that never leaves the phone does not call the first one uns
     }),
   );
   const r = await vouch();
-  mockClient.whoami.mockRejectedValueOnce(
+  mockClient.submitVouch.mockRejectedValueOnce(
     new StationClientError('unreachable', 'Aborted'),
   );
   await press(r, 'Sign & vouch');

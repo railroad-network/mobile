@@ -83,4 +83,10 @@ export {
   type Connectivity,
   type WriteResult,
 } from './useLedger';
-export {isConfirmationUnanswered, type PaymentHandle} from './attempts';
+export {
+  dismissUnseenPayments,
+  isConfirmationUnanswered,
+  subscribeUnseenPayments,
+  unseenPayments,
+  type PaymentHandle,
+} from './attempts';

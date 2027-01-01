@@ -60,7 +60,7 @@ function charter(bodyHex: string): StationPendingCharter {
 
 function renderSigner(): (
   reviewed: StationPendingCharter,
-) => Promise<WriteResult<{pending: StationPendingCharter}>> {
+) => Promise<WriteResult> {
   let signer!: ReturnType<typeof useSignFoundingCharter>;
   function Probe() {
     signer = useSignFoundingCharter();

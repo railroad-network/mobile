@@ -557,6 +557,7 @@ function Composer({
   const [body, setBody] = useState('');
   const [offerText, setOfferText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sentOnRepeat, setSentOnRepeat] = useState(false);
   const [failed, setFailed] = useState<
     {failure: Failure; action: 'message' | 'accept' | 'decline'} | undefined
   >();
@@ -592,6 +593,7 @@ function Composer({
   ) => {
     setBusy(true);
     setFailed(undefined);
+    setSentOnRepeat(false);
     const result = await write();
     setBusy(false);
     if (!result.ok) {
@@ -605,6 +607,7 @@ function Composer({
       if (result.ok) {
         setBody('');
         setOfferText('');
+        setSentOnRepeat(result.repeat === true);
       }
       return result;
     });
@@ -700,6 +703,11 @@ function Composer({
           action={failed.action}
           color={theme.colors.danger}
         />
+      )}
+      {sentOnRepeat && (
+        <Text variant="caption" color={theme.colors.textSecondary}>
+          This is the same message as your earlier try, so it was sent only once.
+        </Text>
       )}
     </View>
   );
