@@ -147,7 +147,7 @@ test('a standing never read stays said while it is asked for again', async () =>
   expect(hasText('Couldn’t read the buyer’s standing.')).toBe(true);
 
   // The next read has begun and is still retrying.
-  await wait(23_000);
+  await wait(31_000);
 
   expect(hasText('Couldn’t read the buyer’s standing.')).toBe(true);
 });
