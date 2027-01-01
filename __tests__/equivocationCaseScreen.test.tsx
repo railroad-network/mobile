@@ -16,7 +16,11 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {ThemeProvider} from '../src/theme';
 import {EquivocationCase} from '../src/screens/main/EquivocationCase';
 import {shortAddress} from '../src/ledger/format';
-import {StationClientError, type EquivocationCaseView} from '../src/network/StationClient';
+import {
+  StationClientError,
+  type CaseCard,
+  type EquivocationCaseView,
+} from '../src/network/StationClient';
 import {RecordUnverifiedError, type VerifiedEquivocation} from '../src/wallet/verifiedRecord';
 import {asWriteError} from '../src/ledger/useLedger';
 
@@ -50,6 +54,7 @@ let mockVerified: {
   refetch?: jest.Mock;
 };
 const mockCast = jest.fn();
+let mockCases: {data?: {cards: CaseCard[]; more: number}; isError: boolean} = {isError: false};
 const mockReseat = jest.fn();
 
 jest.mock('../src/ledger', () => ({
@@ -59,6 +64,7 @@ jest.mock('../src/ledger', () => ({
   useIdentity: () => ({data: {address: SELF}}),
   useCastEquivocationBallot: () => mockCast,
   useReseatEquivocation: () => mockReseat,
+  useMyCases: () => mockCases,
 }));
 
 const metrics = {
@@ -441,4 +447,33 @@ test('the private evidence names only the latest round’s jurors as readers', a
   mockVerified = {isError: true, error: refused(), refetch: jest.fn()};
   const r = await render();
   expect(hasText(r, 'the jurors of its latest round')).toBe(true);
+});
+
+test('a juror is told they were drawn by lot, by when, and who sees the votes', async () => {
+  mockView.data = view();
+  const due = Math.floor(new Date(2027, 0, 1, 14, 30).getTime() / 1000);
+  mockCases = {
+    isError: false,
+    data: {
+      cards: [
+        {
+          case_id: CASE_ID,
+          kind: 'equivocation',
+          role: 'juror',
+          stage: 'jury',
+          your_move: 'rule',
+          move_by: due,
+          ends_at: due + 1,
+          outcome: null,
+        },
+      ],
+      more: 0,
+    },
+  };
+  const r = await render();
+  expect(hasText(r, 'You were chosen by lot to judge this case.')).toBe(true);
+  expect(
+    hasText(r, 'Rule by Fri, Jan 1 at 14:30. That is the last day a ruling can be given.'),
+  ).toBe(true);
+  expect(hasText(r, 'The person who runs your station can see the votes.')).toBe(true);
 });

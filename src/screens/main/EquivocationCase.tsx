@@ -30,6 +30,7 @@ import {
   useCastEquivocationBallot,
   useEquivocationCase,
   useIdentity,
+  useMyCases,
   useReseatEquivocation,
   useVerifiedEquivocation,
 } from '../../ledger';
@@ -44,6 +45,8 @@ import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {failureTitle} from '../../errors/copy';
 import {isUnknownId, type Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
+import {ruleByLine} from './caseCopy';
+import {disputeCopy} from './disputeCopy';
 import type {EquivocationDecision} from '../../wallet/dispute';
 import type {VerifiedEquivocation} from '../../wallet/verifiedRecord';
 import {
@@ -63,6 +66,8 @@ export function EquivocationCase({route, navigation}: MainStackScreenProps<'Equi
   const view = useEquivocationCase(caseId);
   const verified = useVerifiedEquivocation(caseId);
   const ownAddress = useIdentity().data?.address;
+  const cases = useMyCases();
+  const card = cases.isError ? undefined : cases.data?.cards.find(c => c.case_id === caseId);
   // A station that withholds seats also withholds evidence (ADR-0044), and says
   // of a record it withholds what it says of an unknown id.
   const keptPrivate = view.data?.votes_hidden === true && isUnknownId(verified.error);
@@ -132,6 +137,7 @@ export function EquivocationCase({route, navigation}: MainStackScreenProps<'Equi
               verified={verified.data}
               keptPrivate={keptPrivate}
               ownAddress={ownAddress}
+              dueLine={card === undefined ? undefined : ruleByLine(card)}
               onActed={() => view.refetch()}
             />
           )}
@@ -340,6 +346,7 @@ function CaseAction({
   verified,
   keptPrivate,
   ownAddress,
+  dueLine,
   onActed,
 }: {
   theme: Theme;
@@ -348,6 +355,7 @@ function CaseAction({
   verified: VerifiedEquivocation | undefined;
   keptPrivate: boolean;
   ownAddress: string | undefined;
+  dueLine: string | undefined;
   onActed: () => void;
 }) {
   const cast = useCastEquivocationBallot();
@@ -390,8 +398,11 @@ function CaseAction({
         <Text variant="label" color={theme.colors.text}>
           You’ve been drawn onto the jury
         </Text>
+        <Text variant="body" color={theme.colors.text}>
+          {dueLine === undefined ? copy.byLot : `${copy.byLot} ${dueLine}`}
+        </Text>
         <Text variant="caption" color={theme.colors.textMuted}>
-          Weigh the evidence above, then rule. A ballot is final.
+          Weigh the evidence above, then rule. A ballot is final. {disputeCopy.operatorSees}
         </Text>
         {DECISIONS.map(d => (
           <View key={d.decision} style={styles.choice}>

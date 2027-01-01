@@ -21,6 +21,7 @@ export const equivocationCopy = {
   reseatUnseen: 'You’d be asking for a new jury without having seen the evidence.',
   othersNotShown: 'The other jurors and how they rule are not shown.',
   noJurors: 'No jurors seated this round.',
+  byLot: 'You were chosen by lot to judge this case.',
   noCase: {title: 'No such case', detail: 'Your station no longer knows this case.'},
   offline: 'Your station can’t be reached right now.',
 };
