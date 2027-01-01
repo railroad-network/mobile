@@ -228,7 +228,6 @@ export function maxRecoveryResponses(): number {
 export function offlineSpendVerify(
   certEnvelope: ArrayBuffer,
   proposalEnvelope: ArrayBuffer,
-  presentedHistory: Array<ArrayBuffer>,
   receiverAddress: string,
   stationPubkey: ArrayBuffer,
   now: bigint,
@@ -249,10 +248,6 @@ export function offlineSpendVerify(
           ),
           FfiConverterArrayBuffer.lower(
             proposalEnvelope,
-            nativeModule().rustbuffer_alloc,
-          ),
-          FfiConverterSequenceBytes.lower(
-            presentedHistory,
             nativeModule().rustbuffer_alloc,
           ),
           FfiConverterString.lower(
@@ -2645,15 +2640,13 @@ export enum OfflineSpendVerdict_Tags {
   ProposalExpired = 'ProposalExpired',
   ProposalInadmissible = 'ProposalInadmissible',
   Overspent = 'Overspent',
-  MalformedHistory = 'MalformedHistory',
   ProposalFutureDated = 'ProposalFutureDated',
   ProposalExpiresBeforeCertificate = 'ProposalExpiresBeforeCertificate',
-  SpendLimitReached = 'SpendLimitReached',
 }
 export const OfflineSpendVerdict = (() => {
   type Ok__interface = {
     tag: OfflineSpendVerdict_Tags.Ok;
-    inner: Readonly<{ amountCenti: bigint; remainingCenti: bigint }>;
+    inner: Readonly<{ amountCenti: bigint; capCenti: bigint }>;
   };
   class Ok_ extends UniffiEnum implements Ok__interface {
     /**
@@ -2662,13 +2655,13 @@ export const OfflineSpendVerdict = (() => {
      */
     readonly [uniffiTypeNameSymbol] = 'OfflineSpendVerdict';
     readonly tag = OfflineSpendVerdict_Tags.Ok;
-    readonly inner: Readonly<{ amountCenti: bigint; remainingCenti: bigint }>;
-    constructor(inner: { amountCenti: bigint; remainingCenti: bigint }) {
+    readonly inner: Readonly<{ amountCenti: bigint; capCenti: bigint }>;
+    constructor(inner: { amountCenti: bigint; capCenti: bigint }) {
       super('OfflineSpendVerdict', 'Ok');
 
       this.inner = Object.freeze(inner);
     }
-    static new(inner: { amountCenti: bigint; remainingCenti: bigint }): Ok_ {
+    static new(inner: { amountCenti: bigint; capCenti: bigint }): Ok_ {
       return new Ok_(inner);
     }
 
@@ -2956,7 +2949,7 @@ export const OfflineSpendVerdict = (() => {
 
   type Overspent__interface = {
     tag: OfflineSpendVerdict_Tags.Overspent;
-    inner: Readonly<{ availableCenti: bigint; attemptedCenti: bigint }>;
+    inner: Readonly<{ capCenti: bigint; attemptedCenti: bigint }>;
   };
   class Overspent_ extends UniffiEnum implements Overspent__interface {
     /**
@@ -2965,17 +2958,14 @@ export const OfflineSpendVerdict = (() => {
      */
     readonly [uniffiTypeNameSymbol] = 'OfflineSpendVerdict';
     readonly tag = OfflineSpendVerdict_Tags.Overspent;
-    readonly inner: Readonly<{
-      availableCenti: bigint;
-      attemptedCenti: bigint;
-    }>;
-    constructor(inner: { availableCenti: bigint; attemptedCenti: bigint }) {
+    readonly inner: Readonly<{ capCenti: bigint; attemptedCenti: bigint }>;
+    constructor(inner: { capCenti: bigint; attemptedCenti: bigint }) {
       super('OfflineSpendVerdict', 'Overspent');
 
       this.inner = Object.freeze(inner);
     }
     static new(inner: {
-      availableCenti: bigint;
+      capCenti: bigint;
       attemptedCenti: bigint;
     }): Overspent_ {
       return new Overspent_(inner);
@@ -2983,32 +2973,6 @@ export const OfflineSpendVerdict = (() => {
 
     static instanceOf(obj: any): obj is Overspent_ {
       return obj.tag === OfflineSpendVerdict_Tags.Overspent;
-    }
-  }
-
-  type MalformedHistory__interface = {
-    tag: OfflineSpendVerdict_Tags.MalformedHistory;
-  };
-  class MalformedHistory_
-    extends UniffiEnum
-    implements MalformedHistory__interface
-  {
-    /**
-     * @private
-     * This field is private and should not be used, use `tag` instead.
-     */
-    readonly [uniffiTypeNameSymbol] = 'OfflineSpendVerdict';
-    readonly tag = OfflineSpendVerdict_Tags.MalformedHistory;
-    constructor() {
-      super('OfflineSpendVerdict', 'MalformedHistory');
-    }
-
-    static new(): MalformedHistory_ {
-      return new MalformedHistory_();
-    }
-
-    static instanceOf(obj: any): obj is MalformedHistory_ {
-      return obj.tag === OfflineSpendVerdict_Tags.MalformedHistory;
     }
   }
 
@@ -3066,32 +3030,6 @@ export const OfflineSpendVerdict = (() => {
     }
   }
 
-  type SpendLimitReached__interface = {
-    tag: OfflineSpendVerdict_Tags.SpendLimitReached;
-  };
-  class SpendLimitReached_
-    extends UniffiEnum
-    implements SpendLimitReached__interface
-  {
-    /**
-     * @private
-     * This field is private and should not be used, use `tag` instead.
-     */
-    readonly [uniffiTypeNameSymbol] = 'OfflineSpendVerdict';
-    readonly tag = OfflineSpendVerdict_Tags.SpendLimitReached;
-    constructor() {
-      super('OfflineSpendVerdict', 'SpendLimitReached');
-    }
-
-    static new(): SpendLimitReached_ {
-      return new SpendLimitReached_();
-    }
-
-    static instanceOf(obj: any): obj is SpendLimitReached_ {
-      return obj.tag === OfflineSpendVerdict_Tags.SpendLimitReached;
-    }
-  }
-
   function instanceOf(obj: any): obj is OfflineSpendVerdict {
     return obj[uniffiTypeNameSymbol] === 'OfflineSpendVerdict';
   }
@@ -3111,10 +3049,8 @@ export const OfflineSpendVerdict = (() => {
     ProposalExpired: ProposalExpired_,
     ProposalInadmissible: ProposalInadmissible_,
     Overspent: Overspent_,
-    MalformedHistory: MalformedHistory_,
     ProposalFutureDated: ProposalFutureDated_,
     ProposalExpiresBeforeCertificate: ProposalExpiresBeforeCertificate_,
-    SpendLimitReached: SpendLimitReached_,
   });
 })();
 export type OfflineSpendVerdict = InstanceType<
@@ -3132,10 +3068,8 @@ export type OfflineSpendVerdict = InstanceType<
     | 'ProposalExpired'
     | 'ProposalInadmissible'
     | 'Overspent'
-    | 'MalformedHistory'
     | 'ProposalFutureDated'
-    | 'ProposalExpiresBeforeCertificate'
-    | 'SpendLimitReached']
+    | 'ProposalExpiresBeforeCertificate']
 >;
 
 // FfiConverter for enum OfflineSpendVerdict
@@ -3148,7 +3082,7 @@ const FfiConverterTypeOfflineSpendVerdict = (() => {
         case 1:
           return new OfflineSpendVerdict.Ok({
             amountCenti: FfiConverterInt64.read(from),
-            remainingCenti: FfiConverterInt64.read(from),
+            capCenti: FfiConverterInt64.read(from),
           });
         case 2:
           return new OfflineSpendVerdict.MalformedCertificate();
@@ -3174,17 +3108,13 @@ const FfiConverterTypeOfflineSpendVerdict = (() => {
           return new OfflineSpendVerdict.ProposalInadmissible();
         case 13:
           return new OfflineSpendVerdict.Overspent({
-            availableCenti: FfiConverterInt64.read(from),
+            capCenti: FfiConverterInt64.read(from),
             attemptedCenti: FfiConverterInt64.read(from),
           });
         case 14:
-          return new OfflineSpendVerdict.MalformedHistory();
-        case 15:
           return new OfflineSpendVerdict.ProposalFutureDated();
-        case 16:
+        case 15:
           return new OfflineSpendVerdict.ProposalExpiresBeforeCertificate();
-        case 17:
-          return new OfflineSpendVerdict.SpendLimitReached();
         default:
           throw new UniffiInternalError.UnexpectedEnumCase();
       }
@@ -3195,7 +3125,7 @@ const FfiConverterTypeOfflineSpendVerdict = (() => {
           ordinalConverter.write(1, into);
           const inner = value.inner;
           FfiConverterInt64.write(inner.amountCenti, into);
-          FfiConverterInt64.write(inner.remainingCenti, into);
+          FfiConverterInt64.write(inner.capCenti, into);
           return;
         }
         case OfflineSpendVerdict_Tags.MalformedCertificate: {
@@ -3245,24 +3175,16 @@ const FfiConverterTypeOfflineSpendVerdict = (() => {
         case OfflineSpendVerdict_Tags.Overspent: {
           ordinalConverter.write(13, into);
           const inner = value.inner;
-          FfiConverterInt64.write(inner.availableCenti, into);
+          FfiConverterInt64.write(inner.capCenti, into);
           FfiConverterInt64.write(inner.attemptedCenti, into);
           return;
         }
-        case OfflineSpendVerdict_Tags.MalformedHistory: {
+        case OfflineSpendVerdict_Tags.ProposalFutureDated: {
           ordinalConverter.write(14, into);
           return;
         }
-        case OfflineSpendVerdict_Tags.ProposalFutureDated: {
-          ordinalConverter.write(15, into);
-          return;
-        }
         case OfflineSpendVerdict_Tags.ProposalExpiresBeforeCertificate: {
-          ordinalConverter.write(16, into);
-          return;
-        }
-        case OfflineSpendVerdict_Tags.SpendLimitReached: {
-          ordinalConverter.write(17, into);
+          ordinalConverter.write(15, into);
           return;
         }
         default:
@@ -3276,7 +3198,7 @@ const FfiConverterTypeOfflineSpendVerdict = (() => {
           const inner = value.inner;
           let size = ordinalConverter.allocationSize(1);
           size += FfiConverterInt64.allocationSize(inner.amountCenti);
-          size += FfiConverterInt64.allocationSize(inner.remainingCenti);
+          size += FfiConverterInt64.allocationSize(inner.capCenti);
           return size;
         }
         case OfflineSpendVerdict_Tags.MalformedCertificate: {
@@ -3315,21 +3237,15 @@ const FfiConverterTypeOfflineSpendVerdict = (() => {
         case OfflineSpendVerdict_Tags.Overspent: {
           const inner = value.inner;
           let size = ordinalConverter.allocationSize(13);
-          size += FfiConverterInt64.allocationSize(inner.availableCenti);
+          size += FfiConverterInt64.allocationSize(inner.capCenti);
           size += FfiConverterInt64.allocationSize(inner.attemptedCenti);
           return size;
         }
-        case OfflineSpendVerdict_Tags.MalformedHistory: {
+        case OfflineSpendVerdict_Tags.ProposalFutureDated: {
           return ordinalConverter.allocationSize(14);
         }
-        case OfflineSpendVerdict_Tags.ProposalFutureDated: {
-          return ordinalConverter.allocationSize(15);
-        }
         case OfflineSpendVerdict_Tags.ProposalExpiresBeforeCertificate: {
-          return ordinalConverter.allocationSize(16);
-        }
-        case OfflineSpendVerdict_Tags.SpendLimitReached: {
-          return ordinalConverter.allocationSize(17);
+          return ordinalConverter.allocationSize(15);
         }
         default:
           throw new UniffiInternalError.UnexpectedEnumCase();
@@ -5597,7 +5513,7 @@ function uniffiEnsureInitialized() {
   }
   if (
     nativeModule().ubrn_uniffi_rrn_mobile_ffi_checksum_func_offline_spend_verify() !==
-    48229
+    64658
   ) {
     throw new UniffiInternalError.ApiChecksumMismatch(
       'uniffi_rrn_mobile_ffi_checksum_func_offline_spend_verify',

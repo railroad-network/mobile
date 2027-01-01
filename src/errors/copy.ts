@@ -64,6 +64,7 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
     'Confirming a payment this large needs Member standing. Build your standing first.',
   'station.charter_already_published':
     'The charter already has enough signatures.',
+  'station.own_ledger_only': 'You can only see your own balance and payments.',
   'ledger.bad_nonce': 'This arrived out of order. Try again.',
   'ledger.expired':
     'This request has expired. Ask the sender to make it again.',
