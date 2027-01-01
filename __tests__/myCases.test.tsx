@@ -507,10 +507,9 @@ test('when more cases cannot be read, those just read stay and the member can tr
 test('asking again after Show more failed does not bring the old list back', async () => {
   listed([asking('aa'), decided('bb', 'stood')], 1);
   const r = await renderCases();
-  mockCases.mockRejectedValue(new StationClientError('unreachable', 'timeout'));
+  answeredWith(-32010);
   await press(button(r, 'Show more'));
-  await flush();
-  expect(hasText(r, 'Can’t reach your station')).toBe(true);
+  expect(hasText(r, 'Connect to your community’s main station.')).toBe(true);
 
   mockCases.mockReturnValue(new Promise(() => {}));
   await act(async () => {
@@ -519,7 +518,7 @@ test('asking again after Show more failed does not bring the old list back', asy
   await flush();
 
   expect(hasText(r, 'The payment stood')).toBe(false);
-  expect(hasText(r, 'Can’t reach your station')).toBe(true);
+  expect(hasText(r, 'Connect to your community’s main station.')).toBe(true);
 });
 
 test('a case that moves while more are asked for is kept, however long the first read was', async () => {
@@ -539,4 +538,19 @@ test('a case that moves while more are asked for is kept, however long the first
 
   expect(hasText(r, 'The payment was cancelled')).toBe(true);
   expect(hasText(r, `Appeal by ${DUE_LABEL}`)).toBe(true);
+});
+
+test('a Show more that failed on an earlier visit does not blank the list on the next', async () => {
+  listed([asking('aa'), decided('bb', 'stood')], 1);
+  const first = await renderCases();
+  answeredWith(-32010);
+  await press(button(first, 'Show more'));
+  act(() => first.unmount());
+
+  listed([asking('aa'), decided('bb', 'stood')], 1);
+  const r = await renderCases();
+  mockCases.mockReturnValue(new Promise(() => {}));
+  await press(button(r, 'Show more'));
+
+  expect(hasText(r, 'The payment stood')).toBe(true);
 });

@@ -628,6 +628,9 @@ export function useMyCases(minReplies = 1) {
   const queryClient = useQueryClient();
   const station = client?.stationAddress ?? null;
   const keyFor = (count: number) => [...caseKeys.list(station), wallet?.address, count];
+  // Asking again clears the error of a read that never had an answer, which
+  // would then look like having no cases.
+  const unanswered = useRef<{station: string | null; error: Error}>(undefined);
   const query = useQuery({
     queryKey: keyFor(minReplies),
     enabled: client !== null && wallet !== null,
@@ -644,7 +647,7 @@ export function useMyCases(minReplies = 1) {
     },
     placeholderData: (previous, previousQuery) => {
       // Asking again after a failed read must not put the shorter list back.
-      const failed = (queryClient.getQueryState(keyFor(minReplies))?.errorUpdateCount ?? 0) > 0;
+      const failed = unanswered.current?.station === station;
       const sameMember =
         previousQuery?.queryKey[1] === station && previousQuery.queryKey[2] === wallet?.address;
       return sameMember && !failed ? previous : undefined;
@@ -652,9 +655,6 @@ export function useMyCases(minReplies = 1) {
     staleTime: 0,
     retry: (failures, error) => !isMethodError(error) && failures < 3,
   });
-  // Asking again clears the error of a read that never had an answer, which
-  // would then look like having no cases.
-  const unanswered = useRef<{station: string | null; error: Error}>(undefined);
   const failure = query.error ?? query.failureReason;
   if (query.data !== undefined) {
     unanswered.current = undefined;

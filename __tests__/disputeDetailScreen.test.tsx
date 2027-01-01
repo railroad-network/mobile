@@ -1096,6 +1096,14 @@ test('a case past the replies that were read is asked for nothing', async () => 
   expect(hasText(r, 'There is no appeal for you')).toBe(true);
 });
 
+test('a read of the cases that failed does not say there is no appeal', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: true, data: {cards: [], more: 3, allAskingRead: true}};
+  const r = await renderDetail();
+  expect(hasText(r, 'There is no appeal for you')).toBe(false);
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+});
+
 test('only a station that lists no cases leaves the appeal to the screen', async () => {
   mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
   mockCases = {isError: true, error: new StationClientError('unreachable', 'timeout')};

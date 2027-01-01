@@ -180,7 +180,7 @@ function DisputeBody({
   const appealNotAsked =
     isParty &&
     (known === undefined
-      ? unreadAsksNothing
+      ? unreadAsksNothing && !cases.isError
       : known.stage === 'ruled' && known.your_move !== 'appeal');
 
   const closedAt = dispute.closed_at;
