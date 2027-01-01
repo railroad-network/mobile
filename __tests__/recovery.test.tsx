@@ -287,6 +287,22 @@ describe('ChooseHolders', () => {
     expect(mockRecovery.setHolders).not.toHaveBeenCalled();
   });
 
+  test.each([
+    ['a holder already chosen', 'RRN1DUPE', 'already in your circle'],
+    ['their own address', 'RRN1OWNERADDRESS', "can't be your own recovery holder"],
+  ])('sees %s through an upper-case spelling', async (_who, typed, refusal) => {
+    mockRecovery.holders = [{address: 'rrn1dupe'}];
+    const r = await renderScreen(
+      <ChooseHolders navigation={nav()} route={{} as any} />,
+    );
+
+    await type(byLabel(r, 'Or paste their address'), typed);
+    await press(button(r, 'Add holder'));
+
+    expect(hasText(r, refusal)).toBe(true);
+    expect(mockRecovery.setHolders).not.toHaveBeenCalled();
+  });
+
   test('warns when the circle is exactly the threshold size', async () => {
     mockRecovery.holders = [{address: 'a'}, {address: 'b'}, {address: 'c'}];
     const r = await renderScreen(

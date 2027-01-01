@@ -45,10 +45,12 @@ export function ChooseHolders({navigation}: RecoveryScreenProps<'ChooseHolders'>
     if (!isValidAddress(value)) {
       return "That doesn't look like a valid address.";
     }
-    if (wallet !== null && value === wallet.address) {
+    // Either case spells the same key, and the core compares keys.
+    const spelled = value.toLowerCase();
+    if (wallet !== null && spelled === wallet.address) {
       return "You can't be your own recovery holder.";
     }
-    if (holders.some(h => h.address === value)) {
+    if (holders.some(h => h.address === spelled)) {
       return 'That holder is already in your circle.';
     }
     return null;
@@ -61,7 +63,7 @@ export function ChooseHolders({navigation}: RecoveryScreenProps<'ChooseHolders'>
       setError(problem);
       return;
     }
-    const holder: ChosenHolder = {address: value};
+    const holder: ChosenHolder = {address: value.toLowerCase()};
     const name = (label ?? nickname).trim();
     if (name.length > 0) {
       holder.nickname = name;
