@@ -58,7 +58,9 @@ import {
 } from '../../marketplace';
 import {StationClientError, type StationListingDetail} from '../../network/StationClient';
 import {FailureNotice} from '../../components/FailureNotice';
+import {MESSAGE_TOO_LONG} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
+import {fitsBytes, MAX_INQUIRY_MESSAGE_BYTES} from '../../text/stationLimits';
 import {useTheme, type Theme} from '../../theme';
 import {isolateMemberText} from '../../text/memberText';
 import {useWalletSession} from '../../wallet/WalletSession';
@@ -217,6 +219,7 @@ function InquireAction({
   const offerError = 'error' in offerParsed ? offerParsed.error : undefined;
   const offerInvalid = offerError !== undefined;
   const offerCenti = 'error' in offerParsed ? null : offerParsed.centi;
+  const messageFits = fitsBytes(message, MAX_INQUIRY_MESSAGE_BYTES);
 
   const onSend = async () => {
     setSending(true);
@@ -267,6 +270,7 @@ function InquireAction({
         onChangeText={setMessage}
         multiline
         editable={!sending}
+        error={messageFits ? undefined : MESSAGE_TOO_LONG}
       />
       <Field
         label="Your offer (optional)"
@@ -282,7 +286,11 @@ function InquireAction({
         }
         error={offerError}
       />
-      <Button fullWidth onPress={onSend} disabled={sending || offerInvalid} loading={sending}>
+      <Button
+        fullWidth
+        onPress={onSend}
+        disabled={sending || offerInvalid || !messageFits}
+        loading={sending}>
         Send inquiry
       </Button>
       <Button

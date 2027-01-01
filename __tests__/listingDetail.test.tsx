@@ -323,3 +323,16 @@ test('the example offer on a four-figure price can be typed back', async () => {
   await press(button(r, 'Send inquiry'));
   expect(mockOpenInquiry).toHaveBeenCalledWith({listingId: 'abc123', message: '', offerCenti: 123400});
 });
+
+test('an opening message past 4 KB is stopped at the field', async () => {
+  const r = await renderDetail();
+  await press(button(r, 'Inquire'));
+  const message = r.root.find(
+    n => n.props.accessibilityLabel === 'Your message' && n.props.onChangeText !== undefined,
+  );
+  // Two bytes each, so 2,049 characters are over 4,096 bytes.
+  await act(async () => message.props.onChangeText('é'.repeat(2049)));
+
+  expect(hasText(r, 'Your message is too long. Shorten it.')).toBe(true);
+  expect(button(r, 'Send inquiry').props.accessibilityState?.disabled).toBe(true);
+});

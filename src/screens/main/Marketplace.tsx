@@ -44,7 +44,9 @@ import {
   type MarketplaceFilters,
 } from '../../marketplace';
 import type {StationListingCard, StationSurface} from '../../network/StationClient';
+import {SEARCH_TOO_LONG} from '../../errors/copy';
 import {spokenLabel} from '../../text/memberText';
+import {searchFits} from '../../text/stationLimits';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -58,13 +60,21 @@ export function Marketplace({navigation}: MainStackScreenProps<'Marketplace'>) {
 
   const [surface, setSurface] = useState<StationSurface>('goods');
   const [rawSearch, setRawSearch] = useState('');
+  // The last text the station would take: a longer one is never sent.
+  const [fitting, setFitting] = useState('');
+  const onSearch = (text: string) => {
+    setRawSearch(text);
+    if (searchFits(text)) {
+      setFitting(text);
+    }
+  };
   const [categoryKey, setCategoryKey] = useState('any');
   const [priceKey, setPriceKey] = useState('any');
   const [reputationKey, setReputationKey] = useState('any');
 
   // The query fires on the settled text, not each keystroke, so a fast typist
   // does not queue a ranked search per character.
-  const search = useDebouncedValue(rawSearch, SEARCH_DEBOUNCE_MS);
+  const search = useDebouncedValue(fitting, SEARCH_DEBOUNCE_MS);
 
   const filters: MarketplaceFilters = useMemo(
     () => ({
@@ -122,7 +132,8 @@ export function Marketplace({navigation}: MainStackScreenProps<'Marketplace'>) {
         <Field
           placeholder={`Search ${surfaceNoun(surface)}`}
           value={rawSearch}
-          onChangeText={setRawSearch}
+          onChangeText={onSearch}
+          error={searchFits(rawSearch) ? undefined : SEARCH_TOO_LONG}
           autoCorrect={false}
           returnKeyType="search"
           accessibilityLabel="Search the marketplace"

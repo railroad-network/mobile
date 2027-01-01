@@ -38,8 +38,9 @@ import {
   useRaiseDispute,
 } from '../../ledger';
 import {FailureNotice} from '../../components/FailureNotice';
-import {failureTitle} from '../../errors/copy';
+import {DISPUTE_TEXT_TOO_LONG, failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
+import {fitsBytes, MAX_DISPUTE_TEXT_BYTES} from '../../text/stationLimits';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
 
@@ -58,9 +59,6 @@ function formatDateTime(unixSeconds: number): string {
 function shortHash(id: string): string {
   return `b3:${id.slice(0, 8)}…`;
 }
-
-/** The longest a dispute reason may be, matching the station's byte bound. */
-const MAX_REASON = 2048;
 
 /**
  * The "For" line's value. When the station resolved the listing this paid for
@@ -101,6 +99,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
   const raiseDispute = useRaiseDispute();
   const [disputing, setDisputing] = useState(false);
   const [reason, setReason] = useState('');
+  const reasonFits = fitsBytes(reason, MAX_DISPUTE_TEXT_BYTES);
   const [raising, setRaising] = useState(false);
   const [disputeFailure, setDisputeFailure] = useState<Failure | null>(null);
 
@@ -109,7 +108,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
   const canRaise = tx !== undefined && (tx.state === 'confirmed' || tx.state === 'window');
 
   async function submitDispute() {
-    if (tx === undefined || raising || reason.trim().length === 0) return;
+    if (tx === undefined || raising || reason.trim().length === 0 || !reasonFits) return;
     setRaising(true);
     setDisputeFailure(null);
     const result = await raiseDispute(tx.id, reason.trim());
@@ -212,14 +211,14 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
                     value={reason}
                     onChangeText={setReason}
                     multiline
-                    maxLength={MAX_REASON}
+                    error={reasonFits ? undefined : DISPUTE_TEXT_TOO_LONG}
                   />
                   <Button
                     variant="danger"
                     size="lg"
                     fullWidth
                     loading={raising}
-                    disabled={reason.trim().length === 0}
+                    disabled={reason.trim().length === 0 || !reasonFits}
                     onPress={submitDispute}>
                     Raise dispute
                   </Button>

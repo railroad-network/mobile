@@ -59,7 +59,9 @@ import {
   type StationInquiryThread,
 } from '../../network/StationClient';
 import {FailureNotice} from '../../components/FailureNotice';
+import {MESSAGE_TOO_LONG} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
+import {fitsBytes, MAX_INQUIRY_MESSAGE_BYTES} from '../../text/stationLimits';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -569,8 +571,10 @@ function Composer({
   const offerError = 'error' in offerParsed ? offerParsed.error : undefined;
   const offerInvalid = offerError !== undefined;
   const offerCenti = 'error' in offerParsed ? null : offerParsed.centi;
+  const bodyFits = fitsBytes(body, MAX_INQUIRY_MESSAGE_BYTES);
   // The station refuses a message with neither words nor an offer.
-  const canSend = !busy && !offerInvalid && (body.trim().length > 0 || offerCenti !== null);
+  const canSend =
+    !busy && !offerInvalid && bodyFits && (body.trim().length > 0 || offerCenti !== null);
 
   // Only the provider grants an inquiry, and only the buyer's standing offer:
   // accepting is offered to the provider exactly when the buyer's offer is the
@@ -635,6 +639,7 @@ function Composer({
         onChangeText={setBody}
         multiline
         editable={!busy}
+        error={bodyFits ? undefined : MESSAGE_TOO_LONG}
       />
       <Field
         label="Counter-offer (optional)"

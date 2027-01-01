@@ -165,3 +165,17 @@ test.each([
     expect(hasText(r, label)).toBe(true);
   },
 );
+
+test('a dispute reason past 2,048 bytes is stopped at the field', async () => {
+  mockActivity.data = [tx({state: 'confirmed', confirmedAt: 1_800_000_000})];
+  const r = await renderDetail();
+  await press(button(r, 'Raise a dispute'));
+  const field = r.root.find(
+    n => n.props.accessibilityLabel === 'What’s wrong?' && n.props.onChangeText !== undefined,
+  );
+  // Two bytes each, so 1,025 characters are over 2,048 bytes.
+  await act(async () => field.props.onChangeText('é'.repeat(1025)));
+
+  expect(hasText(r, 'Your text is too long. Shorten it and send it again.')).toBe(true);
+  expect(button(r, 'Raise dispute').props.accessibilityState?.disabled).toBe(true);
+});

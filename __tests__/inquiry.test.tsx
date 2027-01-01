@@ -575,3 +575,13 @@ test('the example counter-offer on a four-figure price can be typed back', async
   await press(button(r, 'Send'));
   expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({counterOfferCenti: 123400}));
 });
+
+test('a message past 4 KB is stopped at the field', async () => {
+  const r = await render();
+  await type(input(r, 'Message'), 'é'.repeat(2048));
+  expect(hasText(r, 'too long')).toBe(false);
+
+  await type(input(r, 'Message'), 'é'.repeat(2049));
+  expect(hasText(r, 'Your message is too long. Shorten it.')).toBe(true);
+  expect(button(r, 'Send').props.accessibilityState?.disabled).toBe(true);
+});
