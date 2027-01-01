@@ -205,7 +205,7 @@ const withEffect = (effect: StationVouchEffect) => ({
 test.each<[StationVouchEffect, string]>([
   ['counts', 'Counts'],
   ['waiting', 'Waiting to count'],
-  ['not_enrolled', 'Doesn’t count'],
+  ['not_enrolled', 'Not counting'],
   ['never', 'Never counts'],
 ])('a vouch the member made says its effect: %s', async (effect, words) => {
   mockVouches = {data: withEffect(effect), isLoading: false};

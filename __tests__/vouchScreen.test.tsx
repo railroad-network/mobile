@@ -304,14 +304,14 @@ test('a vouch that cannot reach the station surfaces a failure and stays on revi
 const TITLES = [
   'This vouch counts',
   'This vouch doesn’t count yet',
-  'This vouch doesn’t count',
+  'This vouch isn’t counting',
   'This vouch never counts',
 ];
 
 test.each([
   ['counts', 'This vouch counts', 'It counts toward their standing.'],
   ['waiting', 'This vouch doesn’t count yet', 'You don’t need to vouch again.'],
-  ['not_enrolled', 'This vouch doesn’t count', 'then vouch again.'],
+  ['not_enrolled', 'This vouch isn’t counting', 'vouch for that person’s new address'],
   ['never', 'This vouch never counts', 'removing a member voids the vouches made before it'],
 ])('after vouching the member is told the effect: %s', async (effect, title, detail) => {
   mockSubmitVouch.mockResolvedValue({ok: true, vouchId: 'ab', community: 'c', effect});
@@ -330,4 +330,13 @@ test('a station that says nothing leaves the success screen without a claim', as
 
   expect(hasText(r, 'Vouch recorded')).toBe(true);
   expect(TITLES.filter(title => hasText(r, title))).toEqual([]);
+});
+
+test('a founder, whom nobody need vouch for, is not sent looking for a vouch', async () => {
+  mockSubmitVouch.mockResolvedValue({ok: true, vouchId: 'ab', community: 'c', effect: 'waiting'});
+  const r = await renderVouch();
+  await toReview(r);
+  await press(button(r, 'Sign & vouch'));
+
+  expect(hasText(r, 'Unless you’re a founder, an established member has to vouch for you first.')).toBe(true);
 });
