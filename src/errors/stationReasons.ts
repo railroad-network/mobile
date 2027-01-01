@@ -245,6 +245,14 @@ export const STATION_REASONS = {
         "submit_escalation"
       ],
       "params": {},
+      "reason": "dispute.too_few_voters",
+      "sentence": "Too few members can vote yet to change anything. Ask again later, while the dispute is open."
+    },
+    {
+      "methods": [
+        "submit_escalation"
+      ],
+      "params": {},
       "reason": "dispute.already_escalated",
       "sentence": "This dispute has already gone to the community."
     },

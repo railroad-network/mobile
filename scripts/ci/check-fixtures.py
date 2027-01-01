@@ -8,6 +8,8 @@ import sys
 REPOSITORY = pathlib.Path(__file__).resolve().parents[2]
 SELECTED_REFUSALS = "station_refusals.json"
 READ_ONLY = "read-only station"
+REASONS_COPY = REPOSITORY / "src/errors/stationReasons.ts"
+REASONS_ORIGINAL = "docs/spec/rpc-error-reasons.json"
 STRING_OUTSIDE_COMMENTS = re.compile(
     "|".join(
         [
@@ -31,6 +33,7 @@ REASONS_BLOCK = re.compile(r'reasons!\s*\{\s*\w+\s*=\s*"([^"]+)";(.*?)\n\}', re.
 CODED_VARIANT = re.compile(r'([A-Z]\w*)(?:\s*\{[^{}]*\})?\s*=>\s*"(\w+)"')
 INTERNAL_VARIANTS = re.compile(r"\binternal\s*\{([^{}]*)\}")
 READ_REPLICA_CODE = re.compile(r"pub const READ_REPLICA: i32 = (-?\d+);")
+COPIED_REASONS = re.compile(r"export const STATION_REASONS = (\{.*\}) as const;", re.DOTALL)
 
 
 def mostly_placeholders(fixed_parts, message):
@@ -99,9 +102,17 @@ def check(station, fixtures):
             yield f"{path.name}: differs from the station's {found[0].relative_to(station)}"
 
 
+def check_reasons(copy, station):
+    copied = COPIED_REASONS.search(copy.read_text(encoding="utf-8"))
+    if not copied:
+        yield f"{copy.name}: holds no STATION_REASONS object"
+    elif copied[1] != (station / REASONS_ORIGINAL).read_text(encoding="utf-8").rstrip():
+        yield f"{copy.name}: differs from the station's {REASONS_ORIGINAL}"
+
+
 def main():
     parser = argparse.ArgumentParser(
-        description="Fail unless the test files taken from the station still match it."
+        description="Fail unless the files copied from the station still match it."
     )
     parser.add_argument(
         "station", type=pathlib.Path, help="a checkout of the commit in .station-version"
@@ -109,12 +120,16 @@ def main():
     parser.add_argument(
         "fixtures", type=pathlib.Path, nargs="?", default=REPOSITORY / "__tests__/fixtures"
     )
+    parser.add_argument("--reasons", type=pathlib.Path, default=REASONS_COPY)
     arguments = parser.parse_args()
-    problems = list(check(arguments.station, arguments.fixtures))
+    problems = [
+        *check(arguments.station, arguments.fixtures),
+        *check_reasons(arguments.reasons, arguments.station),
+    ]
     for problem in problems:
         print(f"::error::{problem}")
     if not problems:
-        print("fixtures match the station")
+        print("copied files match the station")
     return 1 if problems else 0
 
 

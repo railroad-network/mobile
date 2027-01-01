@@ -57,6 +57,8 @@ READ_ONLY = {
     "message": "this station is a read-replica and does not admit records; `vote` is a write",
     "reason": "station.read_only",
 }
+REASONS = '{\n  "reasons": [\n    {"reason": "dispute.too_few_voters"}\n  ]\n}\n'
+COPY = "/** A copy. */\nexport const STATION_REASONS = " + REASONS.rstrip() + " as const;\n"
 
 
 class CheckFixtures(unittest.TestCase):
@@ -70,6 +72,9 @@ class CheckFixtures(unittest.TestCase):
         code = "pub const READ_REPLICA: i32 = -32010;\n"
         self.write(self.station / "crates/rrn-station/src/rpc.rs", code)
         self.write(self.fixtures / "vectors.json", VECTORS)
+        self.reasons = root / "stationReasons.ts"
+        self.write(self.station / "docs/spec/rpc-error-reasons.json", REASONS)
+        self.write(self.reasons, COPY)
 
     def write(self, path, text):
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -77,7 +82,14 @@ class CheckFixtures(unittest.TestCase):
 
     def check(self):
         return subprocess.run(
-            [sys.executable, str(HERE / "check-fixtures.py"), str(self.station), str(self.fixtures)],
+            [
+                sys.executable,
+                str(HERE / "check-fixtures.py"),
+                str(self.station),
+                str(self.fixtures),
+                "--reasons",
+                str(self.reasons),
+            ],
             capture_output=True,
             text=True,
         )
@@ -154,6 +166,14 @@ class CheckFixtures(unittest.TestCase):
     def test_a_read_only_refusal_with_another_reason_fails(self):
         result = self.refusals(**{**READ_ONLY, "reason": None})
         self.assert_fails(result, "the reason station.read_only, not None")
+
+    def test_a_reason_the_copy_lacks_fails(self):
+        self.write(self.reasons, COPY.replace("too_few_voters", "not_escalatable"))
+        self.assert_fails(self.check(), "stationReasons.ts: differs from the station's")
+
+    def test_a_copy_that_cannot_be_found_fails(self):
+        self.write(self.reasons, "export const OTHER = 1;\n")
+        self.assert_fails(self.check(), "stationReasons.ts: holds no STATION_REASONS")
 
 
 if __name__ == "__main__":

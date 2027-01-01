@@ -218,7 +218,7 @@ jobs:
           path: station-checkout
       - name: Move station checkout next to the mobile repo
         run: mv station-checkout ../station
-      - name: Check that the copied test files match the station's
+      - name: Check that the files copied from the station still match it
         run: python3 scripts/ci/check-fixtures.py ../station
       - name: Cache Cargo registry
         uses: actions/cache@v6.1.0
