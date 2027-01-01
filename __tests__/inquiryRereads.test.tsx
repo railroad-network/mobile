@@ -42,7 +42,12 @@ const mockClient = {
     last_activity_at: 1_800_000_000,
   }),
   marketplaceListing: async () => listing,
-  reputationBand: async () => ({band}),
+  reputationBand: async () => {
+    if (band === '') {
+      throw new Error('unreachable');
+    }
+    return {band};
+  },
 };
 
 const metrics = {
@@ -132,4 +137,17 @@ test('the buyer’s standing is read again while the thread is open', async () =
 
   expect(hasText('Trusted')).toBe(false);
   expect(hasText('New')).toBe(true);
+});
+
+test('a standing never read stays said while it is asked for again', async () => {
+  mockWallet.address = PROVIDER;
+  band = '';
+  await render();
+  await wait(8_000);
+  expect(hasText('Couldn’t read the buyer’s standing.')).toBe(true);
+
+  // The next read has begun and is still retrying.
+  await wait(23_000);
+
+  expect(hasText('Couldn’t read the buyer’s standing.')).toBe(true);
 });

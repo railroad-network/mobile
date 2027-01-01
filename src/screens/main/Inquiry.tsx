@@ -214,8 +214,9 @@ function LowerPrice({theme, thread}: {theme: Theme; thread: StationInquiryThread
 
 /** The provider's minimum is not asked again at the yes, so show where the buyer stands. */
 function BuyerStanding({theme, buyer}: {theme: Theme; buyer: string}) {
-  const {data, isError} = useReputationBand(buyer);
-  if (isError) {
+  const {data, isError, errorUpdateCount} = useReputationBand(buyer);
+  // Asking again clears the error of a read that never had an answer.
+  if (isError || (data === undefined && errorUpdateCount > 0)) {
     return (
       <Text variant="caption" color={theme.colors.textSecondary}>
         {copy.buyerStandingUnknown}
