@@ -21,12 +21,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Cache yarn
-        uses: actions/cache@v4
+        uses: actions/cache@v6.1.0
         with:
           path: |
             .yarn/cache
@@ -42,12 +42,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Cache yarn
-        uses: actions/cache@v4
+        uses: actions/cache@v6.1.0
         with:
           path: |
             .yarn/cache
@@ -62,12 +62,12 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Cache yarn
-        uses: actions/cache@v4
+        uses: actions/cache@v6.1.0
         with:
           path: |
             .yarn/cache
@@ -83,7 +83,7 @@ jobs:
         id: station-version
         run: echo "sha=$(cat .station-version)" >> "$GITHUB_OUTPUT"
       - name: Checkout station (pinned FFI source)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           repository: railroad-network/station
           ref: ${{ steps.station-version.outputs.sha }}
@@ -94,7 +94,7 @@ jobs:
       - name: Move station checkout next to the mobile repo
         run: mv station-checkout ../station
       - name: Cache Cargo registry
-        uses: actions/cache@v4
+        uses: actions/cache@v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -126,13 +126,13 @@ jobs:
       - run: yarn ubrn:ios
         env:
           RUSTUP_TOOLCHAIN: ${{ env.STATION_TOOLCHAIN }}
-      - uses: ruby/setup-ruby@v1
+      - uses: ruby/setup-ruby@v1.353.0
         with:
-          ruby-version: '3.4'
+          ruby-version: '3.4.13'
           bundler-cache: true
           working-directory: .
       - name: Cache CocoaPods
-        uses: actions/cache@v4
+        uses: actions/cache@v6.1.0
         with:
           path: ios/Pods
           key: ${{ runner.os }}-pods-${{ hashFiles('ios/Podfile.lock') }}
@@ -170,12 +170,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
       - name: Cache yarn
-        uses: actions/cache@v4
+        uses: actions/cache@v6.1.0
         with:
           path: |
             .yarn/cache
@@ -183,24 +183,24 @@ jobs:
           key: ${{ runner.os }}-yarn-${{ hashFiles('yarn.lock') }}
           restore-keys: ${{ runner.os }}-yarn-
       - run: yarn install --immutable
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6.3.0
         with:
           distribution: temurin
-          java-version: '17'
+          # Temurin's own name. The runner image lists this JDK as 17.0.21+2,
+          # which is not a release setup-java can download.
+          java-version: '17.0.21.1+2'
       - name: Cache Gradle
-        uses: actions/cache@v4
+        uses: actions/cache@v6.1.0
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
           key: ${{ runner.os }}-gradle-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties', 'android/build.gradle', 'android/app/build.gradle') }}
           restore-keys: ${{ runner.os }}-gradle-
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4.0.4
         with:
-          # setup-android@v3 defaults to installing `tools platform-tools`, but
-          # Google removed the legacy `tools` SDK package, so the default now
-          # fails ("Failed to find package 'tools'"). Install only what we need;
-          # the Android Gradle Plugin auto-provisions build-tools/platforms.
+          cmdline-tools-version: '12266719' # 16.0
+          # The Android Gradle Plugin auto-provisions build-tools/platforms.
           packages: platform-tools
       # The Rust FFI (ADR-0007) lives in the sibling `station` repo, exactly as
       # in ios-build above: check it out at the relative path ubrn.config.yaml
@@ -209,7 +209,7 @@ jobs:
         id: station-version
         run: echo "sha=$(cat .station-version)" >> "$GITHUB_OUTPUT"
       - name: Checkout station (pinned FFI source)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
         with:
           repository: railroad-network/station
           ref: ${{ steps.station-version.outputs.sha }}
@@ -217,7 +217,7 @@ jobs:
       - name: Move station checkout next to the mobile repo
         run: mv station-checkout ../station
       - name: Cache Cargo registry
-        uses: actions/cache@v4
+        uses: actions/cache@v6.1.0
         with:
           path: |
             ~/.cargo/registry
@@ -225,7 +225,7 @@ jobs:
           key: ${{ runner.os }}-cargo-android-${{ hashFiles('.station-version') }}
           restore-keys: ${{ runner.os }}-cargo-android-
       - name: Install cargo-ndk
-        run: cargo install cargo-ndk --locked
+        run: cargo install cargo-ndk --locked --version 4.1.2
       # ubrn shells out to cargo-ndk, which cross-compiles from the station
       # checkout. station's rust-toolchain.toml *declares* the Android targets,
       # but declaring is not installing: rustup only materializes them when it
@@ -304,7 +304,7 @@ jobs:
       # Jetifier is obsolete on current React Native (AndroidX is the
       # default; the CLI no longer exposes a --no-jetifier flag).
       - name: Run the network probe on the emulator
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@v2.38.0
         env:
           # Gradle reads ORG_GRADLE_PROJECT_* as project properties. Constrains
           # the app to the one ABI the Rust was built for above; without it the
@@ -315,6 +315,7 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          emulator-build: '16970787' # 37.3.10
           script: ci/networkProbe.sh
 
   gate:
@@ -325,13 +326,16 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - name: Make sure Python can read YAML
         run: python3 -c 'import yaml' || { sudo apt-get update && sudo apt-get install -y python3-yaml; }
       - name: Test the gate and the workflow check
         run: python3 -m unittest discover -s scripts/ci -v
       - name: Check that the gate sees every pull-request job
         run: python3 scripts/ci/check-workflows.py
+      # GitHub ignores a lock file it cannot read, so check the file itself.
+      - name: Check actions.lock against the workflows and the action repositories
+        uses: github/gh-actions-lock@verify/v0.5.1
       - name: Verdict
         if: always()
         run: bash scripts/ci/gate.sh
