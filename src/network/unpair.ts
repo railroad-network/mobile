@@ -5,20 +5,13 @@
  * unpair or on a later pairing (ADR-0008, Clarification of 2026-10-14, Part B).
  */
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
+import {retractAllCases} from '../notifications/caseNotification';
+import {getNotifier} from '../notifications/Notifications';
 import {getPrefs} from '../notifications/notificationPrefs';
 import {disableBackgroundSync} from './backgroundCredential';
 import {loadPairedStations, removePairedStation} from './pairedStation';
 import {clearCursor} from './stationCursor';
 
-/**
- * Forgets the station at `address`: with the last station the background copy of
- * the key, which nothing can use any more, then the event bookmark, then the
- * pairing record. The record goes last because it keeps the station listed, so
- * that after a failure the member can unpair again.
- *
- * `onBackgroundSyncOff` is called if this turned background sync off, also when
- * a later step then fails.
- */
 export async function unpairStation(
   address: string,
   onBackgroundSyncOff: () => void,
@@ -33,5 +26,6 @@ export async function unpairStation(
     }
   }
   await clearCursor(address, store);
+  await retractAllCases(getNotifier(), store).catch(() => {});
   await removePairedStation(address, store);
 }

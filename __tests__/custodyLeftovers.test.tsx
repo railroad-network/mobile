@@ -196,7 +196,10 @@ describe('unpairing', () => {
 });
 
 describe('a background wake', () => {
-  const idle = {subscribe: async () => ({lastSeenEventId: 40, events: []})};
+  const idle = {
+    myCases: async () => ({cards: [], more: 0}),
+    subscribe: async () => ({lastSeenEventId: 40, events: []}),
+  };
   const wake = (loadCredential: jest.Mock) =>
     runBackgroundSync({notifier: null, loadCredential, makeClient: () => idle});
 
@@ -281,6 +284,7 @@ describe('a background wake', () => {
       notifier: null,
       loadCredential: async () => wallet,
       makeClient: () => ({
+        myCases: idle.myCases,
         subscribe: async () => {
           await factoryReset();
           return {lastSeenEventId: 41, events: []};

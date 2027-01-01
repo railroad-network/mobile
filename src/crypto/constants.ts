@@ -69,6 +69,7 @@ export const SecureStoreKeys = {
    * Non-secret (user preferences); saved without a biometric gate. See
    * {@link notifications/notificationPrefs}. */
   NOTIFICATION_PREFS: 'rrn.notifications.prefs',
+  ANNOUNCED_CASES: 'rrn.notifications.cases',
   /** The self-contained wallet blob re-encrypted under {@link BG_SYNC_SECRET}
    * for background sync (T1.3.6). Provisioned only when the user opts into
    * background sync; stored with no biometric gate so a headless background task

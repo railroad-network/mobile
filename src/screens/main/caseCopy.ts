@@ -44,6 +44,22 @@ export const casesCopy = {
   olderStation: 'This station doesn’t list cases yet.',
   more: (n: number) =>
     n === 1 ? '1 more is not listed.' : `${n} more are not listed.`,
+  notification: {
+    one: {
+      title: 'A case needs you',
+      body: (by: string | undefined) =>
+        by === undefined ? 'Open the app to see it.' : `By ${by}. Open the app to see it.`,
+    },
+    several: {
+      title: 'Cases need you',
+      body: (by: string | undefined) =>
+        by === undefined
+          ? 'Open the app to see them.'
+          : `The first by ${by}. Open the app to see them.`,
+    },
+  },
+  notificationNote:
+    'You are also told when a case needs you. That is checked only with “Sync while the app is closed” on, and phones often stop it, so open the app to be sure.',
 };
 
 export function caseTitle(card: CaseCard): string {

@@ -791,8 +791,8 @@ export class StationClient {
    * with the ones that ask for a move first (ADR-0048). A reply of another
    * shape is an error and never an empty list.
    */
-  async myCases(): Promise<MyCases> {
-    const {cards, more} = await this.call('my_cases', {});
+  async myCases(opts: {signal?: AbortSignal} = {}): Promise<MyCases> {
+    const {cards, more} = await this.call('my_cases', {}, {signal: opts.signal});
     if (!Array.isArray(cards) || typeof more !== 'number') {
       throw new StationClientError('malformed', 'my_cases reply is missing a field');
     }

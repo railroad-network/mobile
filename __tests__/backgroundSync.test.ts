@@ -61,6 +61,8 @@ function event(id: number, kind: StationEventKind): StationEvent {
 const station: PairedStation = {address: 'rrn1station', host: '10.0.0.5', port: 7500, pairedAt: 1};
 const fakeWallet = {address: 'rrn1self'} as unknown as Wallet;
 
+const noCases = async () => ({cards: [], more: 0});
+
 function collectingNotifier(): {notifier: Notifier; shown: NotificationContent[]} {
   const shown: NotificationContent[] = [];
   return {
@@ -71,6 +73,9 @@ function collectingNotifier(): {notifier: Notifier; shown: NotificationContent[]
       display: async (c: NotificationContent) => {
         shown.push(c);
       },
+      allowed: async () => true,
+      shown: async () => undefined,
+      withdraw: async () => {},
     },
   };
 }
@@ -92,6 +97,7 @@ describe('runBackgroundSync', () => {
     withPrefs(store, {backgroundSyncEnabled: false});
     const {notifier, shown} = collectingNotifier();
     const client: SubscribeClient = {
+      myCases: noCases,
       subscribe: jest.fn(async () => ({lastSeenEventId: 0, events: []})),
     };
     const res = await runBackgroundSync(baseDeps(store, client, notifier));
@@ -104,7 +110,10 @@ describe('runBackgroundSync', () => {
     const store = new MemStore();
     withPrefs(store, {});
     const {notifier} = collectingNotifier();
-    const client: SubscribeClient = {subscribe: jest.fn(async () => ({lastSeenEventId: 0, events: []}))};
+    const client: SubscribeClient = {
+      myCases: noCases,
+      subscribe: jest.fn(async () => ({lastSeenEventId: 0, events: []})),
+    };
     const res = await runBackgroundSync({
       ...baseDeps(store, client, notifier),
       loadCredential: async () => null,
@@ -117,7 +126,10 @@ describe('runBackgroundSync', () => {
     const store = new MemStore();
     withPrefs(store, {});
     const {notifier} = collectingNotifier();
-    const client: SubscribeClient = {subscribe: jest.fn(async () => ({lastSeenEventId: 0, events: []}))};
+    const client: SubscribeClient = {
+      myCases: noCases,
+      subscribe: jest.fn(async () => ({lastSeenEventId: 0, events: []})),
+    };
     const res = await runBackgroundSync({
       ...baseDeps(store, client, notifier),
       loadStations: async () => [],
@@ -130,6 +142,7 @@ describe('runBackgroundSync', () => {
     withPrefs(store, {}); // defaults: proposal + settlement on, confirmation off
     const {notifier, shown} = collectingNotifier();
     const client: SubscribeClient = {
+      myCases: noCases,
       subscribe: async (lastSeen: number) => {
         expect(lastSeen).toBe(0); // fresh cursor
         return {
@@ -156,6 +169,7 @@ describe('runBackgroundSync', () => {
     store.map.set(SecureStoreKeys.STATION_CURSORS, utf8ToBytes(JSON.stringify({[station.address]: 5})));
     const {notifier, shown} = collectingNotifier();
     const client: SubscribeClient = {
+      myCases: noCases,
       subscribe: async (lastSeen: number) => {
         expect(lastSeen).toBe(5);
         return {lastSeenEventId: 5, events: []};
@@ -173,6 +187,7 @@ describe('runBackgroundSync', () => {
     store.map.set(SecureStoreKeys.STATION_CURSORS, utf8ToBytes(JSON.stringify({[station.address]: 3})));
     const {notifier} = collectingNotifier();
     const client: SubscribeClient = {
+      myCases: noCases,
       subscribe: async () => {
         throw new Error('unreachable');
       },
@@ -188,6 +203,7 @@ describe('runBackgroundSync', () => {
     withPrefs(store, {notificationsEnabled: false});
     const {notifier, shown} = collectingNotifier();
     const client: SubscribeClient = {
+      myCases: noCases,
       subscribe: async () => ({lastSeenEventId: 9, events: [event(9, 'proposal_received')]}),
     };
     const res = await runBackgroundSync(baseDeps(store, client, notifier));
@@ -215,7 +231,10 @@ describe('runBackgroundSync', () => {
       loadCredential: async () => fakeWallet,
       makeClient: (_wallet: Wallet, address: string): SubscribeClient => {
         dialled.push(address);
-        return {subscribe: async () => ({lastSeenEventId: 0, events: []})};
+        return {
+          myCases: noCases,
+          subscribe: async () => ({lastSeenEventId: 0, events: []}),
+        };
       },
     };
 
@@ -239,6 +258,7 @@ describe('runBackgroundSync', () => {
     const asked: number[] = [];
     let tail = 4;
     const client: SubscribeClient = {
+      myCases: noCases,
       subscribe: async (lastSeen: number) => {
         asked.push(lastSeen);
         const events = lastSeen < tail ? [event(tail, 'proposal_received')] : [];
@@ -263,6 +283,7 @@ describe('runBackgroundSync', () => {
     );
     const {notifier} = collectingNotifier();
     const client: SubscribeClient = {
+      myCases: noCases,
       subscribe: async () => {
         await setCursor(station.address, {sent: 500, answered: 4}, store);
         return {lastSeenEventId: 5, events: []};
