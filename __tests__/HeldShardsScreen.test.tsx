@@ -452,6 +452,24 @@ test('“Forget” asks first, and says what it means for the friend', async () 
   expect(mockDeleteHeldShard).toHaveBeenCalledWith('rrn1friend');
 });
 
+test('a piece that could not be forgotten says so', async () => {
+  mockLoadHeldShards.mockResolvedValue({
+    rrn1friend: heldShard('rrn1friend'),
+  });
+  mockDeleteHeldShard.mockRejectedValue(new Error('secure store'));
+  const r = await renderScreen();
+  await press(button(r, 'Forget shard for rrn1friend'));
+  await press(button(r, 'Forget this piece'));
+
+  expect(hasText(r, 'Couldn’t forget that piece')).toBe(true);
+
+  mockDeleteHeldShard.mockResolvedValue(undefined);
+  await press(button(r, 'Forget shard for rrn1friend'));
+  await press(button(r, 'Forget this piece'));
+
+  expect(hasText(r, 'Couldn’t forget that piece')).toBe(false);
+});
+
 test('“Keep it” leaves the held shard', async () => {
   mockLoadHeldShards.mockResolvedValue({
     rrn1friend: heldShard('rrn1friend'),
