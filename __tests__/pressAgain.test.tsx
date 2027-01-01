@@ -392,6 +392,11 @@ test('a refused inquiry that cannot be looked up is not called refused', async (
   expect(await outcomeOf(inquire)).toBe('unknown');
 });
 
+test('a vouch reports the effect the station gave it', async () => {
+  mockClient.submitVouch.mockResolvedValue({vouchId: 'v', effect: 'waiting'});
+  expect(await run(vouch('known'))).toMatchObject({ok: true, effect: 'waiting'});
+});
+
 describe('a vouch too old for the station to take', () => {
   beforeEach(() => jest.useFakeTimers({now: 1_800_000_000_000}));
   afterEach(() => jest.useRealTimers());
