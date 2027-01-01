@@ -503,3 +503,39 @@ test('when more cases cannot be read, those just read stay and the member can tr
   expect(hasText(r, 'The payment was cancelled')).toBe(true);
   expect(hasText(r, 'Can’t reach your station')).toBe(false);
 });
+
+test('asking again after Show more failed does not bring the old list back', async () => {
+  listed([asking('aa'), decided('bb', 'stood')], 1);
+  const r = await renderCases();
+  mockCases.mockRejectedValue(new StationClientError('unreachable', 'timeout'));
+  await press(button(r, 'Show more'));
+  expect(hasText(r, 'Can’t reach your station')).toBe(true);
+
+  mockCases.mockReturnValue(new Promise(() => {}));
+  await act(async () => {
+    queries.invalidateQueries().catch(() => {});
+  });
+  await flush();
+
+  expect(hasText(r, 'The payment stood')).toBe(false);
+  expect(hasText(r, 'Can’t reach your station')).toBe(true);
+});
+
+test('a case that moves while more are asked for is kept, however long the first read was', async () => {
+  const appealed = card({case_id: 'bb', your_move: 'appeal', move_by: DUE});
+  paged({
+    0: {cards: [asking('aa')], more: 2},
+    1: {cards: [appealed, decided('cc', 'stood')], more: 1},
+  });
+  const r = await renderCases();
+  paged({
+    0: {cards: [asking('aa')], more: 2},
+    1: {cards: [decided('cc', 'stood')], more: 1},
+    2: {cards: [decided('dd', 'cancelled')], more: 0},
+  });
+
+  await press(button(r, 'Show more'));
+
+  expect(hasText(r, 'The payment was cancelled')).toBe(true);
+  expect(hasText(r, `Appeal by ${DUE_LABEL}`)).toBe(true);
+});

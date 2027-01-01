@@ -1093,6 +1093,7 @@ test('a case past the replies that were read is asked for nothing', async () => 
   mockCases = {isError: false, data: {cards: [], more: 3, allAskingRead: true}};
   const r = await renderDetail();
   expect(hasText(r, 'Appeal to the community')).toBe(false);
+  expect(hasText(r, 'There is no appeal for you')).toBe(true);
 });
 
 test('only a station that lists no cases leaves the appeal to the screen', async () => {
