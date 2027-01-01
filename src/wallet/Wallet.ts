@@ -29,12 +29,14 @@ import {
 import {base64ToBytes, bytesToBase64} from '../crypto/base64';
 import {SecureStoreKeys} from '../crypto/constants';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
+import {WalletGoneError, watchForDrop} from './dropped';
 import {
   isWalletFileLocked,
   openWalletFile,
   resealWalletFile,
   setWalletFileLock,
   storeWalletFile,
+  WALLET_FILE_SLOTS,
   walletFileExists,
 } from './walletFile';
 
@@ -52,8 +54,11 @@ export class Wallet {
    */
   readonly contents: WalletContents;
 
+  private readonly dropped: () => boolean;
+
   private constructor(contents: WalletContents) {
     this.contents = contents;
+    this.dropped = watchForDrop(contents.address());
   }
 
   /** @internal Wraps a raw FFI handle. */
@@ -81,8 +86,15 @@ export class Wallet {
     return this.contents.metadata();
   }
 
-  /** Signs `message` with this identity. The secret never leaves Rust. */
+  /**
+   * Signs `message` with this identity. The secret never leaves Rust. Rejects
+   * with {@link WalletGoneError} once the identity has been erased or replaced,
+   * so a write that was still waiting on the station goes no further.
+   */
   async sign(message: Uint8Array): Promise<Signature> {
+    if (this.dropped()) {
+      throw new WalletGoneError();
+    }
     return this.contents.keypair().sign(message);
   }
 
@@ -378,9 +390,27 @@ export async function exportWalletBytes(
  * — the wallet file, recovery config, held shards, pairing token, and local
  * profile. Irreversible; without a recovery circle the identity is gone. The
  * caller then refreshes the wallet session to return to onboarding.
+ *
+ * The order is for a reset that stops part-way. The background copy of the key
+ * goes first, so that nothing left behind can still sign unattended, and the
+ * wallet goes last, so the phone still shows it and the reset can be repeated.
  */
 export async function factoryReset(
   store: SecureStore = getSecureStore(),
 ): Promise<void> {
-  await Promise.all(Object.values(SecureStoreKeys).map(key => store.delete(key)));
+  const signingCopy: string[] = [
+    SecureStoreKeys.BG_SYNC_BLOB,
+    SecureStoreKeys.BG_SYNC_SECRET,
+  ];
+  for (const key of signingCopy) {
+    await store.delete(key);
+  }
+  await Promise.all(
+    Object.values(SecureStoreKeys)
+      .filter(key => !signingCopy.includes(key) && !WALLET_FILE_SLOTS.includes(key))
+      .map(key => store.delete(key)),
+  );
+  for (const key of WALLET_FILE_SLOTS) {
+    await store.delete(key);
+  }
 }

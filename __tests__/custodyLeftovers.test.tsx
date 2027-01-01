@@ -51,11 +51,6 @@ const PASS = 'correct horse battery';
 const HOME = {address: 'rrn1home', host: '10.0.0.5', port: 7500, pairedAt: 1};
 const AWAY = {address: 'rrn1away', host: '10.0.0.6', port: 7500, pairedAt: 2};
 const BG_KEYS = [SecureStoreKeys.BG_SYNC_BLOB, SecureStoreKeys.BG_SYNC_SECRET] as const;
-const WALLET_SLOTS: string[] = [
-  SecureStoreKeys.WALLET_FILE,
-  SecureStoreKeys.WALLET_FILE_PLAIN,
-  SecureStoreKeys.WALLET_FILE_GATED,
-];
 
 beforeEach(() => {
   Object.defineProperty(Platform, 'OS', {value: 'android', configurable: true});
@@ -176,16 +171,14 @@ describe('unpairing', () => {
 
   test('the member is told even when a later step fails', async () => {
     await member(HOME);
+    const store = getSecureStore();
+    const write = store.save.bind(store);
     // The bookmark cannot be rewritten.
-    const save = jest.spyOn(getSecureStore(), 'save');
-    const real = save.getMockImplementation();
-    save.mockImplementation(async function (this: unknown, key, value, options) {
+    const save = jest.spyOn(store, 'save').mockImplementation(async (key, value, options) => {
       if (key === SecureStoreKeys.STATION_CURSORS) {
         throw new Error('the keystore refused the write');
       }
-      save.mockRestore();
-      await getSecureStore().save(key, value, options);
-      save.mockImplementation(real ?? (async () => {}));
+      await write(key, value, options);
     });
     const tree = await screen();
 

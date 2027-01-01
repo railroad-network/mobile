@@ -18,6 +18,7 @@ import {useQuery, useQueryClient, type UseQueryResult} from '@tanstack/react-que
 import type {ConnectivityLevel} from '../components';
 import type {AppProblem} from '../errors/copy';
 import {appFailure, failureFrom, type Failure} from '../errors/failure';
+import {watchForDrop} from '../wallet/dropped';
 import {loadProfile} from '../wallet/profile';
 import {useWalletSession} from '../wallet/WalletSession';
 import {
@@ -83,7 +84,6 @@ import {
   type PaymentRequest,
   type PayResult,
   keepingDoubt,
-  watchForDrop,
 } from './attempts';
 import {applyDecisions, recordDecision, type Decision} from './decisions';
 import {shortAddress} from './format';

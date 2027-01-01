@@ -11,6 +11,9 @@
  * has a tight, OS-imposed budget, so the subscribe wait is capped and an idle
  * station simply yields nothing this time.
  *
+ * A pass also removes a background key that has nothing to do: with the switch
+ * off, or with no station paired.
+ *
  * Every dependency is injectable so the drain is unit-testable without native
  * modules, a real wallet, or a real station.
  */
@@ -18,7 +21,11 @@ import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {getNotifier, type Notifier} from '../notifications/Notifications';
 import {buildEventNotification} from '../notifications/eventNotification';
 import {getPrefs} from '../notifications/notificationPrefs';
-import {loadBackgroundCredential} from './backgroundCredential';
+import {
+  clearBackgroundCredential,
+  disableBackgroundSync,
+  loadBackgroundCredential,
+} from './backgroundCredential';
 import {
   chooseActiveStation,
   getActiveStationAddress,
@@ -89,23 +96,26 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
   try {
     const prefs = await getPrefs(store);
     if (!prefs.backgroundSyncEnabled) {
+      await clearBackgroundCredential(store);
       return {skipped: 'disabled', received: 0, notified: 0};
     }
+
+    // The key is opened only once there is a station to use it on.
+    const choice = chooseActiveStation(await loadStations(), await getActiveStationAddress(store));
+    if (choice.kind === 'needsChoice') {
+      return {skipped: 'no-active-station', received: 0, notified: 0};
+    }
+    if (choice.kind === 'none') {
+      await disableBackgroundSync(store);
+      return {skipped: 'no-station', received: 0, notified: 0};
+    }
+    const {station} = choice;
 
     const wallet = await loadCredential(store);
     if (wallet === null) {
       // Not provisioned, or the device is locked (keychain unreadable).
       return {skipped: 'no-credential', received: 0, notified: 0};
     }
-
-    const choice = chooseActiveStation(await loadStations(), await getActiveStationAddress(store));
-    if (choice.kind === 'needsChoice') {
-      return {skipped: 'no-active-station', received: 0, notified: 0};
-    }
-    if (choice.kind === 'none') {
-      return {skipped: 'no-station', received: 0, notified: 0};
-    }
-    const {station} = choice;
 
     const client = makeClient(wallet, station.address);
     const lastSeen = await getCursor(station.address, store);

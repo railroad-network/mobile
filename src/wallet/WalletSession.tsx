@@ -16,8 +16,10 @@
  *      unlocked while the app is not in front of the user.
  *
  * The unlocked wallet lives only in memory (its secret stays in Rust regardless;
- * this holds the FFI handle). It is never persisted here — the encrypted
- * `.rrnwallet` in the secure store remains the only at-rest copy.
+ * this holds the FFI handle) and is never persisted here. At rest there is the
+ * encrypted `.rrnwallet` in the secure store and, only while background sync is
+ * on, a second copy of the key that opens without the passphrase (see
+ * {@link network/backgroundCredential}).
  */
 import {
   createContext,
@@ -51,7 +53,10 @@ export interface WalletSession {
    * a wallet exists but this is `null`, the app shows the lock screen.
    */
   wallet: Wallet | null;
-  /** Re-reads the secure store and updates {@link hasWallet}. */
+  /**
+   * Re-reads the secure store and updates {@link hasWallet}. With no wallet
+   * stored, as after a factory reset, the unlocked one is dropped too.
+   */
   refresh: () => Promise<void>;
   /**
    * Unlocks the persisted wallet with `passphrase` (which also passes the
@@ -75,12 +80,17 @@ export function WalletSessionProvider({children}: {children: ReactNode}) {
   const [wallet, setWallet] = useState<Wallet | null>(null);
 
   const refresh = useCallback(async () => {
+    let exists: boolean;
     try {
-      setWalletExists(await hasWallet());
+      exists = await hasWallet();
     } catch {
       // No native secure store (e.g. under Jest) — treat as "no wallet yet"
       // rather than crashing the app shell.
-      setWalletExists(false);
+      exists = false;
+    }
+    setWalletExists(exists);
+    if (!exists) {
+      setWallet(null);
     }
   }, []);
 

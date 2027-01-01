@@ -5,11 +5,12 @@
  * the notifier seam, the background credential, and the wallet session mocked.
  * Asserts: the master + per-kind toggles reflect and persist prefs; enabling
  * background sync requests permission and provisions the credential; disabling it
- * clears the credential; and a locked wallet disables the background-sync toggle.
+ * removes the credential; the screen says what the credential is; and a locked wallet disables the background-sync toggle.
  *
  * Uses `react-test-renderer` directly (as the other screen tests do).
  */
 import React from 'react';
+import {Platform} from 'react-native';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 
@@ -24,7 +25,7 @@ import {
 } from '../src/notifications/notificationPrefs';
 import {getNotifier} from '../src/notifications/Notifications';
 import {
-  clearBackgroundCredential,
+  disableBackgroundSync,
   provisionBackgroundCredential,
 } from '../src/network/backgroundCredential';
 import {requestBatteryExemption} from '../src/notifications/batteryOptimization';
@@ -50,7 +51,7 @@ jest.mock('../src/notifications/Notifications', () => ({getNotifier: jest.fn()})
 
 jest.mock('../src/network/backgroundCredential', () => ({
   provisionBackgroundCredential: jest.fn(),
-  clearBackgroundCredential: jest.fn(),
+  disableBackgroundSync: jest.fn(),
 }));
 
 jest.mock('../src/wallet/WalletSession', () => ({useWalletSession: jest.fn()}));
@@ -65,7 +66,7 @@ const mockSetKind = setKindEnabled as jest.Mock;
 const mockSetBg = setBackgroundSyncEnabled as jest.Mock;
 const mockGetNotifier = getNotifier as jest.Mock;
 const mockProvision = provisionBackgroundCredential as jest.Mock;
-const mockClear = clearBackgroundCredential as jest.Mock;
+const mockDisable = disableBackgroundSync as jest.Mock;
 const mockSession = useWalletSession as jest.Mock;
 
 const PREFS: NotificationPrefs = {
@@ -86,7 +87,7 @@ beforeEach(() => {
   mockSetBg.mockImplementation(async (v: boolean) => ({...PREFS, backgroundSyncEnabled: v}));
   mockGetNotifier.mockReturnValue({requestPermission, ensureChannel: jest.fn(), display: jest.fn()});
   mockProvision.mockResolvedValue(undefined);
-  mockClear.mockResolvedValue(undefined);
+  mockDisable.mockResolvedValue(PREFS);
   mockSession.mockReturnValue({wallet: fakeWallet});
 });
 
@@ -116,6 +117,14 @@ function switchFor(tree: ReactTestRenderer.ReactTestRenderer, label: string) {
     node =>
       node.props.accessibilityLabel === label && typeof node.props.onValueChange === 'function',
   );
+}
+
+function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
+  return tree.root
+    .findAll(node => typeof node.type === 'string' && node.children.length > 0)
+    .flatMap(node => node.children)
+    .filter((c): c is string => typeof c === 'string')
+    .join(' ');
 }
 
 async function toggle(tree: ReactTestRenderer.ReactTestRenderer, label: string, next: boolean) {
@@ -152,27 +161,35 @@ describe('Notification settings screen', () => {
     expect(mockProvision).toHaveBeenCalledWith(fakeWallet);
     expect(mockSetBg).toHaveBeenCalledWith(true);
     expect(requestBatteryExemption as jest.Mock).toHaveBeenCalled();
-    expect(mockClear).not.toHaveBeenCalled();
+    expect(mockDisable).not.toHaveBeenCalled();
   });
 
-  it('disabling background sync clears the credential', async () => {
+  it('disabling background sync removes the credential and shows it off', async () => {
     mockGetPrefs.mockResolvedValue({...PREFS, backgroundSyncEnabled: true});
     const tree = await render();
     await toggle(tree, 'Sync while the app is closed', false);
-    expect(mockClear).toHaveBeenCalled();
+    expect(mockDisable).toHaveBeenCalled();
     expect(mockProvision).not.toHaveBeenCalled();
-    expect(mockSetBg).toHaveBeenCalledWith(false);
+    expect(switchFor(tree, 'Sync while the app is closed').props.value).toBe(false);
+  });
+
+  it.each([
+    ['android', 'even while the phone is locked'],
+    ['ios', 'whenever the phone is unlocked'],
+  ] as const)('says on %s what the second copy of the key is, before it is on', async (os, when) => {
+    Object.defineProperty(Platform, 'OS', {value: os, configurable: true});
+    const tree = await render();
+    const text = textOf(tree);
+    expect(switchFor(tree, 'Sync while the app is closed').props.value).toBe(false);
+    expect(text).toContain('second copy of your signing key');
+    expect(text).toContain(`without your passphrase or fingerprint`);
+    expect(text).toContain(when);
   });
 
   it('a locked wallet disables background sync and shows the unlock hint', async () => {
     mockSession.mockReturnValue({wallet: null});
     const tree = await render();
     expect(switchFor(tree, 'Sync while the app is closed').props.disabled).toBe(true);
-    const text = tree.root
-      .findAll(node => typeof node.type === 'string' && node.children.length > 0)
-      .flatMap(node => node.children)
-      .filter((c): c is string => typeof c === 'string')
-      .join(' ');
-    expect(text).toContain('Unlock to change this');
+    expect(textOf(tree)).toContain('Unlock to change this');
   });
 });

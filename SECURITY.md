@@ -49,8 +49,8 @@ Every audit report is published, and the threat model states plainly what is
   whose **Mobile client** section and **Known limitations** cover the phone:
   no forward secrecy on the sealed channel, a TOFU pairing bond secured by a
   commit-then-reveal handshake and a 10-character code the operator checks, and
-  the opt-in background-sync credential being a full-power signing wallet while
-  the device is unlocked. Channel replies are bound to the request they answer.
+  the opt-in background-sync credential being a full-power signing wallet.
+  Channel replies are bound to the request they answer.
 
 A confirmation, juror verdict, escalation ballot, vote or co-sign is signed only
 over a record the phone has verified. The phone fetches the signed bytes, the
@@ -76,5 +76,17 @@ that is killed, or a write the phone then refuses, can lose the stored wallet.
 And iOS does not report whether a wallet stored by an earlier build was
 locked: it stays where it is until a change, the Settings switch reads off for
 it, and a passphrase change stores it without the lock.
+
+Background sync is off by default. Turning it on keeps a second copy of the
+signing key in the secure store that opens with neither the passphrase nor the
+biometric lock, and the app says so beside the switch. iOS releases that copy
+only while the phone is unlocked. Android has no such limit here, so there it
+opens while the phone is locked too, although the threat model still describes
+it as usable only while the device is unlocked. The copy is removed when
+background sync is turned off, on factory reset, when the last station is
+unpaired, when a restore puts another identity on the phone, and by a
+background wake that finds the switch off or no station. A factory reset deletes
+it first and the wallet last, so a reset that stops early still shows the wallet
+and can be repeated.
 
 Thank you for helping keep Railroad Network and its users safe.

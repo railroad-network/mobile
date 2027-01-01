@@ -14,7 +14,7 @@
  * notification backend is reached only through the {@link Notifications} seam.
  */
 import {useCallback, useState} from 'react';
-import {ScrollView, StyleSheet, Switch, View} from 'react-native';
+import {Platform, ScrollView, StyleSheet, Switch, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
@@ -34,7 +34,7 @@ import {
   type NotificationPrefs,
 } from '../../notifications/notificationPrefs';
 import {
-  clearBackgroundCredential,
+  disableBackgroundSync,
   provisionBackgroundCredential,
 } from '../../network/backgroundCredential';
 import {requestBatteryExemption} from '../../notifications/batteryOptimization';
@@ -106,8 +106,7 @@ export function NotificationSettings({navigation}: MainStackScreenProps<'Notific
         // exempt; a decline just means background delivery is best-effort.
         await requestBatteryExemption();
       } else {
-        await clearBackgroundCredential();
-        setPrefs(await setBackgroundSyncEnabled(false));
+        setPrefs(await disableBackgroundSync());
       }
     } catch {
       // Leave the stored value as-is; the switch reflects `prefs` so it snaps back.
@@ -172,10 +171,11 @@ export function NotificationSettings({navigation}: MainStackScreenProps<'Notific
           </Banner>
         ) : (
           <Text variant="caption" color={theme.colors.textSecondary}>
-            To fetch events while closed, your phone keeps a background copy of
-            your signing key in this device’s secure storage, usable only while
-            the phone is unlocked. Leave this off if you’d rather your key stay in
-            memory only.
+            To sync while the app is closed, this phone keeps a second copy of
+            your signing key.{' '}
+            {Platform.OS === 'android'
+              ? 'That copy opens without your passphrase or fingerprint, even while the phone is locked.'
+              : 'That copy opens without your passphrase or fingerprint whenever the phone is unlocked.'}
           </Text>
         )}
       </View>

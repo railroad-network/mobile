@@ -8,6 +8,7 @@ import {appFailure, paymentHeldBack, recordFailure, type Failure} from '../error
 import {StationClientError, type StationClient} from '../network/StationClient';
 import {turnedAway} from '../network/stationHttp';
 import {createConfirmation} from '../wallet/confirmation';
+import {dropIdentities, watchForDrop} from '../wallet/dropped';
 import {createSendProposal} from '../wallet/proposal';
 import {confirmRefusal, RecordUnverifiedError, type VerifiedProposal} from '../wallet/verifiedRecord';
 import type {Wallet} from '../wallet/Wallet';
@@ -60,15 +61,6 @@ const sendingByStation = new Map<
   string,
   {signer: string; requestKey: string; result: Promise<PayResult>}
 >();
-/** Who stayed at each {@link clearAttempts}, in order. */
-const clears: (string | undefined)[] = [];
-
-/** From now on, tells whether what `signer` signed has been dropped. */
-export function watchForDrop(signer: string): () => boolean {
-  const from = clears.length;
-  return () => clears.slice(from).some(staying => staying !== signer);
-}
-
 /**
  * What a write answers when its wallet left the phone while it was under way:
  * `not-sent` when it was stopped before it was submitted, and `unknown` once the
@@ -403,7 +395,7 @@ export function isConfirmationUnanswered(proposalId: string): boolean {
  * signed. A dropped one still in flight records nothing when it finishes.
  */
 export function clearAttempts(staying?: string): void {
-  clears.push(staying);
+  dropIdentities(staying);
   for (const held of [unansweredByStation, unansweredByProposal, sendingByStation]) {
     for (const [key, attempt] of held) {
       if (attempt.signer !== staying) {

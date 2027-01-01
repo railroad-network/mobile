@@ -5,6 +5,7 @@ import {
   type StationErrorKind,
 } from '../network/StationClient';
 import {turnedAway, type StationRefusal} from '../network/stationHttp';
+import {WalletGoneError} from '../wallet/dropped';
 import {CharterBodyMismatchError} from '../wallet/governance';
 import {
   RecordUnverifiedError,
@@ -75,6 +76,9 @@ function causeOf(error: unknown): Cause {
   }
   if (error instanceof RecordUnverifiedError) {
     return {from: 'record', problem: error.reason};
+  }
+  if (error instanceof WalletGoneError) {
+    return {from: 'app', problem: 'wallet-gone'};
   }
   return {
     from: 'app',
