@@ -257,7 +257,16 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
 
   async function forget(originalAddress: string) {
     setConfirmingForget(null);
-    await deleteHeldShard(originalAddress);
+    setNotice(null);
+    try {
+      await deleteHeldShard(originalAddress);
+    } catch {
+      setNotice({
+        variant: 'warning',
+        title: 'Couldn’t forget that piece',
+        body: 'Something went wrong writing to secure storage. Try again.',
+      });
+    }
     reload();
   }
 

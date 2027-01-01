@@ -76,8 +76,7 @@ export function RecoverFromCircle({
   // React batch dedupe against the true running total rather than a stale render.
   const responsesRef = useRef(0);
   const [notice, setNotice] = useState<Notice | null>(null);
-  // Set once a rebuild has been carried into the shared tail, so leaving after a
-  // successful recovery never prompts — there is nothing left to lose then.
+  // Set once a rebuild has been carried into the shared tail.
   const [committed, setCommitted] = useState(false);
   const [rebuiltWallet, setRebuiltWallet] = useState<Wallet | null>(null);
   const [askingToLeave, setAskingToLeave] = useState(false);
@@ -89,7 +88,10 @@ export function RecoverFromCircle({
   // usePreventRemove (rather than a bare beforeRemove listener) also feeds
   // preventNativeDismiss, so the iOS gesture is refused before the native pop
   // instead of snapping the screen back under the alert.
-  usePreventRemove(responses > 0 && !committed, ({data}) => {
+  // Once carried on, only Back from the tail focuses this screen again, and then
+  // there is an identity to lose. The tail's own reset removes the screen while
+  // it is not focused, so that must go through.
+  usePreventRemove(responses > 0 && (!committed || isFocused), ({data}) => {
     setAskingToLeave(true);
     Alert.alert(
       'Cancel recovery?',
@@ -213,6 +215,15 @@ export function RecoverFromCircle({
         variant: 'warning',
         title: 'That response is for a different recovery',
         body: 'It was made for another ceremony and can’t be used here. Ask the holder to scan your current request.',
+      });
+      return;
+    }
+
+    if (result.kind === 'fault') {
+      setNotice({
+        variant: 'warning',
+        title: 'Something went wrong on this phone',
+        body: 'That response couldn’t be checked. Scan it again.',
       });
       return;
     }
@@ -402,6 +413,31 @@ export function RecoverFromCircle({
     );
   }
 
+  if (committed) {
+    return (
+      <OnboardingScaffold
+        footer={
+          <>
+            <Button
+              variant="primary"
+              size="lg"
+              fullWidth
+              onPress={() => navigation.navigate('Passphrase')}>
+              Continue
+            </Button>
+            {cancelButton}
+          </>
+        }>
+        <Heading level="headingMedium" style={{marginBottom: theme.spacing.sm}}>
+          You're back.
+        </Heading>
+        <Text variant="body" color={theme.colors.textSecondary}>
+          Continue to set a passphrase for this phone.
+        </Text>
+      </OnboardingScaffold>
+    );
+  }
+
   if (rebuiltWallet !== null) {
     return (
       <OnboardingScaffold
@@ -430,7 +466,7 @@ export function RecoverFromCircle({
     );
   }
 
-  if (step === 'request' && responses >= maxResponses() && !committed) {
+  if (step === 'request' && responses >= maxResponses()) {
     return (
       <OnboardingScaffold
         footer={

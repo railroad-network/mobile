@@ -17,6 +17,7 @@ import ReactTestRenderer, {act} from 'react-test-renderer';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
+import {StationClientError} from '../src/network/StationClient';
 import {Marketplace, priceLabel} from '../src/screens/main/Marketplace';
 import type {MarketplaceFilters} from '../src/marketplace';
 import type {StationListingCard} from '../src/network/StationClient';
@@ -26,6 +27,7 @@ const mockSearchResult: {
   data?: {pages: {listings: StationListingCard[]; offset: number}[]};
   isLoading: boolean;
   isError: boolean;
+  error?: Error;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: jest.Mock;
@@ -258,6 +260,7 @@ test('no results with filters set suggests widening', async () => {
 test('an unreachable station says so rather than showing an empty catalogue', async () => {
   mockSearchResult.data = undefined;
   mockSearchResult.isError = true;
+  mockSearchResult.error = new StationClientError('unreachable', 'Aborted');
   const r = await renderMarketplace();
   expect(hasText(r, 'Can’t reach your station')).toBe(true);
 });

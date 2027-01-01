@@ -29,6 +29,7 @@ import {FlashList} from '@shopify/flash-list';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Amount, Badge, Card, Field, Heading, Identicon, ScreenHeader, Text} from '../../components';
+import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {dayLabel, formatCommons, shortAddress} from '../../ledger';
 import {formatCommonsMagnitude} from '../../ledger/format';
 import {
@@ -183,7 +184,12 @@ export function Marketplace({navigation}: MainStackScreenProps<'Marketplace'>) {
             }
           }}
           ListEmptyComponent={
-            <BrowseEmpty theme={theme} surface={surface} filtered={filtered} isError={query.isError} />
+            <BrowseEmpty
+              theme={theme}
+              surface={surface}
+              filtered={filtered}
+              error={query.error}
+            />
           }
           ListFooterComponent={
             query.isFetchingNextPage ? (
@@ -401,24 +407,20 @@ function BrowseEmpty({
   theme,
   surface,
   filtered,
-  isError,
+  error,
 }: {
   theme: Theme;
   surface: StationSurface;
   filtered: boolean;
-  isError: boolean;
+  error: Error | null;
 }) {
-  if (isError) {
+  if (error) {
     return (
-      <View style={styles.empty}>
-        <Heading level="headingSmall" style={styles.emptyTitle}>
-          Can’t reach your station
-        </Heading>
-        <Text variant="body" color={theme.colors.textSecondary} style={styles.emptyText}>
-          The marketplace is served by your station from the community’s shared
-          record, so it needs a connection to read. Pull down to retry.
-        </Text>
-      </View>
+      <LoadErrorCard
+        error={error}
+        recordNoun="list"
+        offline="The marketplace is served by your station from the community’s shared record, so it needs a connection to read. Pull down to retry."
+      />
     );
   }
   return (

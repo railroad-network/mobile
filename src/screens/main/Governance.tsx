@@ -26,6 +26,7 @@ import {Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Badge, Banner, Button, Card, Countdown, ScreenHeader, Text} from '../../components';
+import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {
   relativeTime,
   useCharter,
@@ -131,15 +132,11 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
       )}
 
       {isError && !isLoading && (
-        <Card style={{gap: theme.spacing.xs}}>
-          <Text variant="label" color={theme.colors.text}>
-            Can’t reach your station
-          </Text>
-          <Text variant="body" color={theme.colors.textSecondary}>
-            Governance is kept by your station from the community’s shared record,
-            so it needs a connection to read. Pull down on Community to retry.
-          </Text>
-        </Card>
+        <LoadErrorCard
+          error={charter.error ?? proposals.error}
+          recordNoun="page"
+          offline="Governance is kept by your station from the community’s shared record, so it needs a connection to read. Pull down on Community to retry."
+        />
       )}
 
       {idle && (

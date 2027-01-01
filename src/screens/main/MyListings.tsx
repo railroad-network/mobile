@@ -12,6 +12,7 @@ import {Pressable, RefreshControl, ScrollView, StyleSheet, View} from 'react-nat
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Amount, Badge, Button, Card, Heading, ScreenHeader, Text} from '../../components';
+import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {relativeTime} from '../../ledger';
 import {categoryLabel, useMyListings, useRefreshMarketplace} from '../../marketplace';
 import type {StationListingState, StationMyListingRow} from '../../network/StationClient';
@@ -22,7 +23,7 @@ import type {MainStackScreenProps} from '../../navigation/types';
 export function MyListings({navigation}: MainStackScreenProps<'MyListings'>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const {data, isLoading, isError} = useMyListings();
+  const {data, isLoading, isError, error} = useMyListings();
   const refresh = useRefreshMarketplace();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -64,14 +65,11 @@ export function MyListings({navigation}: MainStackScreenProps<'MyListings'>) {
       )}
 
       {isError && (
-        <Card style={{gap: theme.spacing.xs}}>
-          <Text variant="label" color={theme.colors.text}>
-            Can’t reach your station
-          </Text>
-          <Text variant="body" color={theme.colors.textSecondary}>
-            Your listings live on your station. Pull down to retry.
-          </Text>
-        </Card>
+        <LoadErrorCard
+          error={error}
+          recordNoun="list"
+          offline="Your listings live on your station. Pull down to retry."
+        />
       )}
 
       {!isLoading && !isError && rows.length === 0 && (

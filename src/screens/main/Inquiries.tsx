@@ -11,6 +11,7 @@ import {Pressable, RefreshControl, ScrollView, StyleSheet, View} from 'react-nat
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Amount, Badge, Card, Heading, ScreenHeader, Text} from '../../components';
+import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {relativeTime, shortAddress} from '../../ledger';
 import {useMyInquiries, useRefreshMarketplace} from '../../marketplace';
 import type {StationMyInquiryRow} from '../../network/StationClient';
@@ -21,7 +22,7 @@ import type {MainStackScreenProps} from '../../navigation/types';
 export function Inquiries({navigation}: MainStackScreenProps<'Inquiries'>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const {data, isLoading, isError} = useMyInquiries();
+  const {data, isLoading, isError, error} = useMyInquiries();
   const refresh = useRefreshMarketplace();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -59,14 +60,11 @@ export function Inquiries({navigation}: MainStackScreenProps<'Inquiries'>) {
       )}
 
       {isError && (
-        <Card style={{gap: theme.spacing.xs}}>
-          <Text variant="label" color={theme.colors.text}>
-            Can’t reach your station
-          </Text>
-          <Text variant="body" color={theme.colors.textSecondary}>
-            Your inquiries live on your station. Pull down to retry.
-          </Text>
-        </Card>
+        <LoadErrorCard
+          error={error}
+          recordNoun="list"
+          offline="Your inquiries live on your station. Pull down to retry."
+        />
       )}
 
       {!isLoading && !isError && rows.length === 0 && (

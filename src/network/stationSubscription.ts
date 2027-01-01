@@ -16,6 +16,7 @@
  * records — which keeps this unit testable with a fake client and fake timers.
  */
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
+import {forgetRestoredStation} from '../ledger/walletMemory';
 import {getCursor, setCursor} from './stationCursor';
 import {StationClient, StationClientError, type StationEvent} from './StationClient';
 
@@ -79,7 +80,10 @@ export async function runSubscription(
       for (const event of events) {
         onEvent(event);
       }
-      await setCursor(stationAddress, {sent: lastSeen, answered: lastSeenEventId}, store);
+      const reply = {sent: lastSeen, answered: lastSeenEventId};
+      if (await setCursor(stationAddress, reply, store)) {
+        forgetRestoredStation(stationAddress);
+      }
       // A good round-trip means the station is reachable, and resets the backoff
       // so we re-subscribe immediately.
       onStatus?.(true);

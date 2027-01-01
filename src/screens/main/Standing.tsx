@@ -26,6 +26,7 @@ import {ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Badge, Card, ScreenHeader, Text} from '../../components';
+import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {relativeTime, shortAddress, useReputation} from '../../ledger';
 import {useTheme, type Theme} from '../../theme';
 import type {
@@ -53,7 +54,7 @@ const DIMENSION_HINTS: Record<string, string> = {
 export function Standing({navigation}: MainStackScreenProps<'Standing'>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const {data, isLoading, isError} = useReputation();
+  const {data, isLoading, isError, error} = useReputation();
 
   return (
     <ScrollView
@@ -78,15 +79,11 @@ export function Standing({navigation}: MainStackScreenProps<'Standing'>) {
       )}
 
       {isError && (
-        <Card style={{gap: theme.spacing.xs}}>
-          <Text variant="label" color={theme.colors.text}>
-            Can’t reach your station
-          </Text>
-          <Text variant="body" color={theme.colors.textSecondary}>
-            Your standing is computed by your station from the shared record, so
-            it needs a connection to read. Pull down on Community to retry.
-          </Text>
-        </Card>
+        <LoadErrorCard
+          error={error}
+          recordNoun="page"
+          offline="Your standing is computed by your station from the shared record, so it needs a connection to read. Pull down on Community to retry."
+        />
       )}
 
       {/* Unpaired (or locked): the query never runs, so it neither loads nor

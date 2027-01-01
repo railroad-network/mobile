@@ -15,7 +15,9 @@
 import {useEffect} from 'react';
 import {useQueryClient} from '@tanstack/react-query';
 
+import {recheckUnseenPayments} from '../ledger/attempts';
 import {ledgerKeys} from '../ledger/useLedger';
+import {subscribeRestores} from '../ledger/walletMemory';
 import {reportPass, resetReachability} from './connectivityStore';
 import {runSubscription} from './stationSubscription';
 import {useActiveStation, useStationClient} from './useStation';
@@ -38,19 +40,40 @@ export function useStationSubscription(): void {
       return;
     }
     const controller = new AbortController();
+    // Refetch balance + activity; the read path renders the change.
+    const refetch = () => {
+      queryClient.invalidateQueries({queryKey: ledgerKeys.root}).catch(() => {});
+    };
+    let recheckFailed = false;
+    const recheck = () => {
+      recheckFailed = false;
+      recheckUnseenPayments(client).catch(() => {
+        recheckFailed = true;
+      });
+    };
+    // A restore can leave no event behind to refetch on.
+    const stopWatching = subscribeRestores(() => {
+      refetch();
+      recheck();
+    });
+    // One noticed while the app was locked had no one here to tell.
+    recheck();
     runSubscription(client, address, {
       signal: controller.signal,
-      onEvent: () => {
-        // Refetch balance + activity; the read path renders the change.
-        queryClient.invalidateQueries({queryKey: ledgerKeys.root}).catch(() => {});
-      },
+      onEvent: refetch,
       // The subscribe loop is the app's live connection to the station, so its
       // round-trips drive the connectivity indicator (no competing probe).
       // `reportPass` debounces failures, so a single reconnect blip doesn't flap
       // the pill — only a sustained run of failures reads as offline.
-      onStatus: reportPass,
+      onStatus: (reachable, tooLarge) => {
+        reportPass(reachable, tooLarge);
+        if (reachable && recheckFailed) {
+          recheck();
+        }
+      },
     }).catch(() => {});
     return () => {
+      stopWatching();
       controller.abort();
       // The verdict is only meaningful while this loop runs.
       resetReachability();

@@ -32,6 +32,7 @@ import {
   loadPairedStations,
   type PairedStation,
 } from './pairedStation';
+import {forgetRestoredStation} from '../ledger/walletMemory';
 import {getCursor, setCursor} from './stationCursor';
 import {StationClient, type StationEvent} from './StationClient';
 import type {Wallet} from '../wallet/Wallet';
@@ -156,7 +157,10 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
       }
     }
 
-    await setCursor(station.address, {sent: lastSeen, answered: newCursor}, store);
+    const cursor = {sent: lastSeen, answered: newCursor};
+    if (await setCursor(station.address, cursor, store)) {
+      forgetRestoredStation(station.address);
+    }
     return {skipped: null, received: events.length, notified};
   } catch {
     // Any failure (unreachable station, aborted wait, malformed reply) ends the

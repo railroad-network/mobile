@@ -16,17 +16,17 @@ export function LoadErrorCard({
 }: {
   error: Error | null;
   recordNoun: string;
-  missing: {title: string; detail: string};
+  missing?: {title: string; detail: string};
   offline: string;
 }) {
   const theme = useTheme();
-  const notFound = isUnknownId(error);
+  const notFound = isUnknownId(error) ? missing : undefined;
   const unreachable =
     error instanceof StationClientError &&
     error.kind === 'unreachable' &&
     error.status === undefined;
   const title = notFound
-    ? missing.title
+    ? notFound.title
     : unreachable
       ? 'Can’t reach your station'
       : `Couldn’t load this ${recordNoun}`;
@@ -40,7 +40,7 @@ export function LoadErrorCard({
       </View>
       {notFound || unreachable ? (
         <Text variant="body" color={theme.colors.textSecondary}>
-          {notFound ? missing.detail : offline}
+          {notFound ? notFound.detail : offline}
         </Text>
       ) : (
         <FailureNotice failure={unrecordedFailure(error)} action="load" />

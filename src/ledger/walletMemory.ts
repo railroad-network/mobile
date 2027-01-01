@@ -1,5 +1,5 @@
-import {clearAttempts} from './attempts';
-import {clearDecisions} from './decisions';
+import {clearAttempts, forgetArrived} from './attempts';
+import {clearConfirmedDecisions, clearDecisions} from './decisions';
 import {clearOutbox} from './outbox';
 
 /**
@@ -16,4 +16,23 @@ export function forgetWalletMemory(staying?: string): void {
   clearOutbox();
   clearDecisions();
   clearAttempts(staying);
+}
+
+const watchingRestores = new Set<() => void>();
+
+/** Tells of a restore, whichever pass noticed it. */
+export function subscribeRestores(restored: () => void): () => void {
+  watchingRestores.add(restored);
+  return () => watchingRestores.delete(restored);
+}
+
+/**
+ * Drops what the phone holds as done at a station that has been restored from an
+ * older backup. The station lists again whatever it still has.
+ */
+export function forgetRestoredStation(stationAddress: string): void {
+  clearOutbox(stationAddress);
+  clearConfirmedDecisions();
+  forgetArrived(stationAddress);
+  watchingRestores.forEach(restored => restored());
 }

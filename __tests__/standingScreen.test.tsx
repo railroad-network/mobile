@@ -12,6 +12,7 @@ import ReactTestRenderer, {act} from 'react-test-renderer';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
+import {StationClientError} from '../src/network/StationClient';
 import {Standing} from '../src/screens/main/Standing';
 import type {StationReputation} from '../src/network/StationClient';
 
@@ -19,6 +20,7 @@ const mockReputation: {
   data?: StationReputation;
   isLoading: boolean;
   isError: boolean;
+  error?: Error;
 } = {isLoading: false, isError: false};
 jest.mock('../src/ledger', () => ({
   ...jest.requireActual('../src/ledger'),
@@ -147,6 +149,7 @@ test('does not imply the score is tunable', async () => {
 test('an unreachable station says so rather than showing a zero score', async () => {
   mockReputation.data = undefined;
   mockReputation.isError = true;
+  mockReputation.error = new StationClientError('unreachable', 'Aborted');
   const r = await renderStanding();
   expect(hasText(r, 'Can’t reach your station')).toBe(true);
   expect(hasText(r, '/ 5.00')).toBe(false);

@@ -78,25 +78,27 @@ export interface CursorReply {
  * now ends before it, as after a restore from an older backup, so it is stored
  * too, unless the stored cursor has moved since that request was sent. Any other
  * reply leaves it as it is.
+ * Resolves to whether the cursor went back, which is how a restore shows.
  */
 export function setCursor(
   address: string,
   {sent, answered}: CursorReply,
   store: SecureStore = getSecureStore(),
-): Promise<void> {
+): Promise<boolean> {
   return serializeCursorWrites(async () => {
     if (!Number.isSafeInteger(answered) || answered < 0) {
-      return;
+      return false;
     }
     const map = await load(store);
     const stored = map[address] ?? 0;
     const rewinds = answered < sent && stored === sent;
     const advances = answered >= sent && answered > stored;
     if (!rewinds && !advances) {
-      return;
+      return false;
     }
     map[address] = answered;
     await persist(map, store);
+    return rewinds;
   });
 }
 
