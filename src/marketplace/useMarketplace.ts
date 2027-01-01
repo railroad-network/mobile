@@ -467,19 +467,22 @@ export function useSendInquiryMessage(): (args: {
 export function useCloseInquiry(): (args: {
   inquiryId: string;
   outcome: InquiryCloseOutcome;
+  /** The provider is ending their own yes, after the inquiry closed as agreed. */
+  takingBack?: boolean;
 }) => Promise<ListingWriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
   return useCallback(
-    async ({inquiryId, outcome}) => {
+    async ({inquiryId, outcome, takingBack}) => {
       if (client === null || wallet === null) {
         return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       const result = await writeOnce({
         signer: wallet.address,
         station: client.stationAddress,
-        target: ['close-inquiry', inquiryId],
+        // A yes whose reply was lost says nothing about a take-back.
+        target: [takingBack ? 'take-back' : 'close-inquiry', inquiryId],
         choice: [outcome],
         sign: () => createSignedInquiryClose(wallet, inquiryId, outcome, nowSecs()),
         submit: signed => client.submitInquiryClose(signed.payloadBytes, signed.signature),
@@ -614,12 +617,14 @@ export function useCreateContract(): (args: {
 export function useTerminateContract(): (args: {
   contractId: string;
   terminatedBy: ContractTerminatedBy;
+  /** Leaving with no notice, which may follow the other party's termination. */
+  atOnce?: boolean;
 }) => Promise<ListingWriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
   return useCallback(
-    async ({contractId, terminatedBy}) => {
+    async ({contractId, terminatedBy, atOnce}) => {
       if (client === null || wallet === null) {
         return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
@@ -632,9 +637,12 @@ export function useTerminateContract(): (args: {
           createSignedContractTermination(wallet, contractId, terminatedBy, nowSecs()),
         submit: signed =>
           client.submitContractTermination(signed.payloadBytes, signed.signature),
-        // The station names who ended a contract only once it has ended.
-        heldDespiteRefusal: async () =>
-          (await client.marketplaceContractShow(contractId)).terminated_by === terminatedBy,
+        // The station names who ended a contract only once it has ended, and
+        // goes on naming whoever gave notice first.
+        heldDespiteRefusal: async () => {
+          const now = await client.marketplaceContractShow(contractId);
+          return now.terminated_by === terminatedBy || (atOnce === true && now.state === 'ended');
+        },
       });
       if (!result.ok) {
         return result;

@@ -44,6 +44,7 @@ import {
   useMyCases,
   useRefreshCases,
   useOpenEscalation,
+  usePassed,
   useVerifiedProposal,
 } from '../../ledger';
 import type {VerifiedProposal} from '../../wallet/verifiedRecord';
@@ -169,18 +170,20 @@ function DisputeBody({
   // A ruling sends the parties no event, so the card can trail this screen.
   const refreshCases = useRefreshCases();
   useEffect(() => refreshCases(), [dispute.resolution, refreshCases]);
-  // The station asks for an appeal only once enough members could vote on it,
-  // though it would take one sooner and a dispute has only one (ADR-0048 §3).
-  // A station that lists no cases leaves the offer to this screen.
-  const unreadAsksNothing = cases.data?.allAskingRead === true && cases.data.more > 0;
-  const appealAsked =
+  // A card asks for exactly the appeal the station takes (ADR-0045, "who may
+  // appeal"). A ruling to cancel goes against the side that did not raise the
+  // dispute.
+  const ruling = juryRuling(dispute);
+  const ruledForMe = isParty && ruling !== null && (ruling === 'uphold') === isRaiser;
+  const appealOffered =
     known === undefined
-      ? (cases.data !== undefined && !unreadAsksNothing) || predatesCases(cases.error)
+      ? predatesCases(cases.error) && !ruledForMe
       : known.your_move === 'appeal';
   const appealNotAsked =
     isParty &&
+    !cases.isError &&
     (known === undefined
-      ? unreadAsksNothing && !cases.isError
+      ? cases.data !== undefined
       : known.stage === 'ruled' && known.your_move !== 'appeal');
 
   const closedAt = dispute.closed_at;
@@ -196,7 +199,7 @@ function DisputeBody({
     dispute.escalation === undefined &&
     dispute.resolution === 'awaiting_appeal' &&
     !appealPassed &&
-    appealAsked;
+    appealOffered;
   const canEscalate = isParty && dispute.escalation === undefined && tooFewToCall;
 
   return (
@@ -300,6 +303,7 @@ function DisputeBody({
               canAppeal={canAppeal}
               appealPassed={appealPassed}
               appealNotAsked={appealNotAsked}
+              ruledForYou={ruledForMe && !appealOffered}
               canEscalate={canEscalate}
               terminal={terminal}
               draft={draft}
@@ -341,26 +345,6 @@ function ClosedOutcome({theme, dispute}: {theme: Theme; dispute: DisputeDetailDa
       </Banner>
     </>
   );
-}
-
-/**
- * Whether the unix second `instant` is over, rendering again when it becomes so.
- * A poll whose reply has not changed renders nothing.
- */
-function usePassed(instant: number | undefined): boolean {
-  const [, setRang] = useState(0);
-  useEffect(() => {
-    if (instant === undefined) {
-      return;
-    }
-    const wait = (instant + 1) * 1000 - Date.now();
-    if (wait <= 0) {
-      return;
-    }
-    const timer = setTimeout(() => setRang(instant), wait);
-    return () => clearTimeout(timer);
-  }, [instant]);
-  return instant !== undefined && Date.now() / 1000 > instant;
 }
 
 /** Where the jury stands, and the member's own seat on it. */
@@ -440,6 +424,7 @@ function DisputeAction({
   canAppeal,
   appealPassed,
   appealNotAsked,
+  ruledForYou,
   canEscalate,
   terminal,
   draft,
@@ -458,6 +443,7 @@ function DisputeAction({
   canAppeal: boolean;
   appealPassed: boolean;
   appealNotAsked: boolean;
+  ruledForYou: boolean;
   canEscalate: boolean;
   terminal: boolean;
   draft: string;
@@ -654,7 +640,9 @@ function DisputeAction({
           <Banner variant="info" title={copy.ruled}>
             {appealPassed
               ? copy.appealPassed
-              : appealNotAsked
+              : ruledForYou
+                ? copy.ruledForYou
+                : appealNotAsked
                 ? copy.noAppealForYou
                 : newRules && !dated
                 ? `${copy.canStillAppeal} ${copy.twoDaysToAppeal}`

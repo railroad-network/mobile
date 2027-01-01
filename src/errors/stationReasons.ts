@@ -245,8 +245,16 @@ export const STATION_REASONS = {
         "submit_escalation"
       ],
       "params": {},
+      "reason": "dispute.ruled_for_you",
+      "sentence": "The jury ruled your way, so only the other side can appeal."
+    },
+    {
+      "methods": [
+        "submit_escalation"
+      ],
+      "params": {},
       "reason": "dispute.too_few_voters",
-      "sentence": "Too few members can vote yet to change anything. Ask again later, while the dispute is open."
+      "sentence": "Too few members can vote to change anything, so no vote was opened."
     },
     {
       "methods": [
@@ -375,6 +383,14 @@ export const STATION_REASONS = {
     },
     {
       "methods": [
+        "submit_inquiry_close"
+      ],
+      "params": {},
+      "reason": "marketplace.inquiry.already_signed_up",
+      "sentence": "The buyer has already signed up, so this yes can’t be taken back."
+    },
+    {
+      "methods": [
         "submit_contract"
       ],
       "params": {
@@ -383,6 +399,14 @@ export const STATION_REASONS = {
       },
       "reason": "marketplace.contract.amount_out_of_range",
       "sentence": "A recurring service can charge at most {max_centi} each time. Agree a lower price."
+    },
+    {
+      "methods": [
+        "submit_contract"
+      ],
+      "params": {},
+      "reason": "marketplace.contract.agreement_lapsed",
+      "sentence": "The time to sign up has passed. Ask the seller again."
     },
     {
       "methods": [

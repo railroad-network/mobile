@@ -22,6 +22,7 @@ import type {
   StationReputationBand,
 } from '../src/network/StationClient';
 import {asWriteError} from '../src/ledger/useLedger';
+import {deadlineLabel} from '../src/ledger/format';
 import {StationClientError} from '../src/network/StationClient';
 
 const lost = () =>
@@ -685,4 +686,103 @@ test.each([
   const r = await render();
   expect(hasText(r, 'If you end it early, you pay the provider a 5.00 early-exit fee.')).toBe(named);
   expect(hasText(r, 'early-exit fee')).toBe(named);
+});
+
+const seconds = () => Math.floor(Date.now() / 1000);
+
+const agreedRecurring = (sign_up_by: number, over: Partial<StationInquiryThread> = {}) =>
+  thread({
+    state: 'closed',
+    outcome: 'agreed',
+    final_price_centi: 4300,
+    listing_recurring: recurring,
+    sign_up_by,
+    ...over,
+  });
+
+const PASSED = 'The time to sign up has passed.';
+
+test('the buyer is told by when to sign up', async () => {
+  const by = seconds() + 3600;
+  mockThread.data = agreedRecurring(by);
+  const r = await render();
+  expect(hasText(r, `Sign up by ${deadlineLabel(by)}.`)).toBe(true);
+  expect(findButton(r, 'Set up recurring contract')).toBeDefined();
+});
+
+test('a buyer who is late is offered no sign-up', async () => {
+  mockThread.data = agreedRecurring(seconds() - 60);
+  const r = await render();
+  expect(hasText(r, `${PASSED} Ask the seller again.`)).toBe(true);
+  expect(findButton(r, 'Set up recurring contract')).toBeUndefined();
+});
+
+test('the sign-up goes when its time passes with the screen open', async () => {
+  jest.useFakeTimers();
+  try {
+    mockThread.data = agreedRecurring(seconds() + 30);
+    const r = await render();
+    expect(findButton(r, 'Set up recurring contract')).toBeDefined();
+
+    await act(async () => {
+      jest.advanceTimersByTime(32_000);
+    });
+
+    expect(findButton(r, 'Set up recurring contract')).toBeUndefined();
+    expect(hasText(r, PASSED)).toBe(true);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test('the seller sees the date and takes the yes back on a second tap', async () => {
+  mockSession.wallet = {address: PROVIDER};
+  const by = seconds() + 3600;
+  mockThread.data = agreedRecurring(by);
+  const r = await render();
+  expect(hasText(r, `The buyer can sign up by ${deadlineLabel(by)}.`)).toBe(true);
+
+  await press(button(r, 'Take back my yes'));
+  expect(mockClose).not.toHaveBeenCalled();
+  await press(button(r, 'Take it back'));
+
+  expect(mockClose).toHaveBeenCalledWith({
+    inquiryId: 'iq1',
+    outcome: {kind: 'declined_by_seller'},
+    takingBack: true,
+  });
+});
+
+test('the seller can still take back a yes the buyer is too late for', async () => {
+  mockSession.wallet = {address: PROVIDER};
+  mockThread.data = agreedRecurring(seconds() - 60);
+  const r = await render();
+  expect(hasText(r, PASSED)).toBe(true);
+  expect(hasText(r, 'Ask the seller again')).toBe(false);
+  expect(findButton(r, 'Take back my yes')).toBeDefined();
+});
+
+test('with no date from the station the thread is as before', async () => {
+  mockSession.wallet = {address: PROVIDER};
+  mockThread.data = agreedRecurring(0, {sign_up_by: undefined});
+  const r = await render();
+  expect(findButton(r, 'Take back my yes')).toBeUndefined();
+  expect(hasText(r, 'sign up by')).toBe(false);
+});
+
+test.each([
+  [BUYER, 'The seller took back their yes'],
+  [PROVIDER, 'You took back your yes'],
+])('a yes taken back is said to %s', async (viewer, title) => {
+  mockSession.wallet = {address: viewer};
+  mockThread.data = thread({
+    state: 'closed',
+    outcome: 'declined_by_seller',
+    listing_recurring: recurring,
+    yes_taken_back_at: NOW + 50,
+  });
+  const r = await render();
+  expect(hasText(r, title)).toBe(true);
+  expect(hasText(r, 'Inquiry declined')).toBe(false);
+  expect(findButton(r, 'Set up recurring contract')).toBeUndefined();
 });

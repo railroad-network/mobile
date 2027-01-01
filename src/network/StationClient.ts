@@ -1911,6 +1911,14 @@ export interface StationInquiryThread {
   final_price_centi?: number;
   /** Unix seconds it closed, when `state` is `closed`. */
   closed_at?: number;
+  /**
+   * The last moment, by the station's clock, that the buyer of a recurring
+   * service can sign up. Present while the provider's yes stands with no
+   * contract on it, including once the moment has passed.
+   */
+  sign_up_by?: number;
+  /** When the provider took the yes back; the outcome is then `declined_by_seller`. */
+  yes_taken_back_at?: number;
   /** Unix seconds of the latest activity. */
   last_activity_at: number;
 }
@@ -2043,10 +2051,16 @@ export interface StationContractDetail {
   ended_reason?: StationContractEndReason;
   /** Which party ended it, when it ended by termination. */
   terminated_by?: StationTerminatedBy;
-  /** Whether it ended before its natural end (so the penalty applied). */
+  /** Whether it ended before its natural end, so the penalty applies unless waived. */
   ended_early?: boolean;
   /** Unix seconds it ended, when `state` is `ended`. */
   ended_at?: number;
+  /** Whether a period is due and not yet charged. */
+  in_arrears?: boolean;
+  /** Whether no early-termination penalty is levied on the ending. */
+  penalty_waived?: boolean;
+  /** Why the reader may end it now with no notice and no fee, of the other party. */
+  may_leave_at_once?: 'membership_ended' | 'equivocation';
 }
 
 /**

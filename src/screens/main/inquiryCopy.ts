@@ -6,4 +6,15 @@ export const inquiryCopy = {
   buyerStandingUnknown: 'Couldn’t read the buyer’s standing.',
   earlyExitFee: (fee: string) =>
     `If you end it early, you pay the provider a ${fee} early-exit fee.`,
+  signUpBy: (when: string) => `Sign up by ${when}.`,
+  buyerSignsBy: (when: string) => `The buyer can sign up by ${when}.`,
+  lapsedBuyer: 'The time to sign up has passed. Ask the seller again.',
+  lapsedSeller: 'The time to sign up has passed.',
+  takeBack: 'Take back my yes',
+  takeBackWarning: 'The buyer won’t be able to sign up. This can’t be undone.',
+  takeBackConfirm: 'Take it back',
+  keepYes: 'Keep my yes',
+  takenBack: 'The seller took back their yes',
+  takenBackByYou: 'You took back your yes',
+  nothingCharged: 'Nothing was charged.',
 };
