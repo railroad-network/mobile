@@ -97,6 +97,7 @@ interface FakeSession {
 let mockSession: FakeSession;
 const mockBegin = jest.fn((_addr: string) => mockSession);
 jest.mock('../src/wallet/recoveryRequester', () => ({
+  ...jest.requireActual('../src/wallet/recoveryRequester'),
   RecoverySession: {begin: (addr: string) => mockBegin(addr)},
 }));
 
@@ -193,11 +194,20 @@ async function type(node: Instance, value: string): Promise<void> {
   });
 }
 
-async function scan(value: string): Promise<void> {
+async function scanOnly(value: string): Promise<void> {
   await act(async () => {
     mockOnScan?.(value);
   });
   await flush();
+}
+
+/** Waits longer than the screen does before it checks the gathered pieces. */
+const letCheckRun = () =>
+  act(() => new Promise<void>(resolve => setTimeout(resolve, 80)));
+
+async function scan(value: string): Promise<void> {
+  await scanOnly(value);
+  await letCheckRun();
 }
 
 beforeEach(() => {
@@ -348,8 +358,39 @@ describe('RecoverFromCircle', () => {
     }
 
     expect(hasText(r, 'Still rebuilding')).toBe(true);
+    expect(hasText(r, 'Scan another holder')).toBe(true);
+    expect(hasText(r, 'start over with a fresh request')).toBe(false);
     expect(hasText(r, "don't rebuild your key")).toBe(false);
     expect(mockSetRecoveredWallet).not.toHaveBeenCalled();
+  });
+
+  test('shows it is checking before it starts the check', async () => {
+    mockSession.addResponseQr.mockReturnValue({kind: 'added', responses: 2});
+    const r = await startCeremony();
+    await press(button(r, "Scan a holder's response"));
+    await scanOnly('rrnrecover-resp:SHARE0');
+
+    expect(hasText(r, 'Checking your pieces')).toBe(true);
+    expect(mockSession.reconstruct).not.toHaveBeenCalled();
+
+    await letCheckRun();
+    expect(mockSession.reconstruct).toHaveBeenCalledTimes(1);
+    expect(hasText(r, 'Checking your pieces')).toBe(false);
+  });
+
+  test('a request holding 16 pieces says so and offers a fresh one', async () => {
+    mockSession.addResponseQr.mockReturnValue({kind: 'added', responses: 16});
+    const r = await startCeremony();
+    await press(button(r, "Scan a holder's response"));
+    await scan('rrnrecover-resp:SHARE15');
+
+    expect(hasText(r, 'This request is full')).toBe(true);
+    expect(hasText(r, 'Scan a holder')).toBe(false);
+
+    await press(button(r, 'Start over with a new request'));
+    expect(mockBegin).toHaveBeenCalledTimes(2);
+    expect(hasText(r, 'This request is full')).toBe(false);
+    expect(hasText(r, "Scan a holder's response")).toBe(true);
   });
 
   test('start over mints a fresh ceremony', async () => {

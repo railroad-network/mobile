@@ -4,11 +4,11 @@
  * The holder-receive screen (T1.2.3). Drives the real `HeldShards` screen over
  * mocked seams — the camera scanner, the shard-payload parser, the held-shard
  * store, the wallet session, and the holder-key check — and asserts: a valid
- * shard QR addressed to this wallet is parsed and stored, and the notice names
- * its owner; a non-shard QR (a plain address), a corrupt shard, and a shard
- * addressed to another identity are rejected without storing; a different piece
- * for an owner already held asks before replacing, defaulting to keeping it;
- * held shards are listed on focus, with rows sealed elsewhere flagged; and
+ * shard QR addressed to this wallet is stored once the holder agrees; a
+ * non-shard QR (a plain address), a corrupt shard, and a shard addressed to
+ * another identity are rejected without storing; a different piece for an owner
+ * already held changes nothing until the holder says; held shards are listed on
+ * focus, with rows sealed elsewhere flagged; and
  * "Forget" removes one. `decodeShardQr`/`encodeShardQr` stay real (pure, no
  * native deps).
  *
@@ -22,7 +22,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {ThemeProvider} from '../src/theme';
 import {HeldShards as HeldShardsScreen} from '../src/screens/main/HeldShards';
 import {encodeShardQr} from '../src/wallet/recoveryShard';
-import {HeldShardExistsError, type HeldShard} from '../src/wallet/heldShards';
+import type {HeldShard} from '../src/wallet/heldShards';
 
 // --- Mocked seams -----------------------------------------------------------
 
@@ -47,8 +47,6 @@ jest.mock('../src/wallet/recoveryShard', () => ({
   parseShardPayload: (...args: unknown[]) => mockParseShardPayload(...args),
 }));
 
-// Keep the real error class (the screen branches on `instanceof`); override the
-// store and the FFI-backed holder-key check.
 const mockLoadHeldShards = jest.fn();
 const mockSaveHeldShard = jest.fn();
 const mockDeleteHeldShard = jest.fn();
@@ -169,6 +167,14 @@ const textNodes = (r: Renderer, text: string): Instance[] =>
     n => (n.type as unknown as string) === 'Text' && textOf(n) === text,
   );
 
+/** One copy of the address can be selected, and none of it is cut off. */
+function expectWholeAddress(r: Renderer, address: string): void {
+  const whole = textNodes(r, address).filter(n => n.props.selectable === true);
+  expect(whole).toHaveLength(1);
+  expect(whole[0].props.numberOfLines).toBeUndefined();
+  expect(whole[0].props.ellipsizeMode).toBeUndefined();
+}
+
 beforeEach(() => {
   jest.clearAllMocks();
   mockOnScan = undefined;
@@ -186,10 +192,46 @@ beforeEach(() => {
 
 // --- Receiving --------------------------------------------------------------
 
-test('a valid shard QR is parsed and stored', async () => {
+async function scanAndKeep(r: Renderer): Promise<void> {
+  await press(button(r, 'Scan a shard'));
+  await scan(encodeShardQr(SEALED));
+  await press(button(r, 'Keep this piece'));
+  await flush();
+}
+
+test.each([
+  ['a nickname', {rrn1friend: 'Sam'}, 'Keep a piece for Sam?'],
+  ['no nickname', {}, 'Keep a piece for this person?'],
+])(
+  'a first piece asks whose it is before saving (%s)',
+  async (_case, nicknames, question) => {
+    mockLoadVouchNicknames.mockResolvedValue(nicknames);
+    const r = await renderScreen();
+    await press(button(r, 'Scan a shard'));
+    await scan(encodeShardQr(SEALED));
+
+    expect(hasText(r, question)).toBe(true);
+    expectWholeAddress(r, 'rrn1friend');
+    expect(hasText(r, '3-of-5 recovery')).toBe(true);
+    expect(hasText(r, 'Anyone can make a code that claims to be theirs')).toBe(true);
+    expect(mockSaveHeldShard).not.toHaveBeenCalled();
+  },
+);
+
+test('declining a first piece saves nothing', async () => {
   const r = await renderScreen();
   await press(button(r, 'Scan a shard'));
   await scan(encodeShardQr(SEALED));
+  await press(button(r, 'Don’t keep it'));
+
+  expect(mockSaveHeldShard).not.toHaveBeenCalled();
+  expect(hasText(r, 'Nothing was saved.')).toBe(true);
+  expect(hasText(r, 'Keep a piece for')).toBe(false);
+});
+
+test('a valid shard QR is stored once the holder agrees', async () => {
+  const r = await renderScreen();
+  await scanAndKeep(r);
 
   expect(mockSaveHeldShard).toHaveBeenCalledTimes(1);
   expect(mockSaveHeldShard).toHaveBeenCalledWith(
@@ -201,17 +243,16 @@ test('a valid shard QR is parsed and stored', async () => {
       payload: 'AQIDBA==', // base64 of SEALED
       receivedAt: expect.any(Number),
     }),
+    undefined,
+    {replace: false},
   );
-  // A first piece for this owner is filed without asking to replace anything.
-  expect(mockSaveHeldShard.mock.calls[0][2]).toBeUndefined();
   expect(mockShardIsForKey).toHaveBeenCalledWith('rrn1me', OWN_KEY);
 });
 
 test('the saved notice names the owner', async () => {
   mockLoadVouchNicknames.mockResolvedValue({rrn1friend: 'Sam'});
   const r = await renderScreen();
-  await press(button(r, 'Scan a shard'));
-  await scan(encodeShardQr(SEALED));
+  await scanAndKeep(r);
 
   expect(hasText(r, 'Piece saved for \u2068Sam\u2069')).toBe(true);
   expect(hasText(r, 'recovery piece for rrn1friend.')).toBe(true);
@@ -250,19 +291,24 @@ test('with no unlocked wallet the scan is refused', async () => {
 });
 
 test('re-scanning the piece already held says so', async () => {
-  mockSaveHeldShard.mockResolvedValue('unchanged');
+  mockLoadHeldShards.mockResolvedValue({rrn1friend: heldShard('rrn1friend')});
   const r = await renderScreen();
   await press(button(r, 'Scan a shard'));
   await scan(encodeShardQr(SEALED));
 
   expect(hasText(r, 'You already hold this piece')).toBe(true);
+  expect(mockSaveHeldShard).not.toHaveBeenCalled();
   expect(hasText(r, 'Piece saved')).toBe(false);
 });
 
-describe('scanning a new piece for a held owner asks before replacing', () => {
+describe('a different piece for someone already held', () => {
   // A long, realistic-length address: the confirm step must show it whole.
   const OWNER = 'rrn1w7kqyvxunn5hptvgjfl825f2etac90hmt4vgg2aplfa2pftdp5yss3h85r';
-  const held: HeldShard = {...heldShard(OWNER), receivedAt: 1_700_000_000};
+  const held: HeldShard = {
+    ...heldShard(OWNER),
+    payload: 'BQYHCA==',
+    receivedAt: 1_700_000_000,
+  };
 
   async function scanConflicting(): Promise<Renderer> {
     mockParseShardPayload.mockReturnValue({
@@ -271,14 +317,7 @@ describe('scanning a new piece for a held owner asks before replacing', () => {
       threshold: 2,
       total: 4,
     });
-    mockSaveHeldShard.mockImplementation(
-      async (_shard: HeldShard, _store?: unknown, opts?: {replace?: boolean}) => {
-        if (opts?.replace === true) {
-          return 'saved';
-        }
-        throw new HeldShardExistsError(held);
-      },
-    );
+    mockLoadHeldShards.mockResolvedValue({[OWNER]: held});
     mockLoadVouchNicknames.mockResolvedValue({[OWNER]: 'Sam'});
     const r = await renderScreen();
     await press(button(r, 'Scan a shard'));
@@ -286,47 +325,41 @@ describe('scanning a new piece for a held owner asks before replacing', () => {
     return r;
   }
 
-  test('the confirm step shows the full owner address and both pieces', async () => {
+  test('shows the full owner address and both pieces, and saves nothing', async () => {
     const r = await scanConflicting();
 
-    const addressNodes = textNodes(r, OWNER);
-    expect(addressNodes).toHaveLength(1);
-    expect(addressNodes[0].props.numberOfLines).toBeUndefined();
-    expect(addressNodes[0].props.ellipsizeMode).toBeUndefined();
-    expect(addressNodes[0].props.selectable).toBe(true);
-    expect(hasText(r, 'Sam')).toBe(true);
+    expectWholeAddress(r, OWNER);
+    expect(hasText(r, 'Two different pieces for Sam')).toBe(true);
     expect(hasText(r, '3-of-5 recovery')).toBe(true);
-    expect(hasText(r, 'New piece: 2-of-4')).toBe(true);
-    expect(hasText(r, 'Anyone can make a code that claims to be theirs')).toBe(true);
-    expect(hasText(r, 'Piece saved')).toBe(false);
-    // Only the plain (no-replace) attempt has been made.
-    expect(mockSaveHeldShard).toHaveBeenCalledTimes(1);
+    expect(hasText(r, 'Just scanned: 2-of-4')).toBe(true);
+    expect(mockSaveHeldShard).not.toHaveBeenCalled();
   });
 
-  test('“Keep my current piece” is listed first and writes nothing', async () => {
+  test('says how to find out which is theirs, without calling the new one suspect', async () => {
     const r = await scanConflicting();
 
-    const buttons = r.root.findAll(
-      n => n.props.accessibilityRole === 'button' && typeof n.props.accessibilityLabel === 'string',
-    );
-    const labels = buttons.map(b => b.props.accessibilityLabel);
-    expect(labels.indexOf('Keep my current piece')).toBeLessThan(
-      labels.indexOf('Replace it'),
-    );
+    expect(hasText(r, 'this phone can’t tell which one to trust')).toBe(true);
+    expect(hasText(r, 'Ask them')).toBe(true);
+    expect(hasText(r, 'whether they gave you the piece you just scanned')).toBe(true);
+    expect(hasText(r, 'if this one is fake')).toBe(false);
+  });
 
+  test('“Keep my current piece” writes nothing', async () => {
+    const r = await scanConflicting();
     await press(button(r, 'Keep my current piece'));
-    expect(mockSaveHeldShard).toHaveBeenCalledTimes(1);
-    expect(hasText(r, 'Replace your piece?')).toBe(false);
+
+    expect(mockSaveHeldShard).not.toHaveBeenCalled();
+    expect(hasText(r, 'Two different pieces')).toBe(false);
     expect(hasText(r, 'Kept your current piece')).toBe(true);
   });
 
-  test('“Replace it” saves with replace:true and names the owner', async () => {
+  test('“Use the new piece” saves with replace:true and names the owner', async () => {
     const r = await scanConflicting();
-    await press(button(r, 'Replace it'));
+    await press(button(r, 'Use the new piece'));
     await flush();
 
-    expect(mockSaveHeldShard).toHaveBeenCalledTimes(2);
-    const [shard, , opts] = mockSaveHeldShard.mock.calls[1];
+    expect(mockSaveHeldShard).toHaveBeenCalledTimes(1);
+    const [shard, , opts] = mockSaveHeldShard.mock.calls[0];
     expect(shard).toEqual(expect.objectContaining({originalAddress: OWNER, total: 4}));
     expect(opts).toEqual({replace: true});
     expect(hasText(r, 'Piece saved for \u2068Sam\u2069')).toBe(true);

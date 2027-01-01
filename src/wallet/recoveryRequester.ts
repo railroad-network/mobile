@@ -13,14 +13,15 @@
  *
  * Both failure surfaces fail safe. A scanned response that decodes but is not
  * for this ceremony is rejected ({@link addResponseQr} → `wrong-ceremony`)
- * rather than mixed in, and a reconstruction attempt with too few (or wrong)
- * shares reports `need-more` rather than ever returning a wrong key: Shamir with
- * fewer than `K` shares yields a *different* secret, and Rust checks the rebuilt
- * key against the target address before handing anything back.
+ * rather than mixed in, and {@link reconstruct} never returns a wrong key.
  */
 import {getRrnCryptoFfi, type RecoverySession as FfiRecoverySession} from '../crypto/ffi';
 import {decodeResponseQr, encodeRequestQr} from './recoveryCeremony';
 import {Wallet} from './Wallet';
+
+/** The most responses one ceremony holds, as many as a split can have pieces.
+ * Past it the core takes no more, and only a fresh ceremony can go on. */
+export const MAX_RESPONSES = 16;
 
 /** The outcome of feeding a scanned QR to {@link RecoverySession.addResponseQr}. */
 export type AddResponseResult =
@@ -37,7 +38,7 @@ export type AddResponseResult =
 /** The outcome of {@link RecoverySession.reconstruct}. */
 export type ReconstructResult =
   | {kind: 'recovered'; wallet: Wallet}
-  /** Too few responses, or the shares don't rebuild the target — keep scanning. */
+  /** Not enough of the responses rebuild the target. */
   | {kind: 'need-more'};
 
 /**
@@ -94,8 +95,9 @@ export class RecoverySession {
 
   /**
    * Rebuilds the wallet from the responses gathered so far, or reports
-   * `need-more` when there are too few (or the shares don't rebuild the target
-   * address) — never a wrong key.
+   * `need-more` when not enough of them fit the target address — never a wrong
+   * key. It holds the calling thread: with many responses that do not fit, for
+   * long enough to be noticed.
    */
   reconstruct(): ReconstructResult {
     try {

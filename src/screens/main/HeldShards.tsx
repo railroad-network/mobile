@@ -13,10 +13,10 @@
  * `rrnrecovery:` scheme, distinct from a plain `rrn1…` address QR), its payload
  * parses, and it names this wallet's own key as its holder; anything else is
  * rejected with an explanation rather than stored. A shard payload is not
- * signed by its owner, so anyone can make one that claims to be a friend's: a
- * *different* piece for someone already held is never filed without an explicit
- * confirmation (the `confirmReplace` step), whose default keeps the current
- * piece. Handing a piece back during a friend's recovery is {@link HelpRecover}.
+ * signed by its owner, so anyone can make one that claims to be a friend's:
+ * nothing is filed without the holder's say, and of two different pieces for one
+ * person neither is presumed the false one. Handing a piece back during a
+ * friend's recovery is {@link HelpRecover}.
  */
 import {useCallback, useMemo, useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, View} from 'react-native';
@@ -55,10 +55,9 @@ interface Notice {
   body: string;
 }
 
-/** A scanned piece that differs from the one already held for its owner. */
-interface PendingReplace {
+interface PieceAwaitingAnswer {
   incoming: HeldShard;
-  existing: HeldShard;
+  differentHeld: HeldShard | null;
 }
 
 export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
@@ -71,7 +70,7 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
   const [nicknames, setNicknames] = useState<VouchNicknames>({});
   const [scanning, setScanning] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [pending, setPending] = useState<PendingReplace | null>(null);
+  const [pending, setPending] = useState<PieceAwaitingAnswer | null>(null);
 
   // This wallet's own public key, against which every shard's claimed holder is
   // checked. `null` (no unlocked wallet) refuses every scan.
@@ -99,6 +98,10 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
     const nickname = nicknames[address] ?? '';
     return cleanMemberText(nickname) === '' ? shortAddress(address) : isolateMemberText(nickname);
   };
+
+  const pendingName =
+    (pending === null ? undefined : nicknames[pending.incoming.originalAddress]) ??
+    'this person';
 
   // Held rows sealed to another identity — kept and flagged, never used here.
   const sealedElsewhere = useMemo(
@@ -171,24 +174,27 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
       receivedAt: Math.floor(Date.now() / 1000),
     };
 
+    let held: HeldShard | undefined;
     try {
-      const outcome = await saveHeldShard(incoming);
-      if (outcome === 'unchanged') {
-        setNotice({
-          variant: 'info',
-          title: 'You already hold this piece',
-          body: `Nothing changed — this is the same piece you’re keeping for ${ownerName(info.originalAddress)}.`,
-        });
-        return;
-      }
-      showSaved(incoming);
-    } catch (e) {
-      if (e instanceof HeldShardExistsError) {
-        setPending({incoming, existing: e.existing});
-        return;
-      }
-      showSaveFailed();
+      held = (await loadHeldShards())[incoming.originalAddress];
+    } catch {
+      setNotice({
+        variant: 'warning',
+        title: "Couldn't check that piece",
+        body: 'Something went wrong reading secure storage. Nothing was saved. Try scanning again.',
+      });
+      return;
     }
+    if (held?.payload === incoming.payload) {
+      setNotice({
+        variant: 'info',
+        title: 'You already hold this piece',
+        body: `Nothing changed — this is the same piece you’re keeping for ${ownerName(info.originalAddress)}.`,
+      });
+      return;
+    }
+    setNotice(null);
+    setPending({incoming, differentHeld: held ?? null});
   }
 
   function showSaved(shard: HeldShard) {
@@ -208,27 +214,41 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
     });
   }
 
-  function keepCurrent() {
-    if (pending !== null) {
-      setNotice({
-        variant: 'info',
-        title: 'Kept your current piece',
-        body: `Nothing changed — you still hold the same piece for ${ownerName(pending.existing.originalAddress)}.`,
-      });
-    }
-    setPending(null);
-  }
-
-  async function replaceHeld() {
+  function decline() {
     if (pending === null) {
       return;
     }
-    const {incoming} = pending;
+    const {incoming, differentHeld} = pending;
+    setNotice(
+      differentHeld === null
+        ? {
+            variant: 'info',
+            title: 'Didn’t keep that piece',
+            body: 'Nothing was saved.',
+          }
+        : {
+            variant: 'info',
+            title: 'Kept your current piece',
+            body: `Nothing changed — you still hold the same piece for ${ownerName(incoming.originalAddress)}.`,
+          },
+    );
+    setPending(null);
+  }
+
+  async function keep() {
+    if (pending === null) {
+      return;
+    }
+    const {incoming, differentHeld} = pending;
     setPending(null);
     try {
-      await saveHeldShard(incoming, undefined, {replace: true});
+      await saveHeldShard(incoming, undefined, {replace: differentHeld !== null});
       showSaved(incoming);
-    } catch {
+    } catch (e) {
+      if (e instanceof HeldShardExistsError) {
+        setPending({incoming, differentHeld: e.existing});
+        return;
+      }
       showSaveFailed();
     }
   }
@@ -265,35 +285,60 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
 
       {pending !== null ? (
         <Card style={{gap: theme.spacing.sm}}>
-          <Heading level="headingSmall">Replace your piece?</Heading>
-          {nicknames[pending.incoming.originalAddress] !== undefined && (
-            <Text variant="label" color={theme.colors.text}>
-              {nicknames[pending.incoming.originalAddress]}
-            </Text>
-          )}
+          <Heading level="headingSmall">
+            {pending.differentHeld === null
+              ? `Keep a piece for ${pendingName}?`
+              : `Two different pieces for ${pendingName}`}
+          </Heading>
           <Text variant="mono" color={theme.colors.text} selectable>
             {pending.incoming.originalAddress}
           </Text>
-          <Text variant="caption" color={theme.colors.textSecondary}>
-            Piece you hold: received {dayLabel(pending.existing.receivedAt)},{' '}
-            {pending.existing.threshold}-of-{pending.existing.total} recovery
-          </Text>
-          <Text variant="caption" color={theme.colors.textSecondary}>
-            New piece: {pending.incoming.threshold}-of-{pending.incoming.total}{' '}
-            recovery
-          </Text>
-          <Text variant="body" color={theme.colors.textSecondary}>
-            You already hold a recovery piece for this person. Replace it only if
-            they asked you, in person, to take a new one. Anyone can make a code
-            that claims to be theirs — if this one is fake and you replace your
-            piece, they may not be able to recover.
-          </Text>
-          <Button variant="primary" size="lg" fullWidth onPress={keepCurrent}>
-            Keep my current piece
-          </Button>
-          <Button variant="danger" size="md" fullWidth onPress={replaceHeld}>
-            Replace it
-          </Button>
+          {pending.differentHeld === null ? (
+            <>
+              <Text variant="caption" color={theme.colors.textSecondary}>
+                {pending.incoming.threshold}-of-{pending.incoming.total} recovery
+              </Text>
+              <Text variant="body" color={theme.colors.textSecondary}>
+                Keep it only if they gave it to you themselves, and this is their
+                address. Anyone can make a code that claims to be theirs, and
+                this phone can’t tell.
+              </Text>
+              <Button variant="primary" size="lg" fullWidth onPress={keep}>
+                Keep this piece
+              </Button>
+              <Button variant="ghost" size="md" fullWidth onPress={decline}>
+                Don’t keep it
+              </Button>
+            </>
+          ) : (
+            <>
+              <Text variant="caption" color={theme.colors.textSecondary}>
+                Piece you hold: received {dayLabel(pending.differentHeld.receivedAt)},{' '}
+                {pending.differentHeld.threshold}-of-{pending.differentHeld.total}{' '}
+                recovery
+              </Text>
+              <Text variant="caption" color={theme.colors.textSecondary}>
+                Just scanned: {pending.incoming.threshold}-of-
+                {pending.incoming.total} recovery
+              </Text>
+              <Text variant="body" color={theme.colors.textSecondary}>
+                One of them may be left over from an earlier circle, or not be
+                from them at all, and this phone can’t tell which one to trust.
+              </Text>
+              <Text variant="body" color={theme.colors.textSecondary}>
+                Ask them, in person or by voice on a number you already had for
+                them, whether they gave you the piece you just scanned. If they
+                did, use it. If they didn’t, keep the one you have. Until you
+                know, keep it: you can scan the new one again.
+              </Text>
+              <Button variant="secondary" size="lg" fullWidth onPress={decline}>
+                Keep my current piece
+              </Button>
+              <Button variant="secondary" size="lg" fullWidth onPress={keep}>
+                Use the new piece
+              </Button>
+            </>
+          )}
         </Card>
       ) : scanning ? (
         <Card padded={false} style={styles.scanner}>
