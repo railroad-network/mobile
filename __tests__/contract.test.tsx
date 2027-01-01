@@ -199,3 +199,70 @@ test.each([
   expect(hasText(r, says)).toBe(true);
   expect(hasText(r, 'isn’t yours to see')).toBe(code === -32602);
 });
+
+const LEAVE = 'You may end this now, with no notice and no fee.';
+
+test.each([
+  ['membership_ended', 'The other person is no longer a member of the community.'],
+  ['equivocation', 'signed two records that contradict each other'],
+] as const)('a party who may leave at once is told so, and why: %s', async (why, words) => {
+  mockDetail.data = detail({may_leave_at_once: why});
+  const r = await render();
+  expect(hasText(r, LEAVE)).toBe(true);
+  expect(hasText(r, words)).toBe(true);
+
+  await press(button(r, 'End this contract'));
+  expect(hasText(r, 'It ends at once. You owe no early-exit fee.')).toBe(true);
+  expect(hasText(r, '5.00 early-exit fee applies')).toBe(false);
+  expect(hasText(r, 'of notice')).toBe(false);
+});
+
+test('leaving at once is offered while a notice is running', async () => {
+  mockDetail.data = detail({
+    state: 'terminating',
+    terminating_effective_at: NOW + 604_800,
+    may_leave_at_once: 'membership_ended',
+  });
+  const r = await render();
+  expect(hasText(r, LEAVE)).toBe(true);
+
+  await press(button(r, 'End this contract'));
+  await press(button(r, 'Confirm end'));
+
+  expect(mockTerminate).toHaveBeenCalledWith({contractId: 'c1', terminatedBy: 'buyer'});
+});
+
+const ARREARS = 'If it still can’t be paid when your station gets this, you owe no early-exit fee.';
+
+test('a provider ending a contract that is overdue is told the fee is waived', async () => {
+  mockSession.wallet = {address: PROVIDER};
+  mockDetail.data = detail({in_arrears: true});
+  const r = await render();
+  await press(button(r, 'End this contract'));
+  expect(hasText(r, ARREARS)).toBe(true);
+  expect(hasText(r, 'early-exit fee applies to you')).toBe(false);
+});
+
+test('a buyer who is overdue still owes the fee', async () => {
+  mockDetail.data = detail({in_arrears: true});
+  const r = await render();
+  await press(button(r, 'End this contract'));
+  expect(hasText(r, ARREARS)).toBe(false);
+  expect(hasText(r, 'A 5.00 early-exit fee applies.')).toBe(true);
+});
+
+test.each([
+  [true, true],
+  [false, false],
+])('an early end says whether the fee was waived: %s', async (penalty_waived, said) => {
+  mockDetail.data = detail({
+    state: 'ended',
+    ended_reason: 'terminated',
+    terminated_by: 'provider',
+    ended_early: true,
+    ended_at: NOW + 10,
+    penalty_waived,
+  });
+  const r = await render();
+  expect(hasText(r, 'No early-exit fee applies.')).toBe(said);
+});

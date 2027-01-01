@@ -373,6 +373,7 @@ test('a party can appeal a jury ruling in its appeal window', async () => {
   // SELF is a party; the jury has ruled and the appeal window is open.
   mockOpenEscalationFn.mockResolvedValue({ok: true});
   mockDispute.data = detail({resolution: 'awaiting_appeal'});
+  mockCases = {isError: false, data: {cards: [ruledCard('appeal')], more: 0}};
   const r = await renderDetail();
   expect(hasText(r, 'The jury has ruled')).toBe(true);
 
@@ -618,6 +619,7 @@ test('the jury’s limit is not shown as the end of an appeal', async () => {
 
 test('a station of the older rules is not described by the newer ones', async () => {
   mockDispute.data = olderStation({resolution: 'awaiting_appeal'});
+  mockCases = {isError: true, error: new StationClientError('method-error', 'no', -32601)};
   let r = await renderDetail();
   expect(hasText(r, 'Appeal to the community')).toBe(true);
   expect(hasText(r, 'two days')).toBe(false);
@@ -979,7 +981,7 @@ test('too few voters is said in its own words', async () => {
   mockDispute.data = detail({eligible_pool_size: 1});
   const r = await renderDetail();
   await press(pressableByLabel(r, 'Ask the community').onPress);
-  expect(hasText(r, 'Too few members can vote yet to change anything.')).toBe(true);
+  expect(hasText(r, 'Too few members can vote to change anything, so no vote was opened.')).toBe(true);
 });
 
 const ruledCard = (your_move: CaseCard['your_move']): CaseCard => ({
@@ -1145,4 +1147,38 @@ test('an answer asked for during a vote is for the community, not a jury', async
 
   expect(hasText(r, 'on the record for the voters to read')).toBe(true);
   expect(hasText(r, 'for the jury to weigh')).toBe(false);
+});
+
+const RULED_FOR_YOU = 'The jury ruled your way, so only the other side can appeal.';
+
+test('a case the station lists no card for is asked for nothing', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: false, data: {cards: [], more: 0}};
+  const r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+  expect(hasText(r, 'There is no appeal for you to make right now.')).toBe(true);
+});
+
+test.each([
+  ['a station that lists no cases', () => ({isError: true, error: new StationClientError('method-error', 'no', -32601)})],
+  ['a card that asks nothing', () => ({isError: false, data: {cards: [ruledCard(null)], more: 0}})],
+])('the side the ruling went for is told why it has no appeal: %s', async (_, cases) => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(0, 2)});
+  mockCases = cases();
+  const r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+  expect(hasText(r, RULED_FOR_YOU)).toBe(true);
+});
+
+test('the raiser of a dispute the jury rejected may appeal on an older station', async () => {
+  mockDispute.data = detail({
+    sender: SELF,
+    receiver: OTHER,
+    raiser: SELF,
+    resolution: 'awaiting_appeal',
+    tally: ruled(0, 2),
+  });
+  mockCases = {isError: true, error: new StationClientError('method-error', 'no', -32601)};
+  const r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(true);
 });

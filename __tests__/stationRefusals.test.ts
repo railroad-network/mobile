@@ -170,6 +170,10 @@ test.each([
   ['publish-listing', 'marketplace.lifecycle.already_created', 'You’ve already published this listing.'],
   ['inquire', 'marketplace.inquiry.already_opened', 'You’ve already sent this inquiry.'],
   ['load', 'station.own_ledger_only', 'You can only see your own balance and payments.'],
+  ['escalate', 'dispute.ruled_for_you', 'The jury ruled your way, so only the other side can appeal.'],
+  ['escalate', 'dispute.too_few_voters', 'Too few members can vote to change anything, so no vote was opened.'],
+  ['take-back', 'marketplace.inquiry.already_signed_up', 'The buyer has already signed up, so this yes can’t be taken back.'],
+  ['create-contract', 'marketplace.contract.agreement_lapsed', 'The time to sign up has passed. Ask the seller again.'],
 ] as const)('%s says %s in the app’s words', (action, reason, sentence) => {
   const failure = failureOf(-32602, 'words', reason);
   expect(describeFailure(failure, action)).toBe(sentence);
