@@ -35,6 +35,7 @@ import {
   type NotificationPrefs,
 } from '../notifications/notificationPrefs';
 import {loadWalletFromBytes, saveWalletToBytes, type Wallet} from '../wallet/Wallet';
+import {serialQueue} from './serialQueue';
 
 /** 32 CSPRNG bytes as a hex secret — the same source the pairing token uses. */
 function generateSecret(): string {
@@ -100,15 +101,10 @@ export async function clearBackgroundCredential(
   await store.delete(SecureStoreKeys.BG_SYNC_SECRET);
 }
 
-let queue: Promise<unknown> = Promise.resolve();
-
-// The key and the switch are stored apart, so one change to the pair runs at a
-// time: a wake in the middle of turning sync on would delete the new key.
-function inTurn<T>(work: () => Promise<T>): Promise<T> {
-  const result = queue.then(work);
-  queue = result.catch(() => {});
-  return result;
-}
+// The key and the switch are stored apart, so turning sync on or off and a
+// wake's clean-up take turns: a wake in the middle of turning it on would delete
+// the new key.
+const inTurn = serialQueue();
 
 /** Stores the credential, then records the switch as on. */
 export function enableBackgroundSync(
