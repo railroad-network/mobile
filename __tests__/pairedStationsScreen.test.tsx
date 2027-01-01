@@ -4,7 +4,7 @@
  * The Paired stations screen (T1.3.3). Drives the real screen with persistence
  * mocked, asserting: the empty state points to discovery; paired stations render
  * by their label and address; unpairing takes a confirm step and then calls
- * removePairedStation for the right address and refreshes the list.
+ * unpairStation for the right address and refreshes the list.
  *
  * Uses `react-test-renderer` directly (as the other screen tests do).
  */
@@ -18,10 +18,10 @@ import {PairedStations} from '../src/screens/main/PairedStations';
 import {
   getActiveStationAddress,
   loadPairedStations,
-  removePairedStation,
   setActiveStation,
   type PairedStation,
 } from '../src/network/pairedStation';
+import {unpairStation} from '../src/network/unpair';
 import {useActiveStation} from '../src/network/useStation';
 import {useBalance} from '../src/ledger/useLedger';
 
@@ -55,12 +55,13 @@ jest.mock('../src/network/pairedStation', () => ({
     .chooseActiveStation,
   getActiveStationAddress: jest.fn(),
   loadPairedStations: jest.fn(),
-  removePairedStation: jest.fn(),
   setActiveStation: jest.fn(),
 }));
 
+jest.mock('../src/network/unpair', () => ({unpairStation: jest.fn()}));
+
 const mockLoad = loadPairedStations as jest.Mock;
-const mockRemove = removePairedStation as jest.Mock;
+const mockRemove = unpairStation as jest.Mock;
 const mockGetActive = getActiveStationAddress as jest.Mock;
 const mockSetActive = setActiveStation as jest.Mock;
 
@@ -215,7 +216,7 @@ describe('Paired stations screen', () => {
     // After removal the list reloads empty.
     mockLoad.mockResolvedValue([]);
     await pressText(tree, 'Unpair');
-    expect(mockRemove).toHaveBeenCalledWith('rrn1evening');
+    expect(mockRemove).toHaveBeenCalledWith('rrn1evening', expect.any(Function));
     expect(textOf(tree)).toContain('haven’t paired');
   });
 
@@ -297,7 +298,7 @@ describe('Paired stations screen', () => {
     await pressText(tree, 'Unpair');
     await flush();
 
-    expect(mockRemove).toHaveBeenCalledWith('rrn1evening');
+    expect(mockRemove).toHaveBeenCalledWith('rrn1evening', expect.any(Function));
     expect(seen[seen.length - 1]).toEqual({
       station: 'rrn1forest',
       balance: 'balance of rrn1forest',

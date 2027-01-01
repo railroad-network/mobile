@@ -4,7 +4,8 @@
  * Reached from Settings → Connection. Lists what {@link pairedStation} has
  * persisted and lets the user forget a station. Unpairing here is only the
  * mobile's half: it removes this device's record so the app stops trusting and
- * talking to that station. The operator revokes independently on the station
+ * talking to that station, along with what it kept for it (see
+ * {@link network/unpair}). The operator revokes independently on the station
  * (`station unpair`), so this screen says so rather than implying the station is
  * told — under ADR-0008 either side can drop the pairing on its own.
  *
@@ -28,11 +29,8 @@ import {
 import {shortAddress} from '../../ledger';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
-import {
-  loadPairedStations,
-  removePairedStation,
-  type PairedStation,
-} from '../../network/pairedStation';
+import {loadPairedStations, type PairedStation} from '../../network/pairedStation';
+import {unpairStation} from '../../network/unpair';
 import {
   useActiveStation,
   useRefreshActiveStation,
@@ -53,6 +51,7 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
   const [confirming, setConfirming] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<keyof typeof failureCopy | null>(null);
+  const [syncTurnedOff, setSyncTurnedOff] = useState(false);
   const {station: activeStation} = useActiveStation();
   const setActive = useSetActiveStation();
   const refreshActive = useRefreshActiveStation();
@@ -81,7 +80,7 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
     }
     setBusy(true);
     setFailure(null);
-    await removePairedStation(address).catch(() => false);
+    await unpairStation(address, () => setSyncTurnedOff(true)).catch(() => {});
     setConfirming(null);
     await refreshActive();
     const remaining = await reload();
@@ -128,6 +127,13 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
       {failure !== null ? (
         <Banner variant="warning" title={failureCopy[failure].title}>
           {failureCopy[failure].body}
+        </Banner>
+      ) : null}
+
+      {syncTurnedOff ? (
+        <Banner variant="info" title="Background sync is off">
+          Unpairing your last station turned it off, and this phone deleted its
+          second copy of your signing key. Turn it on again after you pair.
         </Banner>
       ) : null}
 

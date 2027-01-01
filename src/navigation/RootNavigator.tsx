@@ -72,11 +72,22 @@ const MainStack = createNativeStackNavigator<MainStackParamList>();
 const MainTab = createBottomTabNavigator<MainTabParamList>();
 
 /**
+ * Starts a flow that can put another identity on the phone with nothing cached:
+ * not every cached read is keyed by address.
+ */
+function useEmptyQueryCache() {
+  const queryClient = useQueryClient();
+  useEffect(() => queryClient.clear(), [queryClient]);
+}
+
+/**
  * The create-wallet flow (T1.2.2). Wrapped in `OnboardingProvider` so the
  * screens can share transient state (passphrase, biometric choice, the new
  * address) without routing it through navigation params.
  */
 function OnboardingNavigator() {
+  useEmptyQueryCache();
+
   return (
     <OnboardingProvider>
       <OnboardingStack.Navigator screenOptions={{headerShown: false}}>
@@ -118,10 +129,7 @@ function OnboardingNavigator() {
  * putting the restored wallet in place of the stored one.
  */
 function RestoreNavigator() {
-  // Not every cached read is keyed by address, so none is carried over to
-  // whichever identity is restored.
-  const queryClient = useQueryClient();
-  useEffect(() => queryClient.clear(), [queryClient]);
+  useEmptyQueryCache();
 
   return (
     <OnboardingProvider replacing>

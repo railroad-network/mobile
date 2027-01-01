@@ -2,16 +2,22 @@
  * Putting a restored identity in place of a stored wallet the phone will no
  * longer release.
  *
- * Only the wallet file is replaced. Held pieces, paired stations, nicknames,
- * preferences and the event bookmark stay. Two records describe the identity
- * that made them, and go when that is not the restored one: the recovery setup
- * and the background-sync copy of the key.
+ * Only the wallet file is replaced. Held pieces, paired stations, nicknames and
+ * preferences stay. Two records describe the identity that made them, and go
+ * when that is not the restored one: the recovery setup and the background-sync
+ * copy of the key.
+ *
+ * The event bookmarks stay only when one of those two names the restored
+ * identity and neither names another. Kept for a different identity they would
+ * hide its earlier events, and held pieces cannot tell: they stay behind when
+ * another identity takes over.
  */
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {
   clearBackgroundCredential,
   loadBackgroundCredential,
 } from '../network/backgroundCredential';
+import {clearCursors} from '../network/stationCursor';
 import {setBackgroundSyncEnabled} from '../notifications/notificationPrefs';
 import {loadHeldShards, shardIsForKey, type HeldShards} from './heldShards';
 import {clearRecoveryConfig, loadRecoveryConfig} from './recoveryConfig';
@@ -70,6 +76,11 @@ export async function restoreWallet(
   const nothing = () => {};
   if (setupIsAnothers) {
     await clearRecoveryConfig(store).catch(nothing);
+  }
+  const namedThisIdentity =
+    setup?.originalAddress === wallet.address || copyIsThisIdentity;
+  if (!namedThisIdentity || setupIsAnothers || copyIsAnothers) {
+    await clearCursors(store).catch(nothing);
   }
   if (!copyIsThisIdentity) {
     await clearBackgroundCredential(store).catch(nothing);

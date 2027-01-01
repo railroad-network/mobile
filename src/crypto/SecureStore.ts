@@ -4,10 +4,12 @@
  *
  * One TS API over two platform backends, both provided by
  * `react-native-keychain`:
- *   - **iOS**: the Keychain, pinned to this device, released only while the
- *     device is unlocked, and gated behind Face ID / Touch ID.
+ *   - **iOS**: the Keychain, pinned to this device and released only while the
+ *     device is unlocked.
  *   - **Android**: the Keystore, preferring hardware-backed keys (TEE / secure
- *     element) and falling back to software-backed, again biometric-gated.
+ *     element) and falling back to software-backed. The library ignores
+ *     `accessible` here, so an entry without the biometric gate can be read
+ *     while the phone is locked.
  *
  * The bytes are stored base64-encoded (Keychain stores strings); each logical
  * key maps to its own keychain `service` so entries are isolated and
@@ -28,8 +30,8 @@ export interface SaveOptions {
   /**
    * Gate reads of this entry behind biometric authentication (Face ID / Touch
    * ID / fingerprint). Defaults to `false`: the entry is then protected only by
-   * device-unlock (plus, for the wallet, the passphrase layer that guards the
-   * bytes themselves).
+   * the platform's storage (plus, for the wallet, the passphrase layer that
+   * guards the bytes themselves).
    */
   requireBiometric?: boolean;
 }

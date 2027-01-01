@@ -71,16 +71,17 @@ export const SecureStoreKeys = {
   NOTIFICATION_PREFS: 'rrn.notifications.prefs',
   /** The self-contained wallet blob re-encrypted under {@link BG_SYNC_SECRET}
    * for background sync (T1.3.6). Provisioned only when the user opts into
-   * background sync; stored at device-unlock accessibility (no biometric gate)
-   * so a headless background task can open it without a passphrase prompt. The
-   * secret still never leaves Rust — this is `saveWalletToBytes` output under a
-   * random secret, not raw key material. Cleared when background sync is turned
-   * off, on factory reset, or when the last station is unpaired. See
-   * {@link network/backgroundCredential}. */
+   * background sync; stored with no biometric gate so a headless background task
+   * can open it without a passphrase prompt, on Android also while the phone is
+   * locked. The secret still never leaves Rust — this is `saveWalletToBytes`
+   * output under a random secret, not raw key material. Cleared when background
+   * sync is turned off, on factory reset, on unpairing the last station, when a
+   * restore brings another identity, and by a background wake with no use for
+   * it. See {@link network/backgroundCredential}. */
   BG_SYNC_BLOB: 'rrn.bgsync.blob',
   /** The random high-entropy secret that decrypts {@link BG_SYNC_BLOB} (T1.3.6).
-   * Stored alongside it at device-unlock accessibility; the pair together is a
-   * background-usable signing wallet. Cleared with the blob. */
+   * Stored alongside it, the same way; the pair together is a background-usable
+   * signing wallet. Cleared with the blob. */
   BG_SYNC_SECRET: 'rrn.bgsync.secret',
   /** Recent crash/error reports (crash surfacing): a JSON array holding the last
    * few captured failures — uncaught render errors and global JS exceptions —

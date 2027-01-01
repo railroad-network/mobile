@@ -114,3 +114,8 @@ export function clearCursor(
     await persist(map, store);
   });
 }
+
+/** Forgets every station's cursor, for when another identity takes the phone. */
+export function clearCursors(store: SecureStore = getSecureStore()): Promise<void> {
+  return serializeCursorWrites(() => store.delete(SecureStoreKeys.STATION_CURSORS));
+}

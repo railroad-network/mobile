@@ -81,7 +81,6 @@ async function expectEverythingKept() {
   expect((await loadPairedStations()).map(s => s.address)).toEqual([STATION]);
   expect(await loadVouchNicknames()).toEqual({rrn1neighbour: 'the baker'});
   expect(await loadProfile()).toEqual({nickname: 'Ada'});
-  expect(await getCursor(STATION)).toBe(42);
 }
 
 const openedAddress = async () => (await loadWallet(NEW_PASS))?.address;
@@ -97,6 +96,7 @@ describe('the identity the phone belongs to', () => {
 
     expect(await openedAddress()).toBe(wallet.address);
     await expectEverythingKept();
+    expect(await getCursor(STATION)).toBe(42);
     expect((await loadRecoveryConfig())?.originalAddress).toBe(wallet.address);
     expect((await loadBackgroundCredential())?.address).toBe(wallet.address);
     expect((await getPrefs()).backgroundSyncEnabled).toBe(true);
@@ -182,9 +182,63 @@ describe('another identity', () => {
 
     expect(await openedAddress()).toBe(other.address);
     await expectEverythingKept();
+    expect(await getCursor(STATION)).toBe(0);
     expect(await loadRecoveryConfig()).toBeNull();
     expect(await loadBackgroundCredential()).toBeNull();
     expect((await getPrefs()).backgroundSyncEnabled).toBe(false);
+  });
+});
+
+describe('the event bookmark', () => {
+  test.each([
+    ['recovery setup', (wallet: Wallet) => setupFor(wallet.address)],
+    ['background copy', (wallet: Wallet) => provisionBackgroundCredential(wallet)],
+  ])('stays when the %s names the restored identity', async (_, record) => {
+    const wallet = await memberPhone();
+    await record(wallet);
+
+    await restore(wallet);
+
+    expect(await getCursor(STATION)).toBe(42);
+  });
+
+  test('goes when nothing says whose it is', async () => {
+    const wallet = await memberPhone();
+
+    await restore(wallet);
+
+    expect(await getCursor(STATION)).toBe(0);
+  });
+
+  // Pieces sealed to an identity stay behind when another one takes over, so
+  // they do not say whose bookmark this is.
+  test('goes when only a held piece is sealed to the restored identity', async () => {
+    const before = await memberPhone();
+    await restore(anotherWallet(), true);
+    await setCursor(STATION, {sent: 0, answered: 42});
+
+    await restore(before);
+
+    expect(await getCursor(STATION)).toBe(0);
+  });
+
+  test('goes when one record names the restored identity and another does not', async () => {
+    const wallet = await memberPhone();
+    await setupFor('rrn1somebodyelse');
+    await provisionBackgroundCredential(wallet);
+
+    await restore(wallet, true);
+
+    expect(await getCursor(STATION)).toBe(0);
+  });
+
+  test('stays when the restore is refused', async () => {
+    const wallet = await memberPhone();
+    await setupFor(wallet.address);
+
+    await expect(restore(anotherWallet())).rejects.toThrow(OtherIdentityError);
+
+    expect(await getCursor(STATION)).toBe(42);
   });
 });
 
