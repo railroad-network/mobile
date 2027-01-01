@@ -43,7 +43,7 @@ import {
 import {useActiveStation} from '../../network/useStation';
 import {ActivityText, activityLabel} from './ActivityText';
 import {ChooseStationBanner} from './ChooseStationBanner';
-import {OFFLINE_SENTENCE} from '../../errors/copy';
+import {offlineSentence} from '../../errors/copy';
 import {loadRecoveryConfig} from '../../wallet/recoveryConfig';
 import {useVouchNicknames} from '../../wallet/useVouchNicknames';
 import type {VouchNicknames} from '../../wallet/vouchNicknames';
@@ -172,7 +172,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
         ) : connectivity.isOffline ? (
           <View style={{paddingHorizontal: theme.spacing.lg}}>
             <Banner variant="warning" title="You’re offline">
-              {OFFLINE_SENTENCE}
+              {offlineSentence(balance.data !== undefined)}
             </Banner>
           </View>
         ) : (

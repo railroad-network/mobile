@@ -251,6 +251,14 @@ test('shows the offline banner and indicator when the station is unreachable', a
   expect(hasText(r, 'will send when you reconnect')).toBe(false);
 });
 
+test('offline with nothing synced yet, the banner claims no synced balance', async () => {
+  Object.assign(mockBalance, {data: undefined, isLoading: false});
+  mockConnectivity = {level: 'offline', isOffline: true, isConnecting: false};
+  const r = await renderHome();
+  expect(hasText(r, 'Connect to your station to send.')).toBe(true);
+  expect(hasText(r, 'last synced balance')).toBe(false);
+});
+
 test('shows the connecting pill (not offline) while establishing the connection', async () => {
   mockConnectivity = {level: 'connecting', isOffline: false, isConnecting: true};
   const r = await renderHome();
@@ -421,9 +429,11 @@ test('a row uses the name saved when vouching, and still shows the address', asy
 });
 
 test('a saved name that draws as nothing does not hide who it is', async () => {
-  mockNicknames = {rrn1qsarah: '\u202E\u2066'};
-  const r = await renderHome();
-  expect(textNodes(r)).toContain('To dr_sarah');
+  for (const blank of ['\u202E\u2066', '\u3164', '\u200B']) {
+    mockNicknames = {rrn1qsarah: blank};
+    const r = await renderHome();
+    expect(textNodes(r)).toContain('To dr_sarah');
+  }
 });
 
 test('a payment waiting to be confirmed is titled the same way', async () => {

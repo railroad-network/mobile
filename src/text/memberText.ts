@@ -17,8 +17,9 @@ const CONTROLS = /[\p{Cc}\uFFF9-\uFFFB]/gu;
 /** Room for every script tried. A taller pile draws over the neighbouring lines. */
 const MARKS_PER_CHARACTER = 8;
 const STACKING_MARK = /[\p{Mn}\p{Me}]/u;
-/** Spacing marks and invisible format characters do not restart the count. */
-const KEEPS_COUNT = /[\p{Mc}\p{Cf}]/u;
+/** Spacing marks and characters that draw nothing do not restart the count. */
+const KEEPS_COUNT = /[\p{Mc}\p{Cf}\p{Default_Ignorable_Code_Point}]/u;
+const DRAWS_SOMETHING = /[^\s\p{Default_Ignorable_Code_Point}]/u;
 
 function capMarks(text: string): string {
   let marks = 0;
@@ -36,14 +37,14 @@ function capMarks(text: string): string {
     .join('');
 }
 
-/** `raw` as one line that stays in its own place. Empty if nothing is left. */
+/** `raw` as one line that stays in its own place. Empty if it would draw nothing. */
 export function cleanMemberText(raw: string): string {
   const oneLine = raw
     .replace(DIRECTION_CONTROLS, '')
     .replace(GAPS, ' ')
     .replace(CONTROLS, '')
     .trim();
-  return capMarks(oneLine);
+  return DRAWS_SOMETHING.test(oneLine) ? capMarks(oneLine) : '';
 }
 
 /**

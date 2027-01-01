@@ -45,6 +45,12 @@ test('other control characters are removed', () => {
   expect(cleanMemberText('a\u0000b\u0007c\u001Fd\u007Fe\u009Bf\uFFF9g')).toBe('abcdefg');
 });
 
+test('text that would draw as nothing counts as none', () => {
+  for (const blank of ['\u3164', '\u200B\u200D', '\u115F \u2060', '\u202E\u2066']) {
+    expect(cleanMemberText(blank)).toBe('');
+  }
+});
+
 test('there is no length cap', () => {
   const long = '\u{1F600}'.repeat(3000);
   expect(cleanMemberText(long)).toBe(long);
@@ -65,6 +71,9 @@ describe('a pile of combining marks', () => {
     ['zero-width space', '\u200B'],
     ['right-to-left mark', '\u200F'],
     ['spacing mark', '\u0903'],
+    ['Hangul filler', '\u3164'],
+    ['halfwidth Hangul filler', '\uFFA0'],
+    ['unassigned invisible code point', '\u2065\uFFF0'],
   ])('is not restarted by a %s inside it', (_name, between) => {
     const out = cleanMemberText('e' + (acute.repeat(8) + between).repeat(5));
     expect(out.split(acute)).toHaveLength(9);

@@ -34,7 +34,7 @@ import {
 import {bytesToBase64} from '../../crypto/base64';
 import {dayLabel, shortAddress} from '../../ledger/format';
 import {useTheme} from '../../theme';
-import {isolateMemberText} from '../../text/memberText';
+import {cleanMemberText, isolateMemberText} from '../../text/memberText';
 import type {MainStackScreenProps} from '../../navigation/types';
 import {decodeShardQr, parseShardPayload} from '../../wallet/recoveryShard';
 import {
@@ -96,8 +96,8 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
   }, []);
 
   const ownerName = (address: string) => {
-    const nickname = nicknames[address];
-    return nickname === undefined ? shortAddress(address) : isolateMemberText(nickname);
+    const nickname = nicknames[address] ?? '';
+    return cleanMemberText(nickname) === '' ? shortAddress(address) : isolateMemberText(nickname);
   };
 
   // Held rows sealed to another identity — kept and flagged, never used here.

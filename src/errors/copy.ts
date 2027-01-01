@@ -162,8 +162,10 @@ export function refusalSentence(
   }
 }
 
-export const OFFLINE_SENTENCE =
-  'Showing your last synced balance. Connect to your station to send.';
+export function offlineSentence(hasBalance: boolean): string {
+  const send = 'Connect to your station to send.';
+  return hasBalance ? `Showing your last synced balance. ${send}` : send;
+}
 
 /** What the member just signed. Their note, if any, goes on a line of its own. */
 export function signedSentence(
