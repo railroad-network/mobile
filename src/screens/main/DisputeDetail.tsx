@@ -16,7 +16,7 @@
  * The words shown are those of the signed statements, once checked against the
  * signed payment (ADR-0044 §3). No juror but the member is ever named.
  */
-import {useState} from 'react';
+import {useEffect, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
@@ -142,8 +142,8 @@ function DisputeBody({
   const terminal = isTerminal(dispute.resolution);
   // A called juror keeps the seat, but the station takes no ruling after the
   // jury's limit (ADR-0043 §5), even while an appeal runs past it.
-  const mayRule =
-    seat?.verdict === 'awaiting' && !terminal && Date.now() / 1000 <= dispute.window_ends_at;
+  const pastLimit = usePassed(dispute.window_ends_at);
+  const mayRule = seat?.verdict === 'awaiting' && !terminal && !pastLimit;
   const verified = useVerifiedProposal(dispute.tx_id);
 
   const res = RESOLUTION_BADGE[dispute.resolution];
@@ -225,6 +225,23 @@ function DisputeBody({
       )}
     </>
   );
+}
+
+/**
+ * Whether the unix second `instant` is over, rendering again when it becomes so.
+ * A poll whose reply has not changed renders nothing.
+ */
+function usePassed(instant: number): boolean {
+  const [, setRang] = useState(0);
+  useEffect(() => {
+    const wait = (instant + 1) * 1000 - Date.now();
+    if (wait <= 0) {
+      return;
+    }
+    const timer = setTimeout(() => setRang(instant), wait);
+    return () => clearTimeout(timer);
+  }, [instant]);
+  return Date.now() / 1000 > instant;
 }
 
 /**

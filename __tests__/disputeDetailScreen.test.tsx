@@ -753,3 +753,30 @@ test('a juror past the jury’s limit is not offered a ruling', async () => {
   expect(hasText(r, 'Did not rule')).toBe(true);
   expect(hasText(r, 'Still to rule')).toBe(false);
 });
+
+test('a ruling stops being offered when the limit passes with the screen open', async () => {
+  jest.useFakeTimers();
+  try {
+    mockDispute.data = detail({
+      sender: OTHER,
+      receiver: JUROR2,
+      raiser: OTHER,
+      resolution: 'awaiting_appeal',
+      tally: ruled(2, 0),
+      window_ends_at: Math.floor(Date.now() / 1000) + 60,
+      panel: [{juror: SELF, seated_at: 1, verdict: 'awaiting'}],
+    });
+    const r = await renderDetail();
+    expect(hasText(r, 'You’ve been called to this jury')).toBe(true);
+
+    await act(async () => {
+      jest.advanceTimersByTime(62_000);
+    });
+    expect(hasText(r, 'You’ve been called to this jury')).toBe(false);
+    expect(hasText(r, 'Did not rule')).toBe(true);
+    act(() => r.unmount());
+    current = undefined;
+  } finally {
+    jest.useRealTimers();
+  }
+});
