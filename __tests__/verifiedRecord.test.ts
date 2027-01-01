@@ -155,6 +155,9 @@ registerRrnCryptoFfi({
   maxRecoveryResponses: unused,
   RecoverySession: {create: unused},
   respondToRecovery: unused,
+  disputeStatementOpen: () => {
+    throw new Error('unused');
+  },
   signedRecordOpen: fakeOpen,
   pairingNonce: unused,
   pairingCommitment: unused,

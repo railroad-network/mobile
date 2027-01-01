@@ -99,6 +99,7 @@ const fakeFfi: RrnCryptoFfi = {
   maxRecoveryResponses: unused,
   RecoverySession: {create: unused},
   respondToRecovery: unused,
+  disputeStatementOpen: unused,
   signedRecordOpen: unused,
   pairingNonce: unused,
   pairingCommitment: unused,

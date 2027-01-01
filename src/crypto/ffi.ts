@@ -232,6 +232,14 @@ export class RecordOpenError extends Error {
   }
 }
 
+/** One side's words in a dispute, as the core opened them. */
+export interface VerifiedDisputeStatement {
+  author: string;
+  text: string;
+  /** Their own clock when they signed (ADR-0022). */
+  signedAt: number;
+}
+
 export class RecoveryRefusal extends Error {
   constructor(readonly reason: 'need-more' | 'full' | 'wrong-ceremony') {
     super(`the core refused to recover: ${reason}`);
@@ -339,6 +347,19 @@ export interface RrnCryptoFfi {
     expectedId: Uint8Array,
     stationKey: Uint8Array,
   ): VerifiedRecord;
+  /**
+   * Opens one of the signed `statements` the station's `dispute` read serves.
+   * Returns it only if `body` is a dispute or a response to one, `signature`
+   * verifies over it, it is about the payment `txId`, and `signer` is its
+   * author. Whether that author is a party to the payment is the caller's to
+   * check (ADR-0044 §3). Throws otherwise.
+   */
+  disputeStatementOpen(
+    body: Uint8Array,
+    signer: Uint8Array,
+    signature: Uint8Array,
+    txId: Uint8Array,
+  ): VerifiedDisputeStatement;
   /**
    * A fresh 32-byte pairing nonce from the OS CSPRNG. This and the five
    * `pairing*` functions below are the commit-then-reveal handshake (ADR-0008
