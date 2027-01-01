@@ -263,7 +263,6 @@ interface NativeModuleInterface {
   ubrn_uniffi_rrn_mobile_ffi_fn_func_offline_spend_verify(
     certEnvelope: Uint8Array,
     proposalEnvelope: Uint8Array,
-    presentedHistory: Uint8Array,
     receiverAddress: Uint8Array,
     stationPubkey: Uint8Array,
     now: bigint,
