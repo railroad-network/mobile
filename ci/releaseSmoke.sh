@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+trap 'echo "::error::the check could not run: $BASH_COMMAND failed"' ERR
 
 app=org.railroadnetwork.mobile
 passphrase=throwaway-passphrase
@@ -7,16 +8,17 @@ passphrase=throwaway-passphrase
 fail() {
   echo "::error::$1"
   cat screen.xml 2>/dev/null || true
-  adb logcat -d | grep -E 'ReactNative|AndroidRuntime|DEBUG|ANR in|Reason:' | tail -n 80
+  adb shell logcat -d | grep -E 'ReactNative|AndroidRuntime|DEBUG|ANR in|Reason:' | tail -n 80 || true
   exit 1
 }
 
 # The logs are read whole before they are searched. With pipefail, a grep that
 # stops early would fail the pipeline and hide what it found.
 # Fails if the logs cannot be read, so that a look is not passed unchecked.
+# Through "adb shell", which gives up on a lost device where "adb logcat" waits.
 check_app() {
   local crashes log
-  crashes=$(adb logcat -d -b crash) && log=$(adb logcat -d) || return 1
+  crashes=$(adb shell logcat -d -b crash) && log=$(adb shell logcat -d) || return 1
   ! grep -qE "Process: $app[,:]|>>> $app[ :]" <<<"$crashes" || fail 'the app crashed'
   ! grep -qE "ANR in $app\b" <<<"$log" || fail 'the app froze: Android reported that it was not responding'
 }
@@ -68,6 +70,11 @@ tap_at() {
   adb shell input tap "$x" "$y"
 }
 
+# Not by pidof's status, which adb also returns when it cannot ask.
+app_is_gone() {
+  [ "$(adb shell "pidof $app || echo gone")" = gone ]
+}
+
 close_earlier_dialog() {
   local button
   button=$(centre_of android:id/aerr_close) && tap_at "$button"
@@ -84,7 +91,8 @@ wait_for() {
     fi
     sleep 2
   done
-  adb shell pidof "$app" >/dev/null || fail 'the app crashed: it is gone, with no crash report'
+  check_app || fail 'the check could not run: the device stopped answering'
+  ! app_is_gone || fail 'the app crashed: it is gone, with no crash report'
   other=$(foreign_window) && fail "something else covered the app: $other"
   fail "the text '$1' never came"
 }
@@ -114,7 +122,7 @@ wait_for 'Passphrase unlock'
 tap 'Continue'
 wait_for 'This is your address'
 grep -qE 'rrn1[a-z0-9]{20,}' screen.xml || fail 'no address on screen'
-adb shell input keyevent KEYCODE_SHIFT_LEFT || true
+adb shell input keyevent KEYCODE_SHIFT_LEFT || adb shell input keyevent KEYCODE_SHIFT_LEFT
 wait_for 'This is your address'
-adb shell pidof "$app" >/dev/null || fail 'the app crashed: it is gone, with no crash report'
+! app_is_gone || fail 'the app crashed: it is gone, with no crash report'
 echo 'the release build started and the library made an address'
