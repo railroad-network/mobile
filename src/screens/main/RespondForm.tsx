@@ -16,7 +16,10 @@ export function RespondForm({
   draft,
   onDraft,
   onActed,
+  forVoters = false,
 }: {
+  /** Whether the community will read the answer, no jury having ruled. */
+  forVoters?: boolean;
   theme: Theme;
   txId: string;
   draft: string;
@@ -46,7 +49,7 @@ export function RespondForm({
   if (filed) {
     return (
       <Banner variant="success" title={copy.filed.heading}>
-        {copy.filed.detail}
+        {forVoters ? copy.filedForVoters : copy.filed.detail}
       </Banner>
     );
   }
@@ -62,7 +65,7 @@ export function RespondForm({
           {copy.respond}
         </Text>
         <Text variant="caption" color={theme.colors.textMuted}>
-          {copy.respondHint}
+          {forVoters ? copy.respondHintForVoters : copy.respondHint}
         </Text>
         <Field
           label={copy.responseLabel}

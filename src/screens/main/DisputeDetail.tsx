@@ -42,6 +42,7 @@ import {
   useDispute,
   useIdentity,
   useMyCases,
+  useRefreshCases,
   useOpenEscalation,
   useVerifiedProposal,
 } from '../../ledger';
@@ -162,13 +163,20 @@ function DisputeBody({
     verified.data !== undefined && [sides.grievance, ...sides.responses].includes(undefined);
 
   const cases = useMyCases();
-  const card = cases.isError
-    ? undefined
-    : cases.data?.cards.find(c => c.case_id === dispute.tx_id);
+  const known = cases.data?.cards.find(c => c.case_id === dispute.tx_id);
+  const card = cases.isError ? undefined : known;
+  // A ruling sends the parties no event, so the card can trail this screen.
+  const refreshCases = useRefreshCases();
+  useEffect(() => refreshCases(), [dispute.resolution, refreshCases]);
   // The station asks for an appeal only once enough members could vote on it,
   // though it would take one sooner and a dispute has only one (ADR-0048 §3).
+  // A station that lists no cases leaves the offer to this screen.
+  const appealAsked =
+    known === undefined
+      ? cases.data !== undefined || cases.isError
+      : known.your_move === 'appeal';
   const appealNotAsked =
-    isParty && card?.stage === 'ruled' && card.your_move !== 'appeal';
+    isParty && known?.stage === 'ruled' && known.your_move !== 'appeal';
 
   const closedAt = dispute.closed_at;
   const res = (closedAt === undefined ? RESOLUTION_BADGE : CLOSED_BADGE)[dispute.resolution];
@@ -183,7 +191,7 @@ function DisputeBody({
     dispute.escalation === undefined &&
     dispute.resolution === 'awaiting_appeal' &&
     !appealPassed &&
-    !appealNotAsked;
+    appealAsked;
   const canEscalate = isParty && dispute.escalation === undefined && tooFewToCall;
 
   return (
@@ -260,6 +268,7 @@ function DisputeBody({
                 !hasResponded &&
                 !terminal && (
                   <RespondForm
+                    forVoters
                     theme={theme}
                     txId={dispute.tx_id}
                     draft={draft}

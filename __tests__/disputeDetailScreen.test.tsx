@@ -52,7 +52,8 @@ let mockVerified: {data?: VerifiedProposal; isError: boolean; error: unknown} = 
   isError: false,
   error: null,
 };
-let mockCases: {data?: {cards: CaseCard[]; more: number}; isError: boolean} = {isError: false};
+let mockCases: {data?: {cards: CaseCard[]; more: number}; isError: boolean};
+const mockRefreshCases = jest.fn();
 
 jest.mock('../src/ledger', () => ({
   ...jest.requireActual('../src/ledger'),
@@ -64,6 +65,7 @@ jest.mock('../src/ledger', () => ({
   useCastEscalationBallot: () => mockCastBallotFn,
   useVerifiedProposal: () => mockVerified,
   useMyCases: () => mockCases,
+  useRefreshCases: () => mockRefreshCases,
 }));
 
 jest.mock('../src/marketplace/useMarketplace', () => ({
@@ -234,7 +236,8 @@ beforeEach(() => {
   mockOpenEscalationFn.mockReset();
   mockCastBallotFn.mockReset();
   mockVerified = {data: verifiedRequest(), isError: false, error: null};
-  mockCases = {isError: false};
+  mockCases = {isError: false, data: {cards: [], more: 0}};
+  mockRefreshCases.mockReset();
 });
 
 /** An open escalation view, as the station's read surface returns it. */
@@ -1058,4 +1061,48 @@ test('a closed case that lost its appeal says the ruling stood', async () => {
   });
   const r = await renderDetail();
   expect(hasText(r, 'Appeal lost — the jury’s ruling stood')).toBe(true);
+});
+
+test('a card from before the ruling offers no appeal, and the cases are read again', async () => {
+  const behind = {...ruledCard(null), stage: 'jury' as const};
+  mockCases = {isError: false, data: {cards: [behind], more: 0}};
+  const r = await renderDetail();
+  mockRefreshCases.mockClear();
+
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  await act(async () => r.update(element()));
+
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+  expect(hasText(r, 'There is no appeal for you')).toBe(false);
+  expect(mockRefreshCases).toHaveBeenCalled();
+});
+
+test('no appeal is offered before the cases are first read', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: false};
+  const r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+});
+
+test('a later failed read of the cases does not bring back an appeal not asked for', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: true, data: {cards: [ruledCard(null)], more: 0}};
+  const r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+});
+
+test('an answer asked for during a vote is for the community, not a jury', async () => {
+  mockRespondFn.mockResolvedValue({ok: true});
+  mockDispute.data = detail({
+    resolution: 'escalation_pending',
+    escalation: escalation({reason: 'cannot_seat'}),
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'Give the community your side.')).toBe(true);
+
+  await type(r, 'it was on the porch');
+  await press(pressableByLabel(r, 'File response').onPress);
+
+  expect(hasText(r, 'on the record for the voters to read')).toBe(true);
+  expect(hasText(r, 'for the jury to weigh')).toBe(false);
 });

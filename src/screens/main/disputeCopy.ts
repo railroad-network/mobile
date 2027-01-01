@@ -161,6 +161,8 @@ export const disputeCopy = {
   filed: {heading: 'Response filed', detail: 'Your side is on the record for the jury to weigh.'},
   respond: 'Respond to this dispute',
   respondHint: 'Give the jury your side. You can file one response.',
+  respondHintForVoters: 'Give the community your side. You can file one response.',
+  filedForVoters: 'Your side is on the record for the voters to read.',
   responseLabel: 'Your response',
   responsePlaceholder: 'What happened, from your side…',
   fileResponse: 'File response',
