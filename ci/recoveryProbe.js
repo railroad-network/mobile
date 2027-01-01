@@ -4,7 +4,7 @@ import {
   decodeRequestQr,
   encodeResponseQr,
 } from '../src/wallet/recoveryCeremony';
-import {MAX_RESPONSES, RecoverySession} from '../src/wallet/recoveryRequester';
+import {maxResponses, RecoverySession} from '../src/wallet/recoveryRequester';
 import {Wallet} from '../src/wallet/Wallet';
 
 function check(holds, otherwise) {
@@ -43,6 +43,31 @@ async function answerFromUnrelatedSplits(session, owner, holders) {
   }
 }
 
+const TICK_MS = 5;
+
+async function whileWatchingTimer(work) {
+  const started = Date.now();
+  let last = started;
+  let ticks = 0;
+  let longestGap = 0;
+  const tick = () => {
+    const now = Date.now();
+    longestGap = Math.max(longestGap, now - last);
+    last = now;
+  };
+  const timer = setInterval(() => {
+    ticks += 1;
+    tick();
+  }, TICK_MS);
+  try {
+    const result = await work();
+    tick();
+    return {result, took: Date.now() - started, ticks, longestGap};
+  } finally {
+    clearInterval(timer);
+  }
+}
+
 const CASES = [
   [
     'a piece from an earlier split does not stop two current ones',
@@ -56,34 +81,54 @@ const CASES = [
       await answer(session, holders[0], earlier[0]);
       await answer(session, holders[1], current[1]);
       check(
-        session.reconstruct().kind === 'need-more',
-        'one wrong and one current piece rebuilt something',
+        (await session.reconstruct()).kind === 'need-more',
+        'one wrong and one current piece were not reported as too few',
       );
       await answer(session, holders[2], current[2]);
-      const result = session.reconstruct();
+      const result = await session.reconstruct();
       check(result.kind === 'recovered', 'the identity was not rebuilt');
       check(result.wallet.address === owner.address, 'the wrong identity');
+      check(result.leftOut, 'the earlier piece was not reported left out');
     },
   ],
   [
-    'a full request of pieces that fit nothing is refused',
+    'pieces that all fit leave none out',
+    async () => {
+      const owner = identity();
+      const holders = [identity(), identity()];
+      const pieces = await piecesOfNewSplit(owner, holders);
+      const session = RecoverySession.begin(owner.address);
+
+      await answer(session, holders[0], pieces[0]);
+      await answer(session, holders[1], pieces[1]);
+      const result = await session.reconstruct();
+      check(result.kind === 'recovered', 'the identity was not rebuilt');
+      check(!result.leftOut, 'a piece was reported left out');
+    },
+  ],
+  [
+    'a full request is searched without holding the JS thread',
     async say => {
       const owner = identity();
-      const holders = Array.from({length: MAX_RESPONSES}, identity);
+      const holders = Array.from({length: maxResponses()}, identity);
       const session = RecoverySession.begin(owner.address);
       await answerFromUnrelatedSplits(session, owner, holders);
-      check(session.responses === MAX_RESPONSES, 'not every piece was held');
+      check(session.responses === maxResponses(), 'not every piece was held');
 
-      const started = Date.now();
-      const result = session.reconstruct();
-      say(`TIME recovery: worst case ${Date.now() - started} ms`);
+      const {result, took, ticks, longestGap} = await whileWatchingTimer(() =>
+        session.reconstruct(),
+      );
+      say(
+        `TIME recovery: worst case ${took} ms, ${ticks} timer ticks, longest gap ${longestGap} ms`,
+      );
       check(result.kind === 'need-more', 'pieces that fit nothing rebuilt it');
+      check(ticks > 1 && longestGap < took / 2, 'the search held the timer');
 
       const oneMore = await piecesOfNewSplit(owner, holders);
       const refused = await answer(session, holders[0], oneMore[0]);
       check(
-        refused.kind !== 'added' && session.responses === MAX_RESPONSES,
-        'a piece past the limit was taken',
+        refused.kind === 'full' && session.responses === maxResponses(),
+        'a piece past the limit was not refused as one too many',
       );
     },
   ],

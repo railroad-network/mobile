@@ -92,13 +92,14 @@ interface FakeSession {
   requestQr: jest.Mock<string, []>;
   fingerprint: jest.Mock<string, []>;
   addResponseQr: jest.Mock<AddResponseResult, [string]>;
-  reconstruct: jest.Mock<ReconstructResult, []>;
+  reconstruct: jest.Mock<Promise<ReconstructResult>, []>;
 }
 let mockSession: FakeSession;
 const mockBegin = jest.fn((_addr: string) => mockSession);
+let mockMaxResponses = 16;
 jest.mock('../src/wallet/recoveryRequester', () => ({
-  ...jest.requireActual('../src/wallet/recoveryRequester'),
   RecoverySession: {begin: (addr: string) => mockBegin(addr)},
+  maxResponses: () => mockMaxResponses,
 }));
 
 // --- Harness ----------------------------------------------------------------
@@ -194,32 +195,46 @@ async function type(node: Instance, value: string): Promise<void> {
   });
 }
 
-async function scanOnly(value: string): Promise<void> {
+async function scan(value: string): Promise<void> {
   await act(async () => {
     mockOnScan?.(value);
   });
   await flush();
 }
 
-/** Waits longer than the screen does before it checks the gathered pieces. */
-const letCheckRun = () =>
-  act(() => new Promise<void>(resolve => setTimeout(resolve, 80)));
+const NEED_MORE: ReconstructResult = {kind: 'need-more'};
 
-async function scan(value: string): Promise<void> {
-  await scanOnly(value);
-  await letCheckRun();
+const recovered = (wallet: object, leftOut = false): ReconstructResult => ({
+  kind: 'recovered',
+  wallet: wallet as any,
+  leftOut,
+});
+
+function heldCheck() {
+  let finish!: (result: ReconstructResult) => void;
+  const promise = new Promise<ReconstructResult>(resolve => {
+    finish = resolve;
+  });
+  return {
+    promise,
+    finish: async (result: ReconstructResult) => {
+      await act(async () => finish(result));
+      await flush();
+    },
+  };
 }
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockOnScan = undefined;
   mockIsValid = () => true;
+  mockMaxResponses = 16;
   mockParseAddressQr.mockReturnValue(null);
   mockSession = {
     requestQr: jest.fn(() => 'rrnrecover-req:AAAA'),
     fingerprint: jest.fn(() => FINGERPRINT),
     addResponseQr: jest.fn(),
-    reconstruct: jest.fn(() => ({kind: 'need-more'})),
+    reconstruct: jest.fn(async () => NEED_MORE),
   };
 });
 
@@ -313,8 +328,8 @@ describe('RecoverFromCircle', () => {
       count += 1;
       return {kind: 'added', responses: count};
     });
-    mockSession.reconstruct.mockImplementation(() =>
-      count >= 3 ? {kind: 'recovered', wallet} : {kind: 'need-more'},
+    mockSession.reconstruct.mockImplementation(async () =>
+      count >= 3 ? recovered(wallet) : NEED_MORE,
     );
 
     const navigation = nav();
@@ -349,7 +364,7 @@ describe('RecoverFromCircle', () => {
       kind: 'added',
       responses: ++count,
     }));
-    mockSession.reconstruct.mockReturnValue({kind: 'need-more'});
+    mockSession.reconstruct.mockResolvedValue(NEED_MORE);
 
     const r = await startCeremony();
     for (let i = 0; i < 3; i++) {
@@ -364,18 +379,162 @@ describe('RecoverFromCircle', () => {
     expect(mockSetRecoveredWallet).not.toHaveBeenCalled();
   });
 
-  test('shows it is checking before it starts the check', async () => {
-    mockSession.addResponseQr.mockReturnValue({kind: 'added', responses: 2});
-    const r = await startCeremony();
+  async function startCheck(navigation = nav()) {
+    const held = heldCheck();
+    let count = 0;
+    mockSession.addResponseQr.mockImplementation(() => ({
+      kind: 'added',
+      responses: ++count,
+    }));
+    mockSession.reconstruct.mockReturnValueOnce(held.promise);
+    const r = await startCeremony(navigation);
     await press(button(r, "Scan a holder's response"));
-    await scanOnly('rrnrecover-resp:SHARE0');
+    await scan('rrnrecover-resp:SHARE0');
+    return {r, held, navigation};
+  }
+
+  test('says it is checking until the answer comes', async () => {
+    const {r, held} = await startCheck();
 
     expect(hasText(r, 'Checking your pieces')).toBe(true);
-    expect(mockSession.reconstruct).not.toHaveBeenCalled();
-
-    await letCheckRun();
-    expect(mockSession.reconstruct).toHaveBeenCalledTimes(1);
+    await held.finish(NEED_MORE);
     expect(hasText(r, 'Checking your pieces')).toBe(false);
+  });
+
+  test('start over during a check drops its result', async () => {
+    const {r, held, navigation} = await startCheck();
+
+    await press(button(r, 'Start over with a new request'));
+    expect(mockBegin).toHaveBeenCalledTimes(2);
+    await held.finish(recovered({address: 'rrn1lostidentity'}));
+
+    expect(mockSetRecoveredWallet).not.toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
+    expect(hasText(r, 'Show this to your holders')).toBe(true);
+  });
+
+  test('cancel during a check leaves, and a late result opens nothing', async () => {
+    const {r, held, navigation} = await startCheck();
+
+    await press(button(r, 'Cancel recovery'));
+    expect(navigation.goBack).toHaveBeenCalled();
+    await act(async () => r.unmount());
+    await held.finish(recovered({address: 'rrn1lostidentity'}));
+
+    expect(mockSetRecoveredWallet).not.toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['Keep going', 1],
+    ['Discard and leave', 0],
+  ])(
+    'a check that ends behind the leave question waits for the answer: %s',
+    async (choice, opened) => {
+      const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+      const {held, navigation} = await startCheck();
+      const wallet = {address: 'rrn1lostidentity'};
+      mockSession.reconstruct.mockResolvedValue(recovered(wallet));
+
+      await act(async () => {
+        lastPreventRemove()[1]({data: {action: {type: 'GO_BACK'}}});
+      });
+      await held.finish(recovered(wallet));
+      expect(mockSetRecoveredWallet).not.toHaveBeenCalled();
+      expect(navigation.navigate).not.toHaveBeenCalled();
+
+      const buttons = alertSpy.mock.calls[0][2] as any[];
+      await act(async () => buttons.find(b => b.text === choice).onPress?.());
+      await flush();
+
+      expect(mockSetRecoveredWallet).toHaveBeenCalledTimes(opened);
+      expect(navigation.navigate).toHaveBeenCalledTimes(opened);
+      alertSpy.mockRestore();
+    },
+  );
+
+  test('a piece counted while a check runs is checked too', async () => {
+    const held = heldCheck();
+    mockSession.addResponseQr
+      .mockReturnValueOnce({kind: 'added', responses: 1})
+      .mockReturnValueOnce({kind: 'added', responses: 2});
+    mockSession.reconstruct.mockReturnValueOnce(held.promise);
+    const r = await startCeremony();
+    await press(button(r, "Scan a holder's response"));
+    // A camera event already queued when the scanner closed.
+    const queued = mockOnScan!;
+    await scan('rrnrecover-resp:SHARE0');
+    await act(async () => queued('rrnrecover-resp:SHARE1'));
+    await flush();
+
+    expect(mockSession.reconstruct).toHaveBeenCalledTimes(2);
+  });
+
+  test('pieces left out are said once, before going on', async () => {
+    const wallet = {address: 'rrn1lostidentity'};
+    mockSession.addResponseQr.mockReturnValue({kind: 'added', responses: 3});
+    mockSession.reconstruct.mockResolvedValue(recovered(wallet, true));
+    const navigation = nav();
+    const r = await startCeremony(navigation);
+    await press(button(r, "Scan a holder's response"));
+    await scan('rrnrecover-resp:SHARE2');
+
+    expect(hasText(r, "You're back.")).toBe(true);
+    expect(
+      hasText(
+        r,
+        "Some pieces you scanned weren't used. A piece from an earlier circle looks the same as one that doesn't belong, so this isn't anyone's fault. If you've had more than one circle, give your current circle fresh pieces.",
+      ),
+    ).toBe(true);
+    expect(mockSetRecoveredWallet).not.toHaveBeenCalled();
+    expect(navigation.navigate).not.toHaveBeenCalled();
+    expect(lastPreventRemove()[0]).toBe(true);
+
+    await press(button(r, 'Continue'));
+
+    expect(mockSetRecoveredWallet).toHaveBeenCalledWith(wallet);
+    expect(navigation.navigate).toHaveBeenCalledWith('Passphrase');
+    expect(hasText(r, "weren't used")).toBe(false);
+    expect(lastPreventRemove()[0]).toBe(false);
+  });
+
+  test.each([2, 16])(
+    'a fault with %i pieces is not called a shortage, and can be tried again',
+    async responses => {
+      mockSession.addResponseQr.mockReturnValue({kind: 'added', responses});
+      mockSession.reconstruct.mockResolvedValueOnce({kind: 'fault'});
+      const r = await startCeremony();
+      await press(button(r, "Scan a holder's response"));
+      await scan('rrnrecover-resp:SHARE0');
+
+      expect(hasText(r, 'Something went wrong on this phone')).toBe(true);
+      expect(hasText(r, 'Still rebuilding')).toBe(false);
+      expect(hasText(r, 'This request is full')).toBe(false);
+
+      await press(button(r, 'Try again'));
+      expect(mockSession.reconstruct).toHaveBeenCalledTimes(2);
+      expect(hasText(r, 'Something went wrong')).toBe(false);
+    },
+  );
+
+  test('a request the core calls full is not called a different recovery', async () => {
+    mockSession.addResponseQr.mockReturnValue({kind: 'full'});
+    const r = await startCeremony();
+    await press(button(r, "Scan a holder's response"));
+    await scan('rrnrecover-resp:ONEMORE');
+
+    expect(hasText(r, 'This request is full')).toBe(true);
+    expect(hasText(r, 'different recovery')).toBe(false);
+  });
+
+  test('the limit is the one the core gives', async () => {
+    mockMaxResponses = 3;
+    mockSession.addResponseQr.mockReturnValue({kind: 'added', responses: 3});
+    const r = await startCeremony();
+    await press(button(r, "Scan a holder's response"));
+    await scan('rrnrecover-resp:SHARE2');
+
+    expect(hasText(r, 'It holds 3 pieces')).toBe(true);
   });
 
   test('a request holding 16 pieces says so and offers a fresh one', async () => {
@@ -395,7 +554,7 @@ describe('RecoverFromCircle', () => {
 
   test('start over mints a fresh ceremony', async () => {
     mockSession.addResponseQr.mockReturnValue({kind: 'added', responses: 1});
-    mockSession.reconstruct.mockReturnValue({kind: 'need-more'});
+    mockSession.reconstruct.mockResolvedValue(NEED_MORE);
     const r = await startCeremony();
     await press(button(r, "Scan a holder's response"));
     await scan('rrnrecover-resp:SHARE0');
@@ -431,7 +590,7 @@ describe('RecoverFromCircle', () => {
   test('leaving with pieces gathered confirms before discarding them', async () => {
     const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     mockSession.addResponseQr.mockReturnValue({kind: 'added', responses: 1});
-    mockSession.reconstruct.mockReturnValue({kind: 'need-more'});
+    mockSession.reconstruct.mockResolvedValue(NEED_MORE);
 
     const navigation = nav();
     const r = await startCeremony(navigation);
@@ -466,8 +625,8 @@ describe('RecoverFromCircle', () => {
       kind: 'added',
       responses: ++count,
     }));
-    mockSession.reconstruct.mockImplementation(() =>
-      count >= 3 ? {kind: 'recovered', wallet} : {kind: 'need-more'},
+    mockSession.reconstruct.mockImplementation(async () =>
+      count >= 3 ? recovered(wallet) : NEED_MORE,
     );
 
     const navigation = nav();

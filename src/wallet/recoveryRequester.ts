@@ -15,13 +15,17 @@
  * for this ceremony is rejected ({@link addResponseQr} → `wrong-ceremony`)
  * rather than mixed in, and {@link reconstruct} never returns a wrong key.
  */
-import {getRrnCryptoFfi, type RecoverySession as FfiRecoverySession} from '../crypto/ffi';
+import {
+  getRrnCryptoFfi,
+  RecoveryRefusal,
+  type RecoverySession as FfiRecoverySession,
+} from '../crypto/ffi';
 import {decodeResponseQr, encodeRequestQr} from './recoveryCeremony';
 import {Wallet} from './Wallet';
 
-/** The most responses one ceremony holds, as many as a split can have pieces.
- * Past it the core takes no more, and only a fresh ceremony can go on. */
-export const MAX_RESPONSES = 16;
+export function maxResponses(): number {
+  return getRrnCryptoFfi().maxRecoveryResponses();
+}
 
 /** The outcome of feeding a scanned QR to {@link RecoverySession.addResponseQr}. */
 export type AddResponseResult =
@@ -33,13 +37,18 @@ export type AddResponseResult =
   | {kind: 'not-a-response'}
   /** It decoded as a response, but for a *different* ceremony — it cannot be
    * opened with this session's ephemeral key. */
-  | {kind: 'wrong-ceremony'};
+  | {kind: 'wrong-ceremony'}
+  | {kind: 'full'};
 
 /** The outcome of {@link RecoverySession.reconstruct}. */
 export type ReconstructResult =
-  | {kind: 'recovered'; wallet: Wallet}
+  /** `leftOut` says that some responses took no part. It does not say whose
+   * fault that is: a piece from an earlier split looks like a false one. */
+  | {kind: 'recovered'; wallet: Wallet; leftOut: boolean}
   /** Not enough of the responses rebuild the target. */
-  | {kind: 'need-more'};
+  | {kind: 'need-more'}
+  /** The check itself failed, which says nothing about the pieces. */
+  | {kind: 'fault'};
 
 /**
  * A live reconstruction ceremony. Wraps the Rust {@link FfiRecoverySession}
@@ -76,8 +85,8 @@ export class RecoverySession {
 
   /**
    * Adds a scanned holder-response QR string, deduplicating a re-scan of the same
-   * share. Never throws — a QR that is not a valid response for this ceremony is
-   * reported, not raised.
+   * share. Never throws — a QR that is not a valid response for this ceremony, or
+   * one a full ceremony cannot take, is reported, not raised.
    */
   addResponseQr(value: string): AddResponseResult {
     const bytes = decodeResponseQr(value);
@@ -86,7 +95,10 @@ export class RecoverySession {
     }
     try {
       return {kind: 'added', responses: this.inner.addResponse(bytes)};
-    } catch {
+    } catch (error) {
+      if (error instanceof RecoveryRefusal && error.reason === 'full') {
+        return {kind: 'full'};
+      }
       // A response for another ceremony (or corrupt bytes) cannot be opened with
       // this session's ephemeral key.
       return {kind: 'wrong-ceremony'};
@@ -94,16 +106,23 @@ export class RecoverySession {
   }
 
   /**
-   * Rebuilds the wallet from the responses gathered so far, or reports
+   * Rebuilds the wallet from the responses held when called, or reports
    * `need-more` when not enough of them fit the target address — never a wrong
-   * key. It holds the calling thread: with many responses that do not fit, for
-   * long enough to be noticed.
+   * key. The search runs off the JS thread and cannot be stopped, so a caller
+   * that has moved on ignores the result.
    */
-  reconstruct(): ReconstructResult {
+  async reconstruct(): Promise<ReconstructResult> {
     try {
-      return {kind: 'recovered', wallet: Wallet.fromContents(this.inner.reconstruct())};
-    } catch {
-      return {kind: 'need-more'};
+      const {wallet, unusedResponses} = await this.inner.reconstructWithUnused();
+      return {
+        kind: 'recovered',
+        wallet: Wallet.fromContents(wallet),
+        leftOut: unusedResponses.length > 0,
+      };
+    } catch (error) {
+      return error instanceof RecoveryRefusal && error.reason === 'need-more'
+        ? {kind: 'need-more'}
+        : {kind: 'fault'};
     }
   }
 }
