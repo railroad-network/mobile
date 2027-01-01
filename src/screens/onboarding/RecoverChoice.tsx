@@ -15,9 +15,7 @@
  * choose biometrics, then join/re-pair — so the recovered identity is sealed
  * afresh here and the old device's secret is never carried over.
  *
- * Both rebuild the same key, and a station pairs by key. So the member is first
- * asked whether somebody else can open the old phone, and where they can,
- * neither way is offered.
+ * Both rebuild the same key, and a station pairs by key.
  *
  * The lock screen opens this too, for a wallet the phone will no longer release.
  * It then says what happened and offers no new identity.
@@ -37,10 +35,10 @@ export function RecoverChoice({
 }: OnboardingScreenProps<'RecoverChoice'>) {
   const theme = useTheme();
   const {replacing, setRecoveredWallet} = useOnboarding();
-  // A wallet this phone would not release has not left the member's hands.
-  const [oldPhone, setOldPhone] = useState<'unasked' | 'safe' | 'exposed'>(
-    replacing ? 'safe' : 'unasked',
-  );
+  const [answer, setAnswer] = useState<'nobody' | 'somebody'>();
+  // A wallet restored from the lock screen is on the phone in the member's hand.
+  const shown =
+    replacing || answer === 'nobody' ? 'ways' : answer === undefined ? 'question' : 'advice';
 
   // Bail out of recovery straight into fresh wallet creation, mirroring Welcome's
   // "Create my wallet": drop any identity an abandoned recovery attempt left in
@@ -63,7 +61,7 @@ export function RecoverChoice({
       <Heading level="headingMedium" style={{marginBottom: theme.spacing.sm}}>
         {replacing ? 'Restore this wallet' : 'Recover your identity'}
       </Heading>
-      {oldPhone === 'unasked' && (
+      {shown === 'question' && (
         <View style={{gap: theme.spacing.md}}>
           <Heading level="headingSmall">{copy.question}</Heading>
           <Text variant="body" color={theme.colors.textSecondary}>
@@ -72,16 +70,16 @@ export function RecoverChoice({
           <Text variant="body" color={theme.colors.textSecondary}>
             {copy.countsAsYes}
           </Text>
-          <Button variant="secondary" size="lg" fullWidth onPress={() => setOldPhone('safe')}>
+          <Button variant="secondary" size="lg" fullWidth onPress={() => setAnswer('nobody')}>
             {copy.nobody}
           </Button>
-          <Button variant="secondary" size="lg" fullWidth onPress={() => setOldPhone('exposed')}>
+          <Button variant="secondary" size="lg" fullWidth onPress={() => setAnswer('somebody')}>
             {copy.somebody}
           </Button>
         </View>
       )}
 
-      {oldPhone === 'exposed' && (
+      {shown === 'advice' && (
         <View style={{gap: theme.spacing.md}}>
           <Heading level="headingSmall">{copy.doNot}</Heading>
           {[copy.whyNot, copy.whatToDo, copy.whatStays].map(sentence => (
@@ -89,13 +87,13 @@ export function RecoverChoice({
               {sentence}
             </Text>
           ))}
-          <Button variant="ghost" size="md" fullWidth onPress={() => setOldPhone('unasked')}>
+          <Button variant="ghost" size="md" fullWidth onPress={() => setAnswer(undefined)}>
             {copy.back}
           </Button>
         </View>
       )}
 
-      {oldPhone === 'safe' && (
+      {shown === 'ways' && (
         <>
           <Text
             variant="body"

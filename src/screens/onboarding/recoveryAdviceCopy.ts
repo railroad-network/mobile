@@ -1,4 +1,3 @@
-/** The advice of the station runbook, section 4.3, as a member reads it. */
 export const recoveryAdviceCopy = {
   question: 'Could somebody else open your old phone?',
   stolen:
