@@ -14,6 +14,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Banner, Button, Field, ScreenHeader, Text} from '../../components';
 import {forgetWalletMemory} from '../../ledger/walletMemory';
+import {cleanMemberText, isolateMemberText} from '../../text/memberText';
 import {factoryReset} from '../../wallet/Wallet';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {useTheme} from '../../theme';
@@ -24,10 +25,12 @@ export function FactoryReset({route, navigation}: MainStackScreenProps<'FactoryR
   const insets = useSafeAreaInsets();
   const {refresh} = useWalletSession();
 
-  const nickname = route.params.nickname;
+  const {nickname} = route.params;
+  // What the sentence below shows is what has to be typed.
+  const expected = cleanMemberText(nickname);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
-  const confirmed = typed.trim() === nickname;
+  const confirmed = expected !== '' && cleanMemberText(typed) === expected;
 
   async function reset() {
     if (!confirmed || busy) return;
@@ -62,8 +65,11 @@ export function FactoryReset({route, navigation}: MainStackScreenProps<'FactoryR
       </Banner>
 
       <Text variant="body" color={theme.colors.textSecondary}>
-        Type your nickname <Text variant="mono" color={theme.colors.text}>{nickname}</Text> to
-        confirm.
+        Type your nickname{' '}
+        <Text variant="mono" color={theme.colors.text}>
+          {isolateMemberText(nickname)}
+        </Text>{' '}
+        to confirm.
       </Text>
       <Field
         label="Nickname"
@@ -71,7 +77,7 @@ export function FactoryReset({route, navigation}: MainStackScreenProps<'FactoryR
         onChangeText={setTyped}
         autoCapitalize="none"
         autoCorrect={false}
-        placeholder={nickname}
+        placeholder={expected}
       />
 
       <Button

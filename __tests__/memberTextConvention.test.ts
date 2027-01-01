@@ -23,8 +23,6 @@ const WAITING: Record<string, string[]> = {
   'screens/main/Contracts.tsx': ['row.listing_title'],
   'screens/main/CreateListing.tsx': ['form.description', 'form.title'],
   'screens/main/DisputeDetail.tsx': ['dispute.reason', 'r.statement', 'v.memo'],
-  // Not alone in a box: the member's own name inside the app's instruction.
-  'screens/main/FactoryReset.tsx': ['nickname'],
   'screens/main/GovProposalDetail.tsx': ['v.body', 'v.title'],
   'screens/main/Governance.tsx': [
     'charter.community_id',

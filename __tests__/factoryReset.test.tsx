@@ -29,13 +29,13 @@ function nav() {
 type Renderer = ReactTestRenderer.ReactTestRenderer;
 type Instance = ReactTestRenderer.ReactTestInstance;
 
-async function render(): Promise<Renderer> {
+async function render(nickname = 'asa_wren'): Promise<Renderer> {
   let r!: Renderer;
   await act(async () => {
     r = ReactTestRenderer.create(
       <SafeAreaProvider initialMetrics={metrics}>
         <ThemeProvider>
-          <FactoryReset navigation={nav()} route={{params: {nickname: 'asa_wren'}} as any} />
+          <FactoryReset navigation={nav()} route={{params: {nickname}} as any} />
         </ThemeProvider>
       </SafeAreaProvider>,
     );
@@ -64,6 +64,21 @@ test('the erase is blocked until the nickname matches', async () => {
   await type(field(r, 'Nickname'), 'wrong');
   await press(button(r, 'Erase this wallet'));
   expect(mockReset).not.toHaveBeenCalled();
+});
+
+test('a nickname cannot reorder the instruction, and is typed as it reads', async () => {
+  const r = await render('asa\u202E_wren ');
+  expect(textOf(r.root)).toContain('\u2068asa_wren\u2069');
+  expect(textOf(r.root)).not.toContain('\u202E');
+  await type(field(r, 'Nickname'), 'asa_wren');
+  await press(button(r, 'Erase this wallet'));
+  expect(mockReset).toHaveBeenCalled();
+});
+
+test('a nickname that draws as nothing does not open the gate by itself', async () => {
+  const r = await render('\u3164');
+  await press(button(r, 'Erase this wallet'));
+  expect(button(r, 'Erase this wallet').props.accessibilityState?.disabled).toBe(true);
 });
 
 test('typing the exact nickname erases and refreshes the session', async () => {
