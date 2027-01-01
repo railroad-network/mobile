@@ -92,7 +92,8 @@ const hasText = (text: string): boolean =>
 
 beforeEach(() => {
   jest.useFakeTimers();
-  queries = new QueryClient();
+  // A cleanup timer started after the fake clock is gone would hold Jest open.
+  queries = new QueryClient({defaultOptions: {queries: {gcTime: Infinity}}});
   mockWallet.address = BUYER;
   listing = {state: 'active', amount_centi: 400};
   band = 'Trusted';
