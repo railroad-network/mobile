@@ -26,6 +26,7 @@
 import {SecureStoreKeys} from '../crypto/constants';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {bytesToUtf8, utf8ToBytes} from '../crypto/utf8';
+import {serialQueue} from '../network/serialQueue';
 import type {StationEventKind} from '../network/StationClient';
 
 /** The event kinds a user can toggle a notification for today (live sources). */
@@ -131,38 +132,45 @@ async function persist(prefs: NotificationPrefs, store: SecureStore): Promise<vo
   });
 }
 
+// Every change rewrites the whole record, so changes take turns: one that read
+// it early would undo the others.
+const inTurn = serialQueue();
+
+function change(
+  edit: (prefs: NotificationPrefs) => Partial<NotificationPrefs>,
+  store: SecureStore,
+): Promise<NotificationPrefs> {
+  return inTurn(async () => {
+    const prefs = await getPrefs(store);
+    const next = {...prefs, ...edit(prefs)};
+    await persist(next, store);
+    return next;
+  });
+}
+
 /** Overwrites the master switch. */
-export async function setNotificationsEnabled(
+export function setNotificationsEnabled(
   enabled: boolean,
   store: SecureStore = getSecureStore(),
 ): Promise<NotificationPrefs> {
-  const prefs = await getPrefs(store);
-  const next = {...prefs, notificationsEnabled: enabled};
-  await persist(next, store);
-  return next;
+  return change(() => ({notificationsEnabled: enabled}), store);
 }
 
 /** Overwrites the background-sync opt-in. Provisioning the credential is separate. */
-export async function setBackgroundSyncEnabled(
+export function setBackgroundSyncEnabled(
   enabled: boolean,
   store: SecureStore = getSecureStore(),
 ): Promise<NotificationPrefs> {
-  const prefs = await getPrefs(store);
-  const next = {...prefs, backgroundSyncEnabled: enabled};
-  await persist(next, store);
-  return next;
+  return change(() => ({backgroundSyncEnabled: enabled}), store);
 }
 
 /** Sets the allow flag for one event kind. */
-export async function setKindEnabled(
+export function setKindEnabled(
   kind: StationEventKind,
   enabled: boolean,
   store: SecureStore = getSecureStore(),
 ): Promise<NotificationPrefs> {
-  const prefs = await getPrefs(store);
-  const next = {...prefs, kinds: {...prefs.kinds, [kind]: enabled}};
-  await persist(next, store);
-  return next;
+  return change(prefs => ({kinds: {...prefs.kinds, [kind]: enabled}}), store);
 }
 
 /** Forgets all preferences (factory reset). */
