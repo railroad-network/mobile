@@ -37,6 +37,7 @@ import {
   pointerLiteralSymbol,
   uniffiCreateFfiConverterString,
   uniffiCreateRecord,
+  uniffiRustCallAsync,
   uniffiTypeNameSymbol,
   variantOrdinalSymbol,
 } from '@ubjs/core';
@@ -203,6 +204,19 @@ export function isValidAddress(address: string): boolean {
       /*caller:*/ callStatus => {
         return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_func_is_valid_address(
           FfiConverterString.lower(address, nativeModule().rustbuffer_alloc),
+          callStatus,
+        );
+      },
+      /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+    ),
+  );
+}
+
+export function maxRecoveryResponses(): number {
+  return FfiConverterUInt32.lift(
+    uniffiCaller.rustCall(
+      /*caller:*/ callStatus => {
+        return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_func_max_recovery_responses(
           callStatus,
         );
       },
@@ -1082,6 +1096,990 @@ const FfiConverterTypeReceiptOutcome = (() => {
   return new FFIConverter();
 })();
 
+// Flat error type: CryptoError
+export enum CryptoError_Tags {
+  WrongLength = 'WrongLength',
+  InvalidEncoding = 'InvalidEncoding',
+  InvalidSignature = 'InvalidSignature',
+  InvalidAddress = 'InvalidAddress',
+  SealFailed = 'SealFailed',
+}
+export const CryptoError = (() => {
+  class WrongLength extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'CryptoError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 1;
+
+    readonly tag = CryptoError_Tags.WrongLength;
+
+    constructor(message: string) {
+      super('CryptoError', 'WrongLength', message);
+    }
+
+    static instanceOf(e: any): e is WrongLength {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 1;
+    }
+  }
+  class InvalidEncoding extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'CryptoError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 2;
+
+    readonly tag = CryptoError_Tags.InvalidEncoding;
+
+    constructor(message: string) {
+      super('CryptoError', 'InvalidEncoding', message);
+    }
+
+    static instanceOf(e: any): e is InvalidEncoding {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 2;
+    }
+  }
+  class InvalidSignature extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'CryptoError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 3;
+
+    readonly tag = CryptoError_Tags.InvalidSignature;
+
+    constructor(message: string) {
+      super('CryptoError', 'InvalidSignature', message);
+    }
+
+    static instanceOf(e: any): e is InvalidSignature {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 3;
+    }
+  }
+  class InvalidAddress extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'CryptoError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 4;
+
+    readonly tag = CryptoError_Tags.InvalidAddress;
+
+    constructor(message: string) {
+      super('CryptoError', 'InvalidAddress', message);
+    }
+
+    static instanceOf(e: any): e is InvalidAddress {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 4;
+    }
+  }
+  class SealFailed extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'CryptoError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 5;
+
+    readonly tag = CryptoError_Tags.SealFailed;
+
+    constructor(message: string) {
+      super('CryptoError', 'SealFailed', message);
+    }
+
+    static instanceOf(e: any): e is SealFailed {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 5;
+    }
+  }
+
+  // Utility function which does not rely on instanceof.
+  function instanceOf(e: any): e is CryptoError {
+    return (e as any)[uniffiTypeNameSymbol] === 'CryptoError';
+  }
+  return {
+    WrongLength,
+    InvalidEncoding,
+    InvalidSignature,
+    InvalidAddress,
+    SealFailed,
+    instanceOf,
+  };
+})();
+
+// Union type for CryptoError error type.
+export type CryptoError = InstanceType<
+  (typeof CryptoError)[
+    | 'WrongLength'
+    | 'InvalidEncoding'
+    | 'InvalidSignature'
+    | 'InvalidAddress'
+    | 'SealFailed']
+>;
+
+const FfiConverterTypeCryptoError = (() => {
+  const intConverter = FfiConverterInt32;
+  type TypeName = CryptoError;
+  class FfiConverter extends AbstractFfiConverterByteArray<TypeName> {
+    read(from: RustBuffer): TypeName {
+      switch (intConverter.read(from)) {
+        case 1:
+          return new CryptoError.WrongLength(FfiConverterString.read(from));
+
+        case 2:
+          return new CryptoError.InvalidEncoding(FfiConverterString.read(from));
+
+        case 3:
+          return new CryptoError.InvalidSignature(
+            FfiConverterString.read(from),
+          );
+
+        case 4:
+          return new CryptoError.InvalidAddress(FfiConverterString.read(from));
+
+        case 5:
+          return new CryptoError.SealFailed(FfiConverterString.read(from));
+
+        default:
+          throw new UniffiInternalError.UnexpectedEnumCase();
+      }
+    }
+    write(value: TypeName, into: RustBuffer): void {
+      const obj = value as any;
+      const index = obj[variantOrdinalSymbol] as number;
+      intConverter.write(index, into);
+    }
+    allocationSize(value: TypeName): number {
+      return intConverter.allocationSize(0);
+    }
+  }
+  return new FfiConverter();
+})();
+
+export interface SignatureLike {
+  toBytes(): ArrayBuffer;
+}
+/**
+ * @deprecated Use `SignatureLike` instead.
+ */
+export type SignatureInterface = SignatureLike;
+
+export class Signature extends UniffiAbstractObject implements SignatureLike {
+  readonly [uniffiTypeNameSymbol] = 'Signature';
+  readonly [destructorGuardSymbol]: UniffiGcObject;
+  readonly [pointerLiteralSymbol]: UniffiHandle;
+  // No primary constructor declared for this class.
+  private constructor(pointer: UniffiHandle) {
+    super();
+    this[pointerLiteralSymbol] = pointer;
+    this[destructorGuardSymbol] =
+      uniffiTypeSignatureObjectFactory.bless(pointer);
+  }
+
+  static fromBytes(data: ArrayBuffer): SignatureLike /*throws*/ {
+    return FfiConverterTypeSignature.lift(
+      uniffiCaller.rustCallWithError(
+        /*liftError:*/ FfiConverterTypeCryptoError.lift.bind(
+          FfiConverterTypeCryptoError,
+        ),
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_constructor_signature_from_bytes(
+            FfiConverterArrayBuffer.lower(
+              data,
+              nativeModule().rustbuffer_alloc,
+            ),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  toBytes(): ArrayBuffer {
+    return ((__rb: Uint8Array) => {
+      try {
+        return FfiConverterArrayBuffer.lift(__rb);
+      } finally {
+        nativeModule().rustbuffer_free(__rb);
+      }
+    })(
+      uniffiCaller.rustCall(
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_signature_to_bytes(
+            uniffiTypeSignatureObjectFactory.clonePointer(this),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  uniffiDestroy(): void {
+    const ptr = (this as any)[destructorGuardSymbol];
+    if (ptr !== undefined) {
+      const pointer = uniffiTypeSignatureObjectFactory.pointer(this);
+      uniffiTypeSignatureObjectFactory.freePointer(pointer);
+      uniffiTypeSignatureObjectFactory.unbless(ptr);
+      delete (this as any)[destructorGuardSymbol];
+    }
+  }
+
+  static instanceOf(obj_: any): obj_ is Signature {
+    return uniffiTypeSignatureObjectFactory.isConcreteType(obj_);
+  }
+}
+
+const uniffiTypeSignatureObjectFactory: UniffiObjectFactory<SignatureLike> =
+  (() => {
+    return {
+      create(pointer: UniffiHandle): SignatureLike {
+        const instance = Object.create(Signature.prototype);
+        instance[pointerLiteralSymbol] = pointer;
+        instance[destructorGuardSymbol] = this.bless(pointer);
+        instance[uniffiTypeNameSymbol] = 'Signature';
+        return instance;
+      },
+
+      bless(p: UniffiHandle): UniffiGcObject {
+        return uniffiCaller.rustCall(
+          /*caller:*/ status =>
+            nativeModule().ubrn_uniffi_internal_fn_method_signature_ffi__bless_pointer(
+              p,
+              status,
+            ),
+          /*liftString:*/ FfiConverterString.lift,
+        );
+      },
+
+      unbless(ptr_: UniffiGcObject) {
+        ptr_.markDestroyed();
+      },
+
+      pointer(obj_: SignatureLike): UniffiHandle {
+        if ((obj_ as any)[destructorGuardSymbol] === undefined) {
+          throw new UniffiInternalError.UnexpectedNullPointer();
+        }
+        return (obj_ as any)[pointerLiteralSymbol];
+      },
+
+      clonePointer(obj_: SignatureLike): UniffiHandle {
+        const pointer = this.pointer(obj_);
+        return uniffiCaller.rustCall(
+          /*caller:*/ callStatus =>
+            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_clone_signature(
+              pointer,
+              callStatus,
+            ),
+          /*liftString:*/ FfiConverterString.lift,
+        );
+      },
+
+      freePointer(pointer: UniffiHandle): void {
+        uniffiCaller.rustCall(
+          /*caller:*/ callStatus =>
+            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_free_signature(
+              pointer,
+              callStatus,
+            ),
+          /*liftString:*/ FfiConverterString.lift,
+        );
+      },
+
+      isConcreteType(obj_: any): obj_ is SignatureLike {
+        return (
+          obj_[destructorGuardSymbol] &&
+          obj_[uniffiTypeNameSymbol] === 'Signature'
+        );
+      },
+    };
+  })();
+const FfiConverterTypeSignature = new FfiConverterObject(
+  uniffiTypeSignatureObjectFactory,
+);
+
+export interface PublicKeyLike {
+  seal(plaintext: ArrayBuffer): /*throws*/ ArrayBuffer;
+  toAddress(): string;
+  toBytes(): ArrayBuffer;
+  verify(message: ArrayBuffer, signature: SignatureLike): boolean;
+}
+/**
+ * @deprecated Use `PublicKeyLike` instead.
+ */
+export type PublicKeyInterface = PublicKeyLike;
+
+export class PublicKey extends UniffiAbstractObject implements PublicKeyLike {
+  readonly [uniffiTypeNameSymbol] = 'PublicKey';
+  readonly [destructorGuardSymbol]: UniffiGcObject;
+  readonly [pointerLiteralSymbol]: UniffiHandle;
+  // No primary constructor declared for this class.
+  private constructor(pointer: UniffiHandle) {
+    super();
+    this[pointerLiteralSymbol] = pointer;
+    this[destructorGuardSymbol] =
+      uniffiTypePublicKeyObjectFactory.bless(pointer);
+  }
+
+  static fromAddress(address: string): PublicKeyLike /*throws*/ {
+    return FfiConverterTypePublicKey.lift(
+      uniffiCaller.rustCallWithError(
+        /*liftError:*/ FfiConverterTypeCryptoError.lift.bind(
+          FfiConverterTypeCryptoError,
+        ),
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_constructor_publickey_from_address(
+            FfiConverterString.lower(address, nativeModule().rustbuffer_alloc),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  static fromBytes(data: ArrayBuffer): PublicKeyLike /*throws*/ {
+    return FfiConverterTypePublicKey.lift(
+      uniffiCaller.rustCallWithError(
+        /*liftError:*/ FfiConverterTypeCryptoError.lift.bind(
+          FfiConverterTypeCryptoError,
+        ),
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_constructor_publickey_from_bytes(
+            FfiConverterArrayBuffer.lower(
+              data,
+              nativeModule().rustbuffer_alloc,
+            ),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  seal(plaintext: ArrayBuffer): ArrayBuffer /*throws*/ {
+    return ((__rb: Uint8Array) => {
+      try {
+        return FfiConverterArrayBuffer.lift(__rb);
+      } finally {
+        nativeModule().rustbuffer_free(__rb);
+      }
+    })(
+      uniffiCaller.rustCallWithError(
+        /*liftError:*/ FfiConverterTypeCryptoError.lift.bind(
+          FfiConverterTypeCryptoError,
+        ),
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_publickey_seal(
+            uniffiTypePublicKeyObjectFactory.clonePointer(this),
+            FfiConverterArrayBuffer.lower(
+              plaintext,
+              nativeModule().rustbuffer_alloc,
+            ),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  toAddress(): string {
+    return ((__rb: Uint8Array) => {
+      try {
+        return FfiConverterString.lift(__rb);
+      } finally {
+        nativeModule().rustbuffer_free(__rb);
+      }
+    })(
+      uniffiCaller.rustCall(
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_publickey_to_address(
+            uniffiTypePublicKeyObjectFactory.clonePointer(this),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  toBytes(): ArrayBuffer {
+    return ((__rb: Uint8Array) => {
+      try {
+        return FfiConverterArrayBuffer.lift(__rb);
+      } finally {
+        nativeModule().rustbuffer_free(__rb);
+      }
+    })(
+      uniffiCaller.rustCall(
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_publickey_to_bytes(
+            uniffiTypePublicKeyObjectFactory.clonePointer(this),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  verify(message: ArrayBuffer, signature: SignatureLike): boolean {
+    return FfiConverterBool.lift(
+      uniffiCaller.rustCall(
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_publickey_verify(
+            uniffiTypePublicKeyObjectFactory.clonePointer(this),
+            FfiConverterArrayBuffer.lower(
+              message,
+              nativeModule().rustbuffer_alloc,
+            ),
+            FfiConverterTypeSignature.lower(
+              signature,
+              nativeModule().rustbuffer_alloc,
+            ),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  uniffiDestroy(): void {
+    const ptr = (this as any)[destructorGuardSymbol];
+    if (ptr !== undefined) {
+      const pointer = uniffiTypePublicKeyObjectFactory.pointer(this);
+      uniffiTypePublicKeyObjectFactory.freePointer(pointer);
+      uniffiTypePublicKeyObjectFactory.unbless(ptr);
+      delete (this as any)[destructorGuardSymbol];
+    }
+  }
+
+  static instanceOf(obj_: any): obj_ is PublicKey {
+    return uniffiTypePublicKeyObjectFactory.isConcreteType(obj_);
+  }
+}
+
+const uniffiTypePublicKeyObjectFactory: UniffiObjectFactory<PublicKeyLike> =
+  (() => {
+    return {
+      create(pointer: UniffiHandle): PublicKeyLike {
+        const instance = Object.create(PublicKey.prototype);
+        instance[pointerLiteralSymbol] = pointer;
+        instance[destructorGuardSymbol] = this.bless(pointer);
+        instance[uniffiTypeNameSymbol] = 'PublicKey';
+        return instance;
+      },
+
+      bless(p: UniffiHandle): UniffiGcObject {
+        return uniffiCaller.rustCall(
+          /*caller:*/ status =>
+            nativeModule().ubrn_uniffi_internal_fn_method_publickey_ffi__bless_pointer(
+              p,
+              status,
+            ),
+          /*liftString:*/ FfiConverterString.lift,
+        );
+      },
+
+      unbless(ptr_: UniffiGcObject) {
+        ptr_.markDestroyed();
+      },
+
+      pointer(obj_: PublicKeyLike): UniffiHandle {
+        if ((obj_ as any)[destructorGuardSymbol] === undefined) {
+          throw new UniffiInternalError.UnexpectedNullPointer();
+        }
+        return (obj_ as any)[pointerLiteralSymbol];
+      },
+
+      clonePointer(obj_: PublicKeyLike): UniffiHandle {
+        const pointer = this.pointer(obj_);
+        return uniffiCaller.rustCall(
+          /*caller:*/ callStatus =>
+            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_clone_publickey(
+              pointer,
+              callStatus,
+            ),
+          /*liftString:*/ FfiConverterString.lift,
+        );
+      },
+
+      freePointer(pointer: UniffiHandle): void {
+        uniffiCaller.rustCall(
+          /*caller:*/ callStatus =>
+            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_free_publickey(
+              pointer,
+              callStatus,
+            ),
+          /*liftString:*/ FfiConverterString.lift,
+        );
+      },
+
+      isConcreteType(obj_: any): obj_ is PublicKeyLike {
+        return (
+          obj_[destructorGuardSymbol] &&
+          obj_[uniffiTypeNameSymbol] === 'PublicKey'
+        );
+      },
+    };
+  })();
+const FfiConverterTypePublicKey = new FfiConverterObject(
+  uniffiTypePublicKeyObjectFactory,
+);
+
+export interface KeypairLike {
+  open(sealedBox: ArrayBuffer): /*throws*/ ArrayBuffer;
+  publicKey(): PublicKeyLike;
+  sign(message: ArrayBuffer): SignatureLike;
+}
+/**
+ * @deprecated Use `KeypairLike` instead.
+ */
+export type KeypairInterface = KeypairLike;
+
+export class Keypair extends UniffiAbstractObject implements KeypairLike {
+  readonly [uniffiTypeNameSymbol] = 'Keypair';
+  readonly [destructorGuardSymbol]: UniffiGcObject;
+  readonly [pointerLiteralSymbol]: UniffiHandle;
+  // No primary constructor declared for this class.
+  private constructor(pointer: UniffiHandle) {
+    super();
+    this[pointerLiteralSymbol] = pointer;
+    this[destructorGuardSymbol] = uniffiTypeKeypairObjectFactory.bless(pointer);
+  }
+
+  static generate(): KeypairLike {
+    return FfiConverterTypeKeypair.lift(
+      uniffiCaller.rustCall(
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_constructor_keypair_generate(
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  open(sealedBox: ArrayBuffer): ArrayBuffer /*throws*/ {
+    return ((__rb: Uint8Array) => {
+      try {
+        return FfiConverterArrayBuffer.lift(__rb);
+      } finally {
+        nativeModule().rustbuffer_free(__rb);
+      }
+    })(
+      uniffiCaller.rustCallWithError(
+        /*liftError:*/ FfiConverterTypeCryptoError.lift.bind(
+          FfiConverterTypeCryptoError,
+        ),
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_keypair_open(
+            uniffiTypeKeypairObjectFactory.clonePointer(this),
+            FfiConverterArrayBuffer.lower(
+              sealedBox,
+              nativeModule().rustbuffer_alloc,
+            ),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  publicKey(): PublicKeyLike {
+    return FfiConverterTypePublicKey.lift(
+      uniffiCaller.rustCall(
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_keypair_public_key(
+            uniffiTypeKeypairObjectFactory.clonePointer(this),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  sign(message: ArrayBuffer): SignatureLike {
+    return FfiConverterTypeSignature.lift(
+      uniffiCaller.rustCall(
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_keypair_sign(
+            uniffiTypeKeypairObjectFactory.clonePointer(this),
+            FfiConverterArrayBuffer.lower(
+              message,
+              nativeModule().rustbuffer_alloc,
+            ),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  uniffiDestroy(): void {
+    const ptr = (this as any)[destructorGuardSymbol];
+    if (ptr !== undefined) {
+      const pointer = uniffiTypeKeypairObjectFactory.pointer(this);
+      uniffiTypeKeypairObjectFactory.freePointer(pointer);
+      uniffiTypeKeypairObjectFactory.unbless(ptr);
+      delete (this as any)[destructorGuardSymbol];
+    }
+  }
+
+  static instanceOf(obj_: any): obj_ is Keypair {
+    return uniffiTypeKeypairObjectFactory.isConcreteType(obj_);
+  }
+}
+
+const uniffiTypeKeypairObjectFactory: UniffiObjectFactory<KeypairLike> =
+  (() => {
+    return {
+      create(pointer: UniffiHandle): KeypairLike {
+        const instance = Object.create(Keypair.prototype);
+        instance[pointerLiteralSymbol] = pointer;
+        instance[destructorGuardSymbol] = this.bless(pointer);
+        instance[uniffiTypeNameSymbol] = 'Keypair';
+        return instance;
+      },
+
+      bless(p: UniffiHandle): UniffiGcObject {
+        return uniffiCaller.rustCall(
+          /*caller:*/ status =>
+            nativeModule().ubrn_uniffi_internal_fn_method_keypair_ffi__bless_pointer(
+              p,
+              status,
+            ),
+          /*liftString:*/ FfiConverterString.lift,
+        );
+      },
+
+      unbless(ptr_: UniffiGcObject) {
+        ptr_.markDestroyed();
+      },
+
+      pointer(obj_: KeypairLike): UniffiHandle {
+        if ((obj_ as any)[destructorGuardSymbol] === undefined) {
+          throw new UniffiInternalError.UnexpectedNullPointer();
+        }
+        return (obj_ as any)[pointerLiteralSymbol];
+      },
+
+      clonePointer(obj_: KeypairLike): UniffiHandle {
+        const pointer = this.pointer(obj_);
+        return uniffiCaller.rustCall(
+          /*caller:*/ callStatus =>
+            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_clone_keypair(
+              pointer,
+              callStatus,
+            ),
+          /*liftString:*/ FfiConverterString.lift,
+        );
+      },
+
+      freePointer(pointer: UniffiHandle): void {
+        uniffiCaller.rustCall(
+          /*caller:*/ callStatus =>
+            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_free_keypair(
+              pointer,
+              callStatus,
+            ),
+          /*liftString:*/ FfiConverterString.lift,
+        );
+      },
+
+      isConcreteType(obj_: any): obj_ is KeypairLike {
+        return (
+          obj_[destructorGuardSymbol] &&
+          obj_[uniffiTypeNameSymbol] === 'Keypair'
+        );
+      },
+    };
+  })();
+const FfiConverterTypeKeypair = new FfiConverterObject(
+  uniffiTypeKeypairObjectFactory,
+);
+
+export interface WalletContentsLike {
+  address(): string;
+  createdAt(): bigint;
+  keypair(): KeypairLike;
+  metadata(): Map<string, string>;
+  publicKey(): PublicKeyLike;
+}
+/**
+ * @deprecated Use `WalletContentsLike` instead.
+ */
+export type WalletContentsInterface = WalletContentsLike;
+
+export class WalletContents
+  extends UniffiAbstractObject
+  implements WalletContentsLike
+{
+  readonly [uniffiTypeNameSymbol] = 'WalletContents';
+  readonly [destructorGuardSymbol]: UniffiGcObject;
+  readonly [pointerLiteralSymbol]: UniffiHandle;
+  // No primary constructor declared for this class.
+  private constructor(pointer: UniffiHandle) {
+    super();
+    this[pointerLiteralSymbol] = pointer;
+    this[destructorGuardSymbol] =
+      uniffiTypeWalletContentsObjectFactory.bless(pointer);
+  }
+
+  static createNew(): WalletContentsLike {
+    return FfiConverterTypeWalletContents.lift(
+      uniffiCaller.rustCall(
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_constructor_walletcontents_create_new(
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  address(): string {
+    return ((__rb: Uint8Array) => {
+      try {
+        return FfiConverterString.lift(__rb);
+      } finally {
+        nativeModule().rustbuffer_free(__rb);
+      }
+    })(
+      uniffiCaller.rustCall(
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_walletcontents_address(
+            uniffiTypeWalletContentsObjectFactory.clonePointer(this),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  createdAt(): bigint {
+    return FfiConverterInt64.lift(
+      uniffiCaller.rustCall(
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_walletcontents_created_at(
+            uniffiTypeWalletContentsObjectFactory.clonePointer(this),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  keypair(): KeypairLike {
+    return FfiConverterTypeKeypair.lift(
+      uniffiCaller.rustCall(
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_walletcontents_keypair(
+            uniffiTypeWalletContentsObjectFactory.clonePointer(this),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  metadata(): Map<string, string> {
+    return ((__rb: Uint8Array) => {
+      try {
+        return FfiConverterMapStringString.lift(__rb);
+      } finally {
+        nativeModule().rustbuffer_free(__rb);
+      }
+    })(
+      uniffiCaller.rustCall(
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_walletcontents_metadata(
+            uniffiTypeWalletContentsObjectFactory.clonePointer(this),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  publicKey(): PublicKeyLike {
+    return FfiConverterTypePublicKey.lift(
+      uniffiCaller.rustCall(
+        /*caller:*/ callStatus => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_walletcontents_public_key(
+            uniffiTypeWalletContentsObjectFactory.clonePointer(this),
+            callStatus,
+          );
+        },
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+      ),
+    );
+  }
+
+  uniffiDestroy(): void {
+    const ptr = (this as any)[destructorGuardSymbol];
+    if (ptr !== undefined) {
+      const pointer = uniffiTypeWalletContentsObjectFactory.pointer(this);
+      uniffiTypeWalletContentsObjectFactory.freePointer(pointer);
+      uniffiTypeWalletContentsObjectFactory.unbless(ptr);
+      delete (this as any)[destructorGuardSymbol];
+    }
+  }
+
+  static instanceOf(obj_: any): obj_ is WalletContents {
+    return uniffiTypeWalletContentsObjectFactory.isConcreteType(obj_);
+  }
+}
+
+const uniffiTypeWalletContentsObjectFactory: UniffiObjectFactory<WalletContentsLike> =
+  (() => {
+    return {
+      create(pointer: UniffiHandle): WalletContentsLike {
+        const instance = Object.create(WalletContents.prototype);
+        instance[pointerLiteralSymbol] = pointer;
+        instance[destructorGuardSymbol] = this.bless(pointer);
+        instance[uniffiTypeNameSymbol] = 'WalletContents';
+        return instance;
+      },
+
+      bless(p: UniffiHandle): UniffiGcObject {
+        return uniffiCaller.rustCall(
+          /*caller:*/ status =>
+            nativeModule().ubrn_uniffi_internal_fn_method_walletcontents_ffi__bless_pointer(
+              p,
+              status,
+            ),
+          /*liftString:*/ FfiConverterString.lift,
+        );
+      },
+
+      unbless(ptr_: UniffiGcObject) {
+        ptr_.markDestroyed();
+      },
+
+      pointer(obj_: WalletContentsLike): UniffiHandle {
+        if ((obj_ as any)[destructorGuardSymbol] === undefined) {
+          throw new UniffiInternalError.UnexpectedNullPointer();
+        }
+        return (obj_ as any)[pointerLiteralSymbol];
+      },
+
+      clonePointer(obj_: WalletContentsLike): UniffiHandle {
+        const pointer = this.pointer(obj_);
+        return uniffiCaller.rustCall(
+          /*caller:*/ callStatus =>
+            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_clone_walletcontents(
+              pointer,
+              callStatus,
+            ),
+          /*liftString:*/ FfiConverterString.lift,
+        );
+      },
+
+      freePointer(pointer: UniffiHandle): void {
+        uniffiCaller.rustCall(
+          /*caller:*/ callStatus =>
+            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_free_walletcontents(
+              pointer,
+              callStatus,
+            ),
+          /*liftString:*/ FfiConverterString.lift,
+        );
+      },
+
+      isConcreteType(obj_: any): obj_ is WalletContentsLike {
+        return (
+          obj_[destructorGuardSymbol] &&
+          obj_[uniffiTypeNameSymbol] === 'WalletContents'
+        );
+      },
+    };
+  })();
+const FfiConverterTypeWalletContents = new FfiConverterObject(
+  uniffiTypeWalletContentsObjectFactory,
+);
+
+export type Reconstruction = {
+  wallet: WalletContentsLike;
+  unusedResponses: Array<number>;
+};
+
+/**
+ * Generated factory for {@link Reconstruction} record objects.
+ */
+export const Reconstruction = (() => {
+  const defaults = () => ({});
+  const create = (() => {
+    return uniffiCreateRecord<Reconstruction, ReturnType<typeof defaults>>(
+      defaults,
+    );
+  })();
+  return Object.freeze({
+    create,
+    new: create,
+    defaults: () => Object.freeze(defaults()) as Partial<Reconstruction>,
+  });
+})();
+
+const FfiConverterTypeReconstruction = (() => {
+  type TypeName = Reconstruction;
+  class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+    read(from: RustBuffer): TypeName {
+      return {
+        wallet: FfiConverterTypeWalletContents.read(from),
+        unusedResponses: FfiConverterSequenceUInt32.read(from),
+      };
+    }
+    write(value: TypeName, into: RustBuffer): void {
+      FfiConverterTypeWalletContents.write(value.wallet, into);
+      FfiConverterSequenceUInt32.write(value.unusedResponses, into);
+    }
+    allocationSize(value: TypeName): number {
+      return (
+        FfiConverterTypeWalletContents.allocationSize(value.wallet) +
+        FfiConverterSequenceUInt32.allocationSize(value.unusedResponses)
+      );
+    }
+  }
+  return new FFIConverter();
+})();
+
 export type RecoveryRequestInfo = {
   targetAddress: string;
   fingerprint: string;
@@ -1346,189 +2344,6 @@ const FfiConverterTypeCertError = (() => {
           return new CertError.StationSignatureInvalid(
             FfiConverterString.read(from),
           );
-
-        default:
-          throw new UniffiInternalError.UnexpectedEnumCase();
-      }
-    }
-    write(value: TypeName, into: RustBuffer): void {
-      const obj = value as any;
-      const index = obj[variantOrdinalSymbol] as number;
-      intConverter.write(index, into);
-    }
-    allocationSize(value: TypeName): number {
-      return intConverter.allocationSize(0);
-    }
-  }
-  return new FfiConverter();
-})();
-
-// Flat error type: CryptoError
-export enum CryptoError_Tags {
-  WrongLength = 'WrongLength',
-  InvalidEncoding = 'InvalidEncoding',
-  InvalidSignature = 'InvalidSignature',
-  InvalidAddress = 'InvalidAddress',
-  SealFailed = 'SealFailed',
-}
-export const CryptoError = (() => {
-  class WrongLength extends UniffiError {
-    /**
-     * @private
-     * This field is private and should not be used.
-     */
-    readonly [uniffiTypeNameSymbol]: string = 'CryptoError';
-    /**
-     * @private
-     * This field is private and should not be used.
-     */
-    readonly [variantOrdinalSymbol] = 1;
-
-    readonly tag = CryptoError_Tags.WrongLength;
-
-    constructor(message: string) {
-      super('CryptoError', 'WrongLength', message);
-    }
-
-    static instanceOf(e: any): e is WrongLength {
-      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 1;
-    }
-  }
-  class InvalidEncoding extends UniffiError {
-    /**
-     * @private
-     * This field is private and should not be used.
-     */
-    readonly [uniffiTypeNameSymbol]: string = 'CryptoError';
-    /**
-     * @private
-     * This field is private and should not be used.
-     */
-    readonly [variantOrdinalSymbol] = 2;
-
-    readonly tag = CryptoError_Tags.InvalidEncoding;
-
-    constructor(message: string) {
-      super('CryptoError', 'InvalidEncoding', message);
-    }
-
-    static instanceOf(e: any): e is InvalidEncoding {
-      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 2;
-    }
-  }
-  class InvalidSignature extends UniffiError {
-    /**
-     * @private
-     * This field is private and should not be used.
-     */
-    readonly [uniffiTypeNameSymbol]: string = 'CryptoError';
-    /**
-     * @private
-     * This field is private and should not be used.
-     */
-    readonly [variantOrdinalSymbol] = 3;
-
-    readonly tag = CryptoError_Tags.InvalidSignature;
-
-    constructor(message: string) {
-      super('CryptoError', 'InvalidSignature', message);
-    }
-
-    static instanceOf(e: any): e is InvalidSignature {
-      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 3;
-    }
-  }
-  class InvalidAddress extends UniffiError {
-    /**
-     * @private
-     * This field is private and should not be used.
-     */
-    readonly [uniffiTypeNameSymbol]: string = 'CryptoError';
-    /**
-     * @private
-     * This field is private and should not be used.
-     */
-    readonly [variantOrdinalSymbol] = 4;
-
-    readonly tag = CryptoError_Tags.InvalidAddress;
-
-    constructor(message: string) {
-      super('CryptoError', 'InvalidAddress', message);
-    }
-
-    static instanceOf(e: any): e is InvalidAddress {
-      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 4;
-    }
-  }
-  class SealFailed extends UniffiError {
-    /**
-     * @private
-     * This field is private and should not be used.
-     */
-    readonly [uniffiTypeNameSymbol]: string = 'CryptoError';
-    /**
-     * @private
-     * This field is private and should not be used.
-     */
-    readonly [variantOrdinalSymbol] = 5;
-
-    readonly tag = CryptoError_Tags.SealFailed;
-
-    constructor(message: string) {
-      super('CryptoError', 'SealFailed', message);
-    }
-
-    static instanceOf(e: any): e is SealFailed {
-      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 5;
-    }
-  }
-
-  // Utility function which does not rely on instanceof.
-  function instanceOf(e: any): e is CryptoError {
-    return (e as any)[uniffiTypeNameSymbol] === 'CryptoError';
-  }
-  return {
-    WrongLength,
-    InvalidEncoding,
-    InvalidSignature,
-    InvalidAddress,
-    SealFailed,
-    instanceOf,
-  };
-})();
-
-// Union type for CryptoError error type.
-export type CryptoError = InstanceType<
-  (typeof CryptoError)[
-    | 'WrongLength'
-    | 'InvalidEncoding'
-    | 'InvalidSignature'
-    | 'InvalidAddress'
-    | 'SealFailed']
->;
-
-const FfiConverterTypeCryptoError = (() => {
-  const intConverter = FfiConverterInt32;
-  type TypeName = CryptoError;
-  class FfiConverter extends AbstractFfiConverterByteArray<TypeName> {
-    read(from: RustBuffer): TypeName {
-      switch (intConverter.read(from)) {
-        case 1:
-          return new CryptoError.WrongLength(FfiConverterString.read(from));
-
-        case 2:
-          return new CryptoError.InvalidEncoding(FfiConverterString.read(from));
-
-        case 3:
-          return new CryptoError.InvalidSignature(
-            FfiConverterString.read(from),
-          );
-
-        case 4:
-          return new CryptoError.InvalidAddress(FfiConverterString.read(from));
-
-        case 5:
-          return new CryptoError.SealFailed(FfiConverterString.read(from));
 
         default:
           throw new UniffiInternalError.UnexpectedEnumCase();
@@ -2983,6 +3798,7 @@ export enum RecoveryError_Tags {
   AddressMismatch = 'AddressMismatch',
   NeedMoreResponses = 'NeedMoreResponses',
   Internal = 'Internal',
+  TooManyResponses = 'TooManyResponses',
 }
 export const RecoveryError = (() => {
   class TooManyHolders extends UniffiError {
@@ -3183,6 +3999,28 @@ export const RecoveryError = (() => {
       return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 9;
     }
   }
+  class TooManyResponses extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'RecoveryError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 10;
+
+    readonly tag = RecoveryError_Tags.TooManyResponses;
+
+    constructor(message: string) {
+      super('RecoveryError', 'TooManyResponses', message);
+    }
+
+    static instanceOf(e: any): e is TooManyResponses {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 10;
+    }
+  }
 
   // Utility function which does not rely on instanceof.
   function instanceOf(e: any): e is RecoveryError {
@@ -3198,6 +4036,7 @@ export const RecoveryError = (() => {
     AddressMismatch,
     NeedMoreResponses,
     Internal,
+    TooManyResponses,
     instanceOf,
   };
 })();
@@ -3213,7 +4052,8 @@ export type RecoveryError = InstanceType<
     | 'Corrupt'
     | 'AddressMismatch'
     | 'NeedMoreResponses'
-    | 'Internal']
+    | 'Internal'
+    | 'TooManyResponses']
 >;
 
 const FfiConverterTypeRecoveryError = (() => {
@@ -3260,6 +4100,11 @@ const FfiConverterTypeRecoveryError = (() => {
 
         case 9:
           return new RecoveryError.Internal(FfiConverterString.read(from));
+
+        case 10:
+          return new RecoveryError.TooManyResponses(
+            FfiConverterString.read(from),
+          );
 
         default:
           throw new UniffiInternalError.UnexpectedEnumCase();
@@ -3807,762 +4652,6 @@ const FfiConverterTypeWalletError = (() => {
   }
   return new FfiConverter();
 })();
-
-export interface SignatureLike {
-  toBytes(): ArrayBuffer;
-}
-/**
- * @deprecated Use `SignatureLike` instead.
- */
-export type SignatureInterface = SignatureLike;
-
-export class Signature extends UniffiAbstractObject implements SignatureLike {
-  readonly [uniffiTypeNameSymbol] = 'Signature';
-  readonly [destructorGuardSymbol]: UniffiGcObject;
-  readonly [pointerLiteralSymbol]: UniffiHandle;
-  // No primary constructor declared for this class.
-  private constructor(pointer: UniffiHandle) {
-    super();
-    this[pointerLiteralSymbol] = pointer;
-    this[destructorGuardSymbol] =
-      uniffiTypeSignatureObjectFactory.bless(pointer);
-  }
-
-  static fromBytes(data: ArrayBuffer): SignatureLike /*throws*/ {
-    return FfiConverterTypeSignature.lift(
-      uniffiCaller.rustCallWithError(
-        /*liftError:*/ FfiConverterTypeCryptoError.lift.bind(
-          FfiConverterTypeCryptoError,
-        ),
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_constructor_signature_from_bytes(
-            FfiConverterArrayBuffer.lower(
-              data,
-              nativeModule().rustbuffer_alloc,
-            ),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  toBytes(): ArrayBuffer {
-    return ((__rb: Uint8Array) => {
-      try {
-        return FfiConverterArrayBuffer.lift(__rb);
-      } finally {
-        nativeModule().rustbuffer_free(__rb);
-      }
-    })(
-      uniffiCaller.rustCall(
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_signature_to_bytes(
-            uniffiTypeSignatureObjectFactory.clonePointer(this),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  uniffiDestroy(): void {
-    const ptr = (this as any)[destructorGuardSymbol];
-    if (ptr !== undefined) {
-      const pointer = uniffiTypeSignatureObjectFactory.pointer(this);
-      uniffiTypeSignatureObjectFactory.freePointer(pointer);
-      uniffiTypeSignatureObjectFactory.unbless(ptr);
-      delete (this as any)[destructorGuardSymbol];
-    }
-  }
-
-  static instanceOf(obj_: any): obj_ is Signature {
-    return uniffiTypeSignatureObjectFactory.isConcreteType(obj_);
-  }
-}
-
-const uniffiTypeSignatureObjectFactory: UniffiObjectFactory<SignatureLike> =
-  (() => {
-    return {
-      create(pointer: UniffiHandle): SignatureLike {
-        const instance = Object.create(Signature.prototype);
-        instance[pointerLiteralSymbol] = pointer;
-        instance[destructorGuardSymbol] = this.bless(pointer);
-        instance[uniffiTypeNameSymbol] = 'Signature';
-        return instance;
-      },
-
-      bless(p: UniffiHandle): UniffiGcObject {
-        return uniffiCaller.rustCall(
-          /*caller:*/ status =>
-            nativeModule().ubrn_uniffi_internal_fn_method_signature_ffi__bless_pointer(
-              p,
-              status,
-            ),
-          /*liftString:*/ FfiConverterString.lift,
-        );
-      },
-
-      unbless(ptr_: UniffiGcObject) {
-        ptr_.markDestroyed();
-      },
-
-      pointer(obj_: SignatureLike): UniffiHandle {
-        if ((obj_ as any)[destructorGuardSymbol] === undefined) {
-          throw new UniffiInternalError.UnexpectedNullPointer();
-        }
-        return (obj_ as any)[pointerLiteralSymbol];
-      },
-
-      clonePointer(obj_: SignatureLike): UniffiHandle {
-        const pointer = this.pointer(obj_);
-        return uniffiCaller.rustCall(
-          /*caller:*/ callStatus =>
-            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_clone_signature(
-              pointer,
-              callStatus,
-            ),
-          /*liftString:*/ FfiConverterString.lift,
-        );
-      },
-
-      freePointer(pointer: UniffiHandle): void {
-        uniffiCaller.rustCall(
-          /*caller:*/ callStatus =>
-            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_free_signature(
-              pointer,
-              callStatus,
-            ),
-          /*liftString:*/ FfiConverterString.lift,
-        );
-      },
-
-      isConcreteType(obj_: any): obj_ is SignatureLike {
-        return (
-          obj_[destructorGuardSymbol] &&
-          obj_[uniffiTypeNameSymbol] === 'Signature'
-        );
-      },
-    };
-  })();
-const FfiConverterTypeSignature = new FfiConverterObject(
-  uniffiTypeSignatureObjectFactory,
-);
-
-export interface PublicKeyLike {
-  seal(plaintext: ArrayBuffer): /*throws*/ ArrayBuffer;
-  toAddress(): string;
-  toBytes(): ArrayBuffer;
-  verify(message: ArrayBuffer, signature: SignatureLike): boolean;
-}
-/**
- * @deprecated Use `PublicKeyLike` instead.
- */
-export type PublicKeyInterface = PublicKeyLike;
-
-export class PublicKey extends UniffiAbstractObject implements PublicKeyLike {
-  readonly [uniffiTypeNameSymbol] = 'PublicKey';
-  readonly [destructorGuardSymbol]: UniffiGcObject;
-  readonly [pointerLiteralSymbol]: UniffiHandle;
-  // No primary constructor declared for this class.
-  private constructor(pointer: UniffiHandle) {
-    super();
-    this[pointerLiteralSymbol] = pointer;
-    this[destructorGuardSymbol] =
-      uniffiTypePublicKeyObjectFactory.bless(pointer);
-  }
-
-  static fromAddress(address: string): PublicKeyLike /*throws*/ {
-    return FfiConverterTypePublicKey.lift(
-      uniffiCaller.rustCallWithError(
-        /*liftError:*/ FfiConverterTypeCryptoError.lift.bind(
-          FfiConverterTypeCryptoError,
-        ),
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_constructor_publickey_from_address(
-            FfiConverterString.lower(address, nativeModule().rustbuffer_alloc),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  static fromBytes(data: ArrayBuffer): PublicKeyLike /*throws*/ {
-    return FfiConverterTypePublicKey.lift(
-      uniffiCaller.rustCallWithError(
-        /*liftError:*/ FfiConverterTypeCryptoError.lift.bind(
-          FfiConverterTypeCryptoError,
-        ),
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_constructor_publickey_from_bytes(
-            FfiConverterArrayBuffer.lower(
-              data,
-              nativeModule().rustbuffer_alloc,
-            ),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  seal(plaintext: ArrayBuffer): ArrayBuffer /*throws*/ {
-    return ((__rb: Uint8Array) => {
-      try {
-        return FfiConverterArrayBuffer.lift(__rb);
-      } finally {
-        nativeModule().rustbuffer_free(__rb);
-      }
-    })(
-      uniffiCaller.rustCallWithError(
-        /*liftError:*/ FfiConverterTypeCryptoError.lift.bind(
-          FfiConverterTypeCryptoError,
-        ),
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_publickey_seal(
-            uniffiTypePublicKeyObjectFactory.clonePointer(this),
-            FfiConverterArrayBuffer.lower(
-              plaintext,
-              nativeModule().rustbuffer_alloc,
-            ),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  toAddress(): string {
-    return ((__rb: Uint8Array) => {
-      try {
-        return FfiConverterString.lift(__rb);
-      } finally {
-        nativeModule().rustbuffer_free(__rb);
-      }
-    })(
-      uniffiCaller.rustCall(
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_publickey_to_address(
-            uniffiTypePublicKeyObjectFactory.clonePointer(this),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  toBytes(): ArrayBuffer {
-    return ((__rb: Uint8Array) => {
-      try {
-        return FfiConverterArrayBuffer.lift(__rb);
-      } finally {
-        nativeModule().rustbuffer_free(__rb);
-      }
-    })(
-      uniffiCaller.rustCall(
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_publickey_to_bytes(
-            uniffiTypePublicKeyObjectFactory.clonePointer(this),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  verify(message: ArrayBuffer, signature: SignatureLike): boolean {
-    return FfiConverterBool.lift(
-      uniffiCaller.rustCall(
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_publickey_verify(
-            uniffiTypePublicKeyObjectFactory.clonePointer(this),
-            FfiConverterArrayBuffer.lower(
-              message,
-              nativeModule().rustbuffer_alloc,
-            ),
-            FfiConverterTypeSignature.lower(
-              signature,
-              nativeModule().rustbuffer_alloc,
-            ),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  uniffiDestroy(): void {
-    const ptr = (this as any)[destructorGuardSymbol];
-    if (ptr !== undefined) {
-      const pointer = uniffiTypePublicKeyObjectFactory.pointer(this);
-      uniffiTypePublicKeyObjectFactory.freePointer(pointer);
-      uniffiTypePublicKeyObjectFactory.unbless(ptr);
-      delete (this as any)[destructorGuardSymbol];
-    }
-  }
-
-  static instanceOf(obj_: any): obj_ is PublicKey {
-    return uniffiTypePublicKeyObjectFactory.isConcreteType(obj_);
-  }
-}
-
-const uniffiTypePublicKeyObjectFactory: UniffiObjectFactory<PublicKeyLike> =
-  (() => {
-    return {
-      create(pointer: UniffiHandle): PublicKeyLike {
-        const instance = Object.create(PublicKey.prototype);
-        instance[pointerLiteralSymbol] = pointer;
-        instance[destructorGuardSymbol] = this.bless(pointer);
-        instance[uniffiTypeNameSymbol] = 'PublicKey';
-        return instance;
-      },
-
-      bless(p: UniffiHandle): UniffiGcObject {
-        return uniffiCaller.rustCall(
-          /*caller:*/ status =>
-            nativeModule().ubrn_uniffi_internal_fn_method_publickey_ffi__bless_pointer(
-              p,
-              status,
-            ),
-          /*liftString:*/ FfiConverterString.lift,
-        );
-      },
-
-      unbless(ptr_: UniffiGcObject) {
-        ptr_.markDestroyed();
-      },
-
-      pointer(obj_: PublicKeyLike): UniffiHandle {
-        if ((obj_ as any)[destructorGuardSymbol] === undefined) {
-          throw new UniffiInternalError.UnexpectedNullPointer();
-        }
-        return (obj_ as any)[pointerLiteralSymbol];
-      },
-
-      clonePointer(obj_: PublicKeyLike): UniffiHandle {
-        const pointer = this.pointer(obj_);
-        return uniffiCaller.rustCall(
-          /*caller:*/ callStatus =>
-            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_clone_publickey(
-              pointer,
-              callStatus,
-            ),
-          /*liftString:*/ FfiConverterString.lift,
-        );
-      },
-
-      freePointer(pointer: UniffiHandle): void {
-        uniffiCaller.rustCall(
-          /*caller:*/ callStatus =>
-            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_free_publickey(
-              pointer,
-              callStatus,
-            ),
-          /*liftString:*/ FfiConverterString.lift,
-        );
-      },
-
-      isConcreteType(obj_: any): obj_ is PublicKeyLike {
-        return (
-          obj_[destructorGuardSymbol] &&
-          obj_[uniffiTypeNameSymbol] === 'PublicKey'
-        );
-      },
-    };
-  })();
-const FfiConverterTypePublicKey = new FfiConverterObject(
-  uniffiTypePublicKeyObjectFactory,
-);
-
-export interface KeypairLike {
-  open(sealedBox: ArrayBuffer): /*throws*/ ArrayBuffer;
-  publicKey(): PublicKeyLike;
-  sign(message: ArrayBuffer): SignatureLike;
-}
-/**
- * @deprecated Use `KeypairLike` instead.
- */
-export type KeypairInterface = KeypairLike;
-
-export class Keypair extends UniffiAbstractObject implements KeypairLike {
-  readonly [uniffiTypeNameSymbol] = 'Keypair';
-  readonly [destructorGuardSymbol]: UniffiGcObject;
-  readonly [pointerLiteralSymbol]: UniffiHandle;
-  // No primary constructor declared for this class.
-  private constructor(pointer: UniffiHandle) {
-    super();
-    this[pointerLiteralSymbol] = pointer;
-    this[destructorGuardSymbol] = uniffiTypeKeypairObjectFactory.bless(pointer);
-  }
-
-  static generate(): KeypairLike {
-    return FfiConverterTypeKeypair.lift(
-      uniffiCaller.rustCall(
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_constructor_keypair_generate(
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  open(sealedBox: ArrayBuffer): ArrayBuffer /*throws*/ {
-    return ((__rb: Uint8Array) => {
-      try {
-        return FfiConverterArrayBuffer.lift(__rb);
-      } finally {
-        nativeModule().rustbuffer_free(__rb);
-      }
-    })(
-      uniffiCaller.rustCallWithError(
-        /*liftError:*/ FfiConverterTypeCryptoError.lift.bind(
-          FfiConverterTypeCryptoError,
-        ),
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_keypair_open(
-            uniffiTypeKeypairObjectFactory.clonePointer(this),
-            FfiConverterArrayBuffer.lower(
-              sealedBox,
-              nativeModule().rustbuffer_alloc,
-            ),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  publicKey(): PublicKeyLike {
-    return FfiConverterTypePublicKey.lift(
-      uniffiCaller.rustCall(
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_keypair_public_key(
-            uniffiTypeKeypairObjectFactory.clonePointer(this),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  sign(message: ArrayBuffer): SignatureLike {
-    return FfiConverterTypeSignature.lift(
-      uniffiCaller.rustCall(
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_keypair_sign(
-            uniffiTypeKeypairObjectFactory.clonePointer(this),
-            FfiConverterArrayBuffer.lower(
-              message,
-              nativeModule().rustbuffer_alloc,
-            ),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  uniffiDestroy(): void {
-    const ptr = (this as any)[destructorGuardSymbol];
-    if (ptr !== undefined) {
-      const pointer = uniffiTypeKeypairObjectFactory.pointer(this);
-      uniffiTypeKeypairObjectFactory.freePointer(pointer);
-      uniffiTypeKeypairObjectFactory.unbless(ptr);
-      delete (this as any)[destructorGuardSymbol];
-    }
-  }
-
-  static instanceOf(obj_: any): obj_ is Keypair {
-    return uniffiTypeKeypairObjectFactory.isConcreteType(obj_);
-  }
-}
-
-const uniffiTypeKeypairObjectFactory: UniffiObjectFactory<KeypairLike> =
-  (() => {
-    return {
-      create(pointer: UniffiHandle): KeypairLike {
-        const instance = Object.create(Keypair.prototype);
-        instance[pointerLiteralSymbol] = pointer;
-        instance[destructorGuardSymbol] = this.bless(pointer);
-        instance[uniffiTypeNameSymbol] = 'Keypair';
-        return instance;
-      },
-
-      bless(p: UniffiHandle): UniffiGcObject {
-        return uniffiCaller.rustCall(
-          /*caller:*/ status =>
-            nativeModule().ubrn_uniffi_internal_fn_method_keypair_ffi__bless_pointer(
-              p,
-              status,
-            ),
-          /*liftString:*/ FfiConverterString.lift,
-        );
-      },
-
-      unbless(ptr_: UniffiGcObject) {
-        ptr_.markDestroyed();
-      },
-
-      pointer(obj_: KeypairLike): UniffiHandle {
-        if ((obj_ as any)[destructorGuardSymbol] === undefined) {
-          throw new UniffiInternalError.UnexpectedNullPointer();
-        }
-        return (obj_ as any)[pointerLiteralSymbol];
-      },
-
-      clonePointer(obj_: KeypairLike): UniffiHandle {
-        const pointer = this.pointer(obj_);
-        return uniffiCaller.rustCall(
-          /*caller:*/ callStatus =>
-            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_clone_keypair(
-              pointer,
-              callStatus,
-            ),
-          /*liftString:*/ FfiConverterString.lift,
-        );
-      },
-
-      freePointer(pointer: UniffiHandle): void {
-        uniffiCaller.rustCall(
-          /*caller:*/ callStatus =>
-            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_free_keypair(
-              pointer,
-              callStatus,
-            ),
-          /*liftString:*/ FfiConverterString.lift,
-        );
-      },
-
-      isConcreteType(obj_: any): obj_ is KeypairLike {
-        return (
-          obj_[destructorGuardSymbol] &&
-          obj_[uniffiTypeNameSymbol] === 'Keypair'
-        );
-      },
-    };
-  })();
-const FfiConverterTypeKeypair = new FfiConverterObject(
-  uniffiTypeKeypairObjectFactory,
-);
-
-export interface WalletContentsLike {
-  address(): string;
-  createdAt(): bigint;
-  keypair(): KeypairLike;
-  metadata(): Map<string, string>;
-  publicKey(): PublicKeyLike;
-}
-/**
- * @deprecated Use `WalletContentsLike` instead.
- */
-export type WalletContentsInterface = WalletContentsLike;
-
-export class WalletContents
-  extends UniffiAbstractObject
-  implements WalletContentsLike
-{
-  readonly [uniffiTypeNameSymbol] = 'WalletContents';
-  readonly [destructorGuardSymbol]: UniffiGcObject;
-  readonly [pointerLiteralSymbol]: UniffiHandle;
-  // No primary constructor declared for this class.
-  private constructor(pointer: UniffiHandle) {
-    super();
-    this[pointerLiteralSymbol] = pointer;
-    this[destructorGuardSymbol] =
-      uniffiTypeWalletContentsObjectFactory.bless(pointer);
-  }
-
-  static createNew(): WalletContentsLike {
-    return FfiConverterTypeWalletContents.lift(
-      uniffiCaller.rustCall(
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_constructor_walletcontents_create_new(
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  address(): string {
-    return ((__rb: Uint8Array) => {
-      try {
-        return FfiConverterString.lift(__rb);
-      } finally {
-        nativeModule().rustbuffer_free(__rb);
-      }
-    })(
-      uniffiCaller.rustCall(
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_walletcontents_address(
-            uniffiTypeWalletContentsObjectFactory.clonePointer(this),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  createdAt(): bigint {
-    return FfiConverterInt64.lift(
-      uniffiCaller.rustCall(
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_walletcontents_created_at(
-            uniffiTypeWalletContentsObjectFactory.clonePointer(this),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  keypair(): KeypairLike {
-    return FfiConverterTypeKeypair.lift(
-      uniffiCaller.rustCall(
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_walletcontents_keypair(
-            uniffiTypeWalletContentsObjectFactory.clonePointer(this),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  metadata(): Map<string, string> {
-    return ((__rb: Uint8Array) => {
-      try {
-        return FfiConverterMapStringString.lift(__rb);
-      } finally {
-        nativeModule().rustbuffer_free(__rb);
-      }
-    })(
-      uniffiCaller.rustCall(
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_walletcontents_metadata(
-            uniffiTypeWalletContentsObjectFactory.clonePointer(this),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  publicKey(): PublicKeyLike {
-    return FfiConverterTypePublicKey.lift(
-      uniffiCaller.rustCall(
-        /*caller:*/ callStatus => {
-          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_walletcontents_public_key(
-            uniffiTypeWalletContentsObjectFactory.clonePointer(this),
-            callStatus,
-          );
-        },
-        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
-      ),
-    );
-  }
-
-  uniffiDestroy(): void {
-    const ptr = (this as any)[destructorGuardSymbol];
-    if (ptr !== undefined) {
-      const pointer = uniffiTypeWalletContentsObjectFactory.pointer(this);
-      uniffiTypeWalletContentsObjectFactory.freePointer(pointer);
-      uniffiTypeWalletContentsObjectFactory.unbless(ptr);
-      delete (this as any)[destructorGuardSymbol];
-    }
-  }
-
-  static instanceOf(obj_: any): obj_ is WalletContents {
-    return uniffiTypeWalletContentsObjectFactory.isConcreteType(obj_);
-  }
-}
-
-const uniffiTypeWalletContentsObjectFactory: UniffiObjectFactory<WalletContentsLike> =
-  (() => {
-    return {
-      create(pointer: UniffiHandle): WalletContentsLike {
-        const instance = Object.create(WalletContents.prototype);
-        instance[pointerLiteralSymbol] = pointer;
-        instance[destructorGuardSymbol] = this.bless(pointer);
-        instance[uniffiTypeNameSymbol] = 'WalletContents';
-        return instance;
-      },
-
-      bless(p: UniffiHandle): UniffiGcObject {
-        return uniffiCaller.rustCall(
-          /*caller:*/ status =>
-            nativeModule().ubrn_uniffi_internal_fn_method_walletcontents_ffi__bless_pointer(
-              p,
-              status,
-            ),
-          /*liftString:*/ FfiConverterString.lift,
-        );
-      },
-
-      unbless(ptr_: UniffiGcObject) {
-        ptr_.markDestroyed();
-      },
-
-      pointer(obj_: WalletContentsLike): UniffiHandle {
-        if ((obj_ as any)[destructorGuardSymbol] === undefined) {
-          throw new UniffiInternalError.UnexpectedNullPointer();
-        }
-        return (obj_ as any)[pointerLiteralSymbol];
-      },
-
-      clonePointer(obj_: WalletContentsLike): UniffiHandle {
-        const pointer = this.pointer(obj_);
-        return uniffiCaller.rustCall(
-          /*caller:*/ callStatus =>
-            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_clone_walletcontents(
-              pointer,
-              callStatus,
-            ),
-          /*liftString:*/ FfiConverterString.lift,
-        );
-      },
-
-      freePointer(pointer: UniffiHandle): void {
-        uniffiCaller.rustCall(
-          /*caller:*/ callStatus =>
-            nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_free_walletcontents(
-              pointer,
-              callStatus,
-            ),
-          /*liftString:*/ FfiConverterString.lift,
-        );
-      },
-
-      isConcreteType(obj_: any): obj_ is WalletContentsLike {
-        return (
-          obj_[destructorGuardSymbol] &&
-          obj_[uniffiTypeNameSymbol] === 'WalletContents'
-        );
-      },
-    };
-  })();
-const FfiConverterTypeWalletContents = new FfiConverterObject(
-  uniffiTypeWalletContentsObjectFactory,
-);
 
 export interface EncryptedWalletLike {
   decrypt(passphrase: string): /*throws*/ WalletContentsLike;
@@ -5125,6 +5214,9 @@ export interface RecoverySessionLike {
   addResponse(responsePayload: ArrayBuffer): /*throws*/ number;
   fingerprint(): string;
   reconstruct(): /*throws*/ WalletContentsLike;
+  reconstructWithUnused(asyncOpts_?: {
+    signal: AbortSignal;
+  }): /*throws*/ Promise<Reconstruction>;
   requestPayload(): ArrayBuffer;
   responses(): number;
 }
@@ -5218,6 +5310,48 @@ export class RecoverySession
         /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
       ),
     );
+  }
+
+  async reconstructWithUnused(asyncOpts_?: {
+    signal: AbortSignal;
+  }): Promise<Reconstruction> /*throws*/ {
+    const __stack = uniffiIsDebug ? new Error().stack : undefined;
+    try {
+      return await uniffiRustCallAsync(
+        /*rustCaller:*/ uniffiCaller,
+        /*rustFutureFunc:*/ () => {
+          return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_method_recoverysession_reconstruct_with_unused(
+            uniffiTypeRecoverySessionObjectFactory.clonePointer(this),
+          );
+        },
+        /*pollFunc:*/ nativeModule()
+          .ubrn_ffi_rrn_mobile_ffi_rust_future_poll_rust_buffer,
+        /*cancelFunc:*/ nativeModule()
+          .ubrn_ffi_rrn_mobile_ffi_rust_future_cancel_rust_buffer,
+        /*completeFunc:*/ nativeModule()
+          .ubrn_ffi_rrn_mobile_ffi_rust_future_complete_rust_buffer,
+        /*freeFunc:*/ nativeModule()
+          .ubrn_ffi_rrn_mobile_ffi_rust_future_free_rust_buffer,
+        // Async returns always go through the JS-side converter: the
+        // FFI symbol returns the future handle (u64), and the user-level
+        // RustBuffer comes back via the shared `rust_future_complete_*`
+        // export. The bytes the runtime hands back must be deserialized
+        // here using the per-callable return-type converter.
+        /*liftFunc:*/ FfiConverterTypeReconstruction.lift.bind(
+          FfiConverterTypeReconstruction,
+        ),
+        /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+        /*asyncOpts:*/ asyncOpts_,
+        /*errorHandler:*/ FfiConverterTypeRecoveryError.lift.bind(
+          FfiConverterTypeRecoveryError,
+        ),
+      );
+    } catch (__error: any) {
+      if (uniffiIsDebug && __error instanceof Error) {
+        __error.stack = __stack;
+      }
+      throw __error;
+    }
   }
 
   requestPayload(): ArrayBuffer {
@@ -5351,15 +5485,18 @@ const FfiConverterOptionalString = new FfiConverterOptional(FfiConverterString);
 // FfiConverter for bigint | undefined
 const FfiConverterOptionalUInt64 = new FfiConverterOptional(FfiConverterUInt64);
 
-// FfiConverter for Array<EquivocationEvidence>
-const FfiConverterSequenceTypeEquivocationEvidence = new FfiConverterArray(
-  FfiConverterTypeEquivocationEvidence,
-);
-
 // FfiConverter for Map<string, string>
 const FfiConverterMapStringString = new FfiConverterMap(
   FfiConverterString,
   FfiConverterString,
+);
+
+// FfiConverter for Array<number>
+const FfiConverterSequenceUInt32 = new FfiConverterArray(FfiConverterUInt32);
+
+// FfiConverter for Array<EquivocationEvidence>
+const FfiConverterSequenceTypeEquivocationEvidence = new FfiConverterArray(
+  FfiConverterTypeEquivocationEvidence,
 );
 
 // FfiConverter for Array<ArrayBuffer>
@@ -5448,6 +5585,14 @@ function uniffiEnsureInitialized() {
   ) {
     throw new UniffiInternalError.ApiChecksumMismatch(
       'uniffi_rrn_mobile_ffi_checksum_func_is_valid_address',
+    );
+  }
+  if (
+    nativeModule().ubrn_uniffi_rrn_mobile_ffi_checksum_func_max_recovery_responses() !==
+    55325
+  ) {
+    throw new UniffiInternalError.ApiChecksumMismatch(
+      'uniffi_rrn_mobile_ffi_checksum_func_max_recovery_responses',
     );
   }
   if (
@@ -5771,6 +5916,14 @@ function uniffiEnsureInitialized() {
     );
   }
   if (
+    nativeModule().ubrn_uniffi_rrn_mobile_ffi_checksum_method_recoverysession_reconstruct_with_unused() !==
+    27974
+  ) {
+    throw new UniffiInternalError.ApiChecksumMismatch(
+      'uniffi_rrn_mobile_ffi_checksum_method_recoverysession_reconstruct_with_unused',
+    );
+  }
+  if (
     nativeModule().ubrn_uniffi_rrn_mobile_ffi_checksum_method_recoverysession_request_payload() !==
     19155
   ) {
@@ -5869,6 +6022,7 @@ export default Object.freeze({
     FfiConverterTypePayloadError,
     FfiConverterTypePublicKey,
     FfiConverterTypeReceiptOutcome,
+    FfiConverterTypeReconstruction,
     FfiConverterTypeRecordError,
     FfiConverterTypeRecoveryError,
     FfiConverterTypeRecoveryPackage,

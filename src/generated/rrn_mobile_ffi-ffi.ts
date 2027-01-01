@@ -257,6 +257,9 @@ interface NativeModuleInterface {
     address: Uint8Array,
     uniffi_out_err: UniffiRustCallStatus,
   ): number;
+  ubrn_uniffi_rrn_mobile_ffi_fn_func_max_recovery_responses(
+    uniffi_out_err: UniffiRustCallStatus,
+  ): number;
   ubrn_uniffi_rrn_mobile_ffi_fn_func_offline_spend_verify(
     certEnvelope: Uint8Array,
     proposalEnvelope: Uint8Array,
@@ -462,6 +465,9 @@ interface NativeModuleInterface {
     uniffiSelf: bigint,
     uniffi_out_err: UniffiRustCallStatus,
   ): bigint;
+  ubrn_uniffi_rrn_mobile_ffi_fn_method_recoverysession_reconstruct_with_unused(
+    uniffiSelf: bigint,
+  ): bigint;
   ubrn_uniffi_rrn_mobile_ffi_fn_method_recoverysession_request_payload(
     uniffiSelf: bigint,
     uniffi_out_err: UniffiRustCallStatus,
@@ -508,6 +514,7 @@ interface NativeModuleInterface {
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_certificate_parse(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_certificate_request_sign(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_is_valid_address(): number;
+  ubrn_uniffi_rrn_mobile_ffi_checksum_func_max_recovery_responses(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_offline_spend_verify(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_outbox_next_entry(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_pairing_code(): number;
@@ -548,6 +555,7 @@ interface NativeModuleInterface {
   ubrn_uniffi_rrn_mobile_ffi_checksum_method_recoverysession_add_response(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_method_recoverysession_fingerprint(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_method_recoverysession_reconstruct(): number;
+  ubrn_uniffi_rrn_mobile_ffi_checksum_method_recoverysession_reconstruct_with_unused(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_method_recoverysession_request_payload(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_method_recoverysession_responses(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_constructor_signature_from_bytes(): number;
