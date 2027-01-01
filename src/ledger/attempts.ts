@@ -369,7 +369,9 @@ export async function confirmOnce(
   ).catch(e => {
     // Turned away. The station admits one confirmation per proposal, so the next
     // press can start over, with its read.
-    unansweredByProposal.delete(v.id);
+    if (!dropped()) {
+      unansweredByProposal.delete(v.id);
+    }
     throw e;
   });
   if (dropped()) {

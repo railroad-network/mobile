@@ -15,7 +15,12 @@ import type {KeychainModel} from '../__mocks__/keychainModel';
 import App from '../src/App';
 import {bytesToBase64} from '../src/crypto/base64';
 import {getRrnCryptoFfi} from '../src/crypto/ffi';
-import {confirmOnce, hasUnansweredPayment, isConfirmationUnanswered} from '../src/ledger/attempts';
+import {
+  clearAttempts,
+  confirmOnce,
+  hasUnansweredPayment,
+  isConfirmationUnanswered,
+} from '../src/ledger/attempts';
 import {getOutbox} from '../src/ledger/outbox';
 import {StationClientError, type StationClient} from '../src/network/StationClient';
 import type {VerifiedProposal} from '../src/wallet/verifiedRecord';
@@ -532,6 +537,27 @@ describe('what the replaced wallet had not heard back about', () => {
     expect(isConfirmationUnanswered('p1')).toBe(false);
     await expect(confirm(NEW_PASS, owner.address)).rejects.toThrow();
     expect(mockStation.submitted).toHaveLength(1);
+  });
+
+  test('a dropped confirmation that is turned away leaves a newer one in place', async () => {
+    const owner = await member();
+    let turnAway!: () => void;
+    mockStation.reply = new Promise<void>((_, reject) => {
+      turnAway = () => reject(new StationClientError('unauthenticated', 'Not paired', undefined, null, 403));
+    });
+    const dropped = confirm(PASS, owner.address).catch(() => {});
+    await settle();
+    expect(mockStation.submitted).toHaveLength(1);
+
+    clearAttempts();
+    mockStation.confirmations.clear();
+    mockStation.reply = Promise.resolve();
+    mockStation.loseReplies = 1;
+    await confirm(PASS, owner.address);
+    await act(async () => turnAway());
+    await dropped;
+
+    expect(isConfirmationUnanswered('p1')).toBe(true);
   });
 
   test('a confirmation answered after another identity took over leaves nothing', async () => {
