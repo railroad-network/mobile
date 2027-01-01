@@ -129,6 +129,7 @@ function ContractBody({
 }) {
   const metrics = Object.entries(contract.performance_metrics);
   const totalPeriods = contract.periods_charged + contract.periods_remaining;
+  const endable = contract.state === 'active' || contract.may_leave_at_once !== undefined;
 
   return (
     <>
@@ -197,8 +198,7 @@ function ContractBody({
 
       {/* A second termination is refused, except from a party who may leave at
           once, and an ended contract is done. */}
-      {(contract.state === 'active' || contract.may_leave_at_once !== undefined) &&
-        mineRole !== null && (
+      {endable && mineRole !== null && (
         <TerminateAction theme={theme} contract={contract} mineRole={mineRole} />
       )}
     </>
