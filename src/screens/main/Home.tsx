@@ -11,7 +11,7 @@
  * that the design system's Home also shows are out of scope here (later
  * milestones / T1.2.6).
  */
-import {useCallback, useState} from 'react';
+import {useCallback, useState, useSyncExternalStore} from 'react';
 import {Pressable, RefreshControl, ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {useFocusEffect} from '@react-navigation/native';
@@ -27,10 +27,13 @@ import {
   Text,
 } from '../../components';
 import {
+  dismissUnseenPayments,
   isExpired,
   paymentRole,
   shortAddress,
   stateBadge,
+  subscribeUnseenPayments,
+  unseenPayments,
   useActivity,
   useBalance,
   useConnectivity,
@@ -43,7 +46,7 @@ import {
 import {useActiveStation} from '../../network/useStation';
 import {ActivityText, activityLabel} from './ActivityText';
 import {ChooseStationBanner} from './ChooseStationBanner';
-import {offlineSentence} from '../../errors/copy';
+import {offlineSentence, unseenPayment} from '../../errors/copy';
 import {loadRecoveryConfig} from '../../wallet/recoveryConfig';
 import {useVouchNicknames} from '../../wallet/useVouchNicknames';
 import type {VouchNicknames} from '../../wallet/vouchNicknames';
@@ -52,6 +55,29 @@ import type {MainTabScreenProps} from '../../navigation/types';
 
 /** How many recent transactions the home shows before "See all". */
 const RECENT_LIMIT = 5;
+
+function UnseenPayments() {
+  const theme = useTheme();
+  const payments = useSyncExternalStore(subscribeUnseenPayments, unseenPayments);
+  if (payments.length === 0) {
+    return null;
+  }
+  return (
+    <View style={{paddingHorizontal: theme.spacing.lg, gap: theme.spacing.md}}>
+      {payments.map(({row}) => {
+        const {title, sentence} = unseenPayment(row.amountCenti, row.counterparty);
+        return (
+          <Banner key={row.id} variant="success" title={title}>
+            {sentence}
+          </Banner>
+        );
+      })}
+      <Button variant="ghost" size="sm" onPress={dismissUnseenPayments}>
+        Got it
+      </Button>
+    </View>
+  );
+}
 
 export function Home({navigation}: MainTabScreenProps<'Home'>) {
   const theme = useTheme();
@@ -149,6 +175,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
             tintColor={theme.colors.textMuted}
           />
         }>
+        <UnseenPayments />
         {needsChoice ? (
           <View style={{paddingHorizontal: theme.spacing.lg}}>
             <ChooseStationBanner onChoose={() => navigation.navigate('PairedStations')} />

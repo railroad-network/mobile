@@ -14,6 +14,17 @@ export function watchForDrop(signer: string): () => boolean {
   return () => drops.slice(from).some(staying => staying !== signer);
 }
 
+let locks = 0;
+
+export function noteLock(): void {
+  locks += 1;
+}
+
+export function watchForLock(): () => boolean {
+  const from = locks;
+  return () => locks !== from;
+}
+
 export class WalletGoneError extends Error {
   constructor() {
     super('the wallet is no longer on this phone');

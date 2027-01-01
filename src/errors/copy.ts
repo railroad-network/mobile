@@ -190,6 +190,8 @@ export type AppProblem =
   | 'station-too-old'
   | 'charter-changed'
   | 'charter-mismatch'
+  | 'changed'
+  | 'closed-since'
   | 'wallet-gone'
   | 'unexpected';
 
@@ -212,6 +214,10 @@ export function appSentence(problem: AppProblem, action: Action): string {
       return 'The charter changed on the station — read the new version before signing.';
     case 'charter-mismatch':
       return 'The charter on your device didn’t match the station’s. It may have changed — reopen this screen and try again.';
+    case 'changed':
+      return 'Your earlier try may have gone through, so check for it first. This one is different and was not sent. Press again to send it.';
+    case 'closed-since':
+      return 'Your earlier try went through, and has since been closed. This one was not sent. Press again to send a new one.';
     case 'wallet-gone':
       return `${WALLET_GONE_SENTENCE} It was not sent.`;
     case 'no-answer':
@@ -274,6 +280,18 @@ export function earlierPaymentSentence(
   const what = amountCenti > 0 ? 'request' : 'payment';
   const amount = formatCommons(Math.abs(amountCenti));
   return `Your earlier ${what} of ${amount} to ${counterparty} did reach your station. This one was not sent. Send it again if you still mean to.`;
+}
+
+export function unseenPayment(
+  amountCenti: number,
+  counterparty: string,
+): {title: string; sentence: string} {
+  const what = amountCenti > 0 ? 'request' : 'payment';
+  const amount = formatCommons(Math.abs(amountCenti));
+  return {
+    title: `Your ${what} went through`,
+    sentence: `Your ${what} of ${amount} to ${counterparty} reached your station after the app locked. There’s no need to send it again.`,
+  };
 }
 
 const PAYMENT_TITLES: Record<Outcome, string> = {

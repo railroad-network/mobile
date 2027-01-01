@@ -145,14 +145,26 @@ export function paymentHeldBack(
   return {...why, diagnostic: NO_DIAGNOSTIC};
 }
 
+export class NotSentError extends Error {
+  constructor(readonly problem: AppProblem) {
+    super(problem);
+    this.name = 'NotSentError';
+  }
+}
+
+export function stationAtFault(error: StationClientError): boolean {
+  // It answers a storage fault with the reason and not always the number.
+  return error.code === INTERNAL_ERROR || error.reason === 'station.internal';
+}
+
 export function failureFrom(error: unknown): Failure {
+  if (error instanceof NotSentError) {
+    return appFailure('not-sent', error.problem);
+  }
   if (error instanceof StationClientError && error.writeAttempted) {
     if (error.kind === 'method-error') {
-      // A station that failed may have stored the record before it did. It
-      // answers a storage fault with the reason and not always the number.
-      const atFault =
-        error.code === INTERNAL_ERROR || error.reason === 'station.internal';
-      return recordFailure(atFault ? 'unknown' : 'refused', error);
+      // A station that failed may have stored the record before it did.
+      return recordFailure(stationAtFault(error) ? 'unknown' : 'refused', error);
     }
     if (!turnedAway(error.status, error.refusal)) {
       return recordFailure('unknown', error);

@@ -32,6 +32,7 @@ import {
 } from 'react';
 import {AppState} from 'react-native';
 
+import {noteLock} from './dropped';
 import {hasWallet, loadWallet, type Wallet} from './Wallet';
 import {WalletUnreadableError} from './walletFile';
 
@@ -118,7 +119,10 @@ export function WalletSessionProvider({children}: {children: ReactNode}) {
     setWalletExists(true);
   }, []);
 
-  const lock = useCallback(() => setWallet(null), []);
+  const lock = useCallback(() => {
+    noteLock();
+    setWallet(null);
+  }, []);
 
   useEffect(() => {
     refresh().catch(() => {});

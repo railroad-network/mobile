@@ -1,8 +1,7 @@
 /**
  * @format
  *
- * A reply lost, then the same button pressed again, on the four screens that
- * make a new record. The fake station answers a repeat as the station does: a
+ * The fake station answers a repeat as the station does: a
  * vouch or a message it holds is answered with the record, and a listing or an
  * inquiry it holds is refused with no reason code.
  */
@@ -51,7 +50,6 @@ jest.mock('../src/wallet/inquiry', () => ({
 
 const mockStation = {
   stationAddress: 'rrn1station',
-  /** Every record presented, and every record held, by its bytes. */
   presented: [] as string[],
   held: new Set<string>(),
   loseReplies: 0,
@@ -240,7 +238,6 @@ afterEach(() => {
   queries.clear();
 });
 
-/** One record was signed, presented twice, and is the only one the station has. */
 function expectSentOnce(record: string) {
   expect(mockStation.presented).toEqual([record, record]);
   expect(mockSignatures).toBe(1);
@@ -316,4 +313,10 @@ test('sending again after a lost reply sends one message', async () => {
   expectSentOnce('message-1');
   expect(input('Message').props.value).toBe('');
   expect(shows('may have gone through')).toBe(false);
+  expect(shows('the same message as your earlier try, so it was sent only once')).toBe(true);
+
+  await type('Message', 'Saturday works');
+  await press('Send');
+  expect(mockStation.presented).toEqual(['message-1', 'message-1', 'message-2']);
+  expect(shows('sent only once')).toBe(false);
 });

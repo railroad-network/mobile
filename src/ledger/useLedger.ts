@@ -17,7 +17,7 @@ import {useQuery, useQueryClient, type UseQueryResult} from '@tanstack/react-que
 
 import type {ConnectivityLevel} from '../components';
 import type {AppProblem} from '../errors/copy';
-import {appFailure, failureFrom, type Failure} from '../errors/failure';
+import {NotSentError, appFailure, failureFrom, type Failure} from '../errors/failure';
 import {watchForDrop} from '../wallet/dropped';
 import {loadProfile} from '../wallet/profile';
 import {useWalletSession} from '../wallet/WalletSession';
@@ -80,10 +80,10 @@ import {
   hasUnansweredPayment,
   isConfirmationUnanswered,
   payOnce,
+  writeOnce,
   type PaymentHandle,
   type PaymentRequest,
   type PayResult,
-  keepingDoubt,
 } from './attempts';
 import {applyDecisions, recordDecision, type Decision} from './decisions';
 import {shortAddress} from './format';
@@ -104,6 +104,11 @@ const PROPOSAL_POLL_MS = 5000;
  * hammering the station.
  */
 const DISPUTE_POLL_MS = 5000;
+
+/** How long after signing the station still takes a vouch it does not hold. */
+const VOUCH_TAKEN_FOR_SECS = 5 * 60;
+
+const nowSecs = () => Math.floor(Date.now() / 1000);
 
 /** Maps one station transaction row to the display {@link Transaction} model. */
 export function stationRowToTransaction(row: StationTransactionRow): Transaction {
@@ -481,12 +486,9 @@ export function useStatutes(): UseQueryResult<StationStatuteSummary[]> {
  * Returns a function that co-signs a proposal: it builds and signs a
  * {@link createSignedCosign} on-device and transmits it over the authenticated
  * channel (T1.9.8), endorsing the proposal toward its publication threshold.
- * Online-only like a vouch — the endorsement is signed at co-sign time — and on
- * success returns the distinct co-signer count the station now counts.
+ * Online-only like a vouch — the endorsement is signed at co-sign time.
  */
-export function useCosignProposal(): (
-  v: VerifiedGovProposal,
-) => Promise<WriteResult<{cosignerCount: number}>> {
+export function useCosignProposal(): (v: VerifiedGovProposal) => Promise<WriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
@@ -495,19 +497,22 @@ export function useCosignProposal(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      try {
-        const cosignedAt = Math.floor(Date.now() / 1000);
-        const cosign = await createSignedCosign(wallet, v.id, cosignedAt);
-        const {cosignerCount} = await client.submitCosign(
-          cosign.payloadBytes,
-          cosign.signature,
-        );
-        await queryClient.invalidateQueries({queryKey: ledgerKeys.proposals(client.stationAddress)});
-        await queryClient.invalidateQueries({queryKey: ledgerKeys.proposal(client.stationAddress)});
-        return {ok: true, cosignerCount};
-      } catch (e) {
-        return asWriteError(e);
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['cosign', v.id],
+        choice: [],
+        sign: () => createSignedCosign(wallet, v.id, nowSecs()),
+        submit: cosign => client.submitCosign(cosign.payloadBytes, cosign.signature),
+        heldDespiteRefusal: async () =>
+          (await client.governanceProposal(v.id)).cosigners.includes(wallet.address),
+      });
+      if (!result.ok) {
+        return result;
       }
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.proposals(client.stationAddress)});
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.proposal(client.stationAddress)});
+      return {ok: true};
     },
     [client, wallet, queryClient],
   );
@@ -532,16 +537,21 @@ export function useCastVote(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      try {
-        const castAt = Math.floor(Date.now() / 1000);
-        const vote = await createSignedVote(wallet, v.id, choice, castAt);
-        await client.submitVote(vote.payloadBytes, vote.signature);
-        await queryClient.invalidateQueries({queryKey: ledgerKeys.proposals(client.stationAddress)});
-        await queryClient.invalidateQueries({queryKey: ledgerKeys.proposal(client.stationAddress)});
-        return {ok: true};
-      } catch (e) {
-        return asWriteError(e);
+      // No read shows which way a member voted, so a refused repeat stays one.
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['vote', v.id],
+        choice: [choice],
+        sign: () => createSignedVote(wallet, v.id, choice, nowSecs()),
+        submit: vote => client.submitVote(vote.payloadBytes, vote.signature),
+      });
+      if (!result.ok) {
+        return result;
       }
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.proposals(client.stationAddress)});
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.proposal(client.stationAddress)});
+      return {ok: true};
     },
     [client, wallet, queryClient],
   );
@@ -554,12 +564,12 @@ export function useCastVote(): (
  * with `charter-changed`, signing nothing, if that body differs from the one
  * shown. Otherwise it rebuilds `reviewed` on-device and checks it against
  * `reviewed.body_hex` ({@link createSignedCharterSignature}), signs it, and
- * submits only the signature. On success it returns the updated ceremony state
- * and refreshes the ceremony and Charter reads.
+ * submits only the signature. On success it refreshes the ceremony and Charter
+ * reads.
  */
 export function useSignFoundingCharter(): (
   reviewed: StationPendingCharter,
-) => Promise<WriteResult<{pending: StationPendingCharter}>> {
+) => Promise<WriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
@@ -568,22 +578,35 @@ export function useSignFoundingCharter(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      try {
-        const current = await client.pendingCharter();
-        if (current.body_hex !== reviewed.body_hex) {
-          await queryClient.invalidateQueries({
-            queryKey: ledgerKeys.pendingCharter(client.stationAddress),
-          });
-          return notSent('charter-changed');
-        }
-        const signed = await createSignedCharterSignature(wallet, reviewed);
-        const updated = await client.submitCharterSignature(signed.signature);
-        await queryClient.invalidateQueries({queryKey: ledgerKeys.pendingCharter(client.stationAddress)});
-        await queryClient.invalidateQueries({queryKey: ledgerKeys.charter(client.stationAddress)});
-        return {ok: true, pending: updated};
-      } catch (e) {
-        return asWriteError(e);
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['charter', reviewed.body_hex],
+        choice: [],
+        sign: async () => {
+          const current = await client.pendingCharter();
+          if (current.body_hex !== reviewed.body_hex) {
+            await queryClient.invalidateQueries({
+              queryKey: ledgerKeys.pendingCharter(client.stationAddress),
+            });
+            throw new NotSentError('charter-changed');
+          }
+          return createSignedCharterSignature(wallet, reviewed);
+        },
+        submit: signed => client.submitCharterSignature(signed.signature),
+        heldDespiteRefusal: async () => {
+          const now = await client.pendingCharter();
+          return (
+            now.body_hex === reviewed.body_hex && now.signed_founders.includes(wallet.address)
+          );
+        },
+      });
+      if (!result.ok) {
+        return result;
       }
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.pendingCharter(client.stationAddress)});
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.charter(client.stationAddress)});
+      return {ok: true};
     },
     [client, wallet, queryClient],
   );
@@ -647,17 +670,25 @@ export function useRaiseDispute(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      try {
-        const openedAt = Math.floor(Date.now() / 1000);
-        const dispute = await createSignedDispute(wallet, txId, reason, openedAt);
-        await client.submitDispute(dispute.payloadBytes, dispute.signature);
-        await queryClient.invalidateQueries({queryKey: ledgerKeys.activity(client.stationAddress)});
-        await queryClient.invalidateQueries({queryKey: ledgerKeys.disputes(client.stationAddress)});
-        await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
-        return {ok: true};
-      } catch (e) {
-        return asWriteError(e);
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['dispute', txId],
+        choice: [reason],
+        sign: () => createSignedDispute(wallet, txId, reason, nowSecs()),
+        submit: dispute => client.submitDispute(dispute.payloadBytes, dispute.signature),
+        heldDespiteRefusal: async () => {
+          const dispute = await client.dispute(txId);
+          return dispute.raiser === wallet.address && dispute.reason === reason;
+        },
+      });
+      if (!result.ok) {
+        return result;
       }
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.activity(client.stationAddress)});
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.disputes(client.stationAddress)});
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
+      return {ok: true};
     },
     [client, wallet, queryClient],
   );
@@ -682,20 +713,24 @@ export function useRespondToDispute(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      try {
-        const respondedAt = Math.floor(Date.now() / 1000);
-        const response = await createSignedDisputeResponse(
-          wallet,
-          txId,
-          statement,
-          respondedAt,
-        );
-        await client.submitDisputeResponse(response.payloadBytes, response.signature);
-        await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
-        return {ok: true};
-      } catch (e) {
-        return asWriteError(e);
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['response', txId],
+        choice: [statement],
+        sign: () => createSignedDisputeResponse(wallet, txId, statement, nowSecs()),
+        submit: response =>
+          client.submitDisputeResponse(response.payloadBytes, response.signature),
+        heldDespiteRefusal: async () =>
+          (await client.dispute(txId)).responses.some(
+            r => r.responder === wallet.address && r.statement === statement,
+          ),
+      });
+      if (!result.ok) {
+        return result;
       }
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
+      return {ok: true};
     },
     [client, wallet, queryClient],
   );
@@ -720,15 +755,24 @@ export function useCastVerdict(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      try {
-        const castAt = Math.floor(Date.now() / 1000);
-        const verdict = await createSignedVerdict(wallet, v.id, uphold, castAt);
-        await client.submitVerdict(verdict.payloadBytes, verdict.signature);
-        await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
-        return {ok: true};
-      } catch (e) {
-        return asWriteError(e);
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['verdict', v.id],
+        choice: [uphold],
+        sign: () => createSignedVerdict(wallet, v.id, uphold, nowSecs()),
+        submit: verdict => client.submitVerdict(verdict.payloadBytes, verdict.signature),
+        heldDespiteRefusal: async () =>
+          (await client.dispute(v.id)).panel.some(
+            seat =>
+              seat.juror === wallet.address && seat.verdict === (uphold ? 'uphold' : 'reject'),
+          ),
+      });
+      if (!result.ok) {
+        return result;
       }
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
+      return {ok: true};
     },
     [client, wallet, queryClient],
   );
@@ -754,15 +798,24 @@ export function useOpenEscalation(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      try {
-        const openedAt = Math.floor(Date.now() / 1000);
-        const escalation = await createSignedEscalation(wallet, txId, reason, openedAt);
-        await client.submitEscalation(escalation.payloadBytes, escalation.signature);
-        await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
-        return {ok: true};
-      } catch (e) {
-        return asWriteError(e);
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['escalation', txId],
+        choice: [reason],
+        sign: () => createSignedEscalation(wallet, txId, reason, nowSecs()),
+        submit: escalation =>
+          client.submitEscalation(escalation.payloadBytes, escalation.signature),
+        heldDespiteRefusal: async () => {
+          const {escalation} = await client.dispute(txId);
+          return escalation?.initiator === wallet.address && escalation.reason === reason;
+        },
+      });
+      if (!result.ok) {
+        return result;
       }
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
+      return {ok: true};
     },
     [client, wallet, queryClient],
   );
@@ -787,15 +840,20 @@ export function useCastEscalationBallot(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      try {
-        const castAt = Math.floor(Date.now() / 1000);
-        const ballot = await createSignedEscalationBallot(wallet, v.id, uphold, castAt);
-        await client.submitEscalationBallot(ballot.payloadBytes, ballot.signature);
-        await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
-        return {ok: true};
-      } catch (e) {
-        return asWriteError(e);
+      // The tally is counts only, so a refused repeat stays one.
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['escalation-ballot', v.id],
+        choice: [uphold],
+        sign: () => createSignedEscalationBallot(wallet, v.id, uphold, nowSecs()),
+        submit: ballot => client.submitEscalationBallot(ballot.payloadBytes, ballot.signature),
+      });
+      if (!result.ok) {
+        return result;
       }
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
+      return {ok: true};
     },
     [client, wallet, queryClient],
   );
@@ -858,15 +916,29 @@ export function useCastEquivocationBallot(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      try {
-        const castAt = Math.floor(Date.now() / 1000);
-        const ballot = await createSignedEquivocationBallot(wallet, v.id, round, decision, castAt);
-        await client.submitEquivocationBallot(ballot.payloadBytes, ballot.signature);
-        await invalidateEquivocation(queryClient, client.stationAddress);
-        return {ok: true};
-      } catch (e) {
-        return asWriteError(e);
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['case-ballot', v.id, round],
+        choice: [decision],
+        sign: () => createSignedEquivocationBallot(wallet, v.id, round, decision, nowSecs()),
+        submit: ballot =>
+          client.submitEquivocationBallot(ballot.payloadBytes, ballot.signature),
+        heldDespiteRefusal: async () => {
+          const view = await client.equivocationCase(v.id);
+          return (
+            view.round === round &&
+            view.panel.some(
+              seat => seat.juror === wallet.address && seat.verdict === decision,
+            )
+          );
+        },
+      });
+      if (!result.ok) {
+        return result;
       }
+      await invalidateEquivocation(queryClient, client.stationAddress);
+      return {ok: true};
     },
     [client, wallet, queryClient],
   );
@@ -889,15 +961,21 @@ export function useReseatEquivocation(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      try {
-        const requestedAt = Math.floor(Date.now() / 1000);
-        const reseat = await createSignedEquivocationReseat(wallet, v.id, round, requestedAt);
-        await client.submitEquivocationReseat(reseat.payloadBytes, reseat.signature);
-        await invalidateEquivocation(queryClient, client.stationAddress);
-        return {ok: true};
-      } catch (e) {
-        return asWriteError(e);
+      // No read says who asked for a jury, so a refused repeat stays a refusal.
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['reseat', v.id, round],
+        choice: [],
+        sign: () => createSignedEquivocationReseat(wallet, v.id, round, nowSecs()),
+        submit: reseat =>
+          client.submitEquivocationReseat(reseat.payloadBytes, reseat.signature),
+      });
+      if (!result.ok) {
+        return result;
       }
+      await invalidateEquivocation(queryClient, client.stationAddress);
+      return {ok: true};
     },
     [client, wallet, queryClient],
   );
@@ -1183,7 +1261,8 @@ export function useConfirmProposal(): (v: VerifiedProposal) => Promise<WriteResu
  * ({@link createSignedVouch}), and transmits it over the authenticated channel
  * (T1.4.1). Online-only like a send — the community is stamped into the signed
  * bytes, so it must be the station's authoritative value at vouch time; if the
- * station is unreachable nothing is queued and the user retries.
+ * station is unreachable nothing is queued and the user retries. A retry after a
+ * lost reply presents the same vouch (see {@link writeOnce}).
  */
 export function useSubmitVouch(): (
   subjectAddress: string,
@@ -1198,39 +1277,46 @@ export function useSubmitVouch(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      const report = keepingDoubt(wallet.address, ['vouch', client.stationAddress, subjectAddress]);
-      const dropped = watchForDrop(wallet.address);
-      try {
-        const {community} = await client.whoami();
-        if (community === undefined) {
-          // A station that predates the community field cannot accept a vouch
-          // that stamps one.
-          return notSent('station-too-old');
-        }
-        const issuedAt = Math.floor(Date.now() / 1000);
-        const vouch = await createSignedVouch(
-          wallet,
-          subjectAddress,
-          community,
-          statement,
-          stakeCenti,
-          issuedAt,
-        );
-        const {vouchId} = await client.submitVouch(vouch.payloadBytes, vouch.signature);
-        // Persist the local nickname only once the vouch is safely recorded, so
-        // the browser can label this subject. A private display hint, kept on
-        // this device (never part of the signed attestation).
-        if (nickname !== undefined && !dropped()) {
-          await saveVouchNickname(subjectAddress, nickname).catch(() => {});
-        }
-        return report({
-          ok: true,
-          vouchId: vouchId.length > 0 ? vouchId : vouch.vouchId,
-          community,
-        });
-      } catch (e) {
-        return report(asWriteError(e));
+      const signer = wallet.address;
+      const dropped = watchForDrop(signer);
+      const result = await writeOnce({
+        signer,
+        station: client.stationAddress,
+        target: ['vouch', subjectAddress],
+        choice: [statement, stakeCenti],
+        makesAnother: {forSecs: VOUCH_TAKEN_FOR_SECS},
+        sign: async () => {
+          const {community} = await client.whoami();
+          if (community === undefined) {
+            // A station that predates the community field cannot accept a vouch
+            // that stamps one.
+            throw new NotSentError('station-too-old');
+          }
+          return createSignedVouch(
+            wallet,
+            subjectAddress,
+            community,
+            statement,
+            stakeCenti,
+            nowSecs(),
+          );
+        },
+        submit: vouch => client.submitVouch(vouch.payloadBytes, vouch.signature),
+      });
+      if (!result.ok) {
+        return result;
       }
+      // Persist the local nickname only once the vouch is safely recorded, so
+      // the browser can label this subject. A private display hint, kept on
+      // this device (never part of the signed attestation).
+      if (nickname !== undefined && !dropped()) {
+        await saveVouchNickname(subjectAddress, nickname).catch(() => {});
+      }
+      return {
+        ok: true,
+        vouchId: result.answer?.vouchId || result.record.vouchId,
+        community: result.record.community,
+      };
     },
     [client, wallet],
   );
