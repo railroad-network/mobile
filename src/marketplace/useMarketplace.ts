@@ -54,6 +54,7 @@ import {
   type StationListingDetail,
   type StationMyInquiryRow,
   type StationMyListingRow,
+  type StationReputationBand,
   type StationSurface,
 } from '../network/StationClient';
 
@@ -99,6 +100,8 @@ export const marketplaceKeys = {
     ['marketplace', 'contracts', stationAddress] as const,
   contract: (stationAddress: string | null, id: string) =>
     ['marketplace', 'contract', stationAddress, id] as const,
+  band: (stationAddress: string | null, address: string) =>
+    ['marketplace', 'band', stationAddress, address] as const,
 };
 
 /** The outcome of a listing write. Never throws to the screen (mirrors the ledger's). */
@@ -153,6 +156,18 @@ export function useListingDetail(
     queryKey: marketplaceKeys.listing(client?.stationAddress ?? null, listingId),
     enabled: client !== null,
     queryFn: (): Promise<StationListingDetail> => client!.marketplaceListing(listingId),
+    staleTime: 0,
+  });
+}
+
+export function useReputationBand(
+  address: string,
+): UseQueryResult<StationReputationBand, Error> {
+  const client = useStationClient();
+  return useQuery({
+    queryKey: marketplaceKeys.band(client?.stationAddress ?? null, address),
+    enabled: client !== null,
+    queryFn: (): Promise<StationReputationBand> => client!.reputationBand(address),
     staleTime: 0,
   });
 }

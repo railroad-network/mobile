@@ -22,6 +22,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {
   Amount,
   BackLink,
+  Badge,
   Banner,
   Button,
   Card,
@@ -40,12 +41,15 @@ import {
   type PaymentHandle,
 } from '../../ledger';
 import {
+  bandVariant,
   cadenceLabel,
   perPeriodLabel,
   useCloseInquiry,
   useCreateContract,
   useInquiryThread,
+  useListingDetail,
   useMyContracts,
+  useReputationBand,
   useSendInquiryMessage,
   type ContractTermsInput,
   type Frequency,
@@ -61,6 +65,7 @@ import {trimmedFitsBytes, MAX_INQUIRY_MESSAGE_BYTES} from '../../text/stationLim
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
+import {inquiryCopy as copy} from './inquiryCopy';
 import {PaymentParty} from './PaymentParty';
 
 /** The navigation object for this screen, threaded down to the settle actions. */
@@ -164,6 +169,8 @@ function ThreadBody({
           <SettleAction theme={theme} thread={thread} />
         ))}
 
+      {open && mineRole === 'buyer' && <LowerPrice theme={theme} thread={thread} />}
+
       {offers.length > 0 && <OfferBar theme={theme} steps={offers} />}
 
       <View style={{gap: theme.spacing.sm}}>
@@ -181,6 +188,55 @@ function ThreadBody({
         <Composer theme={theme} thread={thread} mineRole={mineRole} />
       )}
     </>
+  );
+}
+
+/**
+ * Tells the buyer that the listing's price has dropped since they asked. A
+ * thread keeps the price it was opened at (ADR-0010, clarification of
+ * 2027-01-01).
+ */
+function LowerPrice({theme, thread}: {theme: Theme; thread: StationInquiryThread}) {
+  const {data, isError} = useListingDetail(thread.listing_id);
+  if (isError || data === undefined || data.state !== 'active') {
+    return null;
+  }
+  const price = data.amount_centi;
+  if (price >= thread.listed_amount_centi || price >= currentOfferCenti(thread)) {
+    return null;
+  }
+  const next = data.viewer_eligible?.eligible === false ? copy.cannotAskAgain : copy.askAgain;
+  return (
+    <Card>
+      <Text variant="body" color={theme.colors.text}>
+        {`${copy.nowSays(formatCommons(price))} ${next}`}
+      </Text>
+    </Card>
+  );
+}
+
+/** The provider's minimum is not asked again at the yes, so show where the buyer stands. */
+function BuyerStanding({theme, buyer}: {theme: Theme; buyer: string}) {
+  const {data, isError} = useReputationBand(buyer);
+  if (isError) {
+    return (
+      <Text variant="caption" color={theme.colors.textSecondary}>
+        {copy.buyerStandingUnknown}
+      </Text>
+    );
+  }
+  if (data === undefined) {
+    return null;
+  }
+  return (
+    <View style={styles.standingRow}>
+      <Text variant="caption" color={theme.colors.textSecondary}>
+        {copy.buyerStanding}
+      </Text>
+      <Badge variant={bandVariant(data.band)} size="sm">
+        {data.band}
+      </Badge>
+    </View>
   );
 }
 
@@ -395,6 +451,10 @@ function RecurringSettleAction({
                 rec.notice_period_days === 1 ? 'day' : 'days'
               }’ notice.`
             : 'You can end it any time.'
+        }${
+          rec.early_termination_penalty_centi > 0
+            ? ` ${copy.earlyExitFee(formatCommons(rec.early_termination_penalty_centi))}`
+            : ''
         }`}
       </Text>
       <PaymentParty label="Charges are paid to" address={thread.provider} />
@@ -669,6 +729,7 @@ function Composer({
       {/* Ending the conversation. Only the provider accepts, and only the
           buyer's standing offer; either party can step away — the provider
           declines, the buyer withdraws their own inquiry. */}
+      {canAccept && <BuyerStanding theme={theme} buyer={thread.buyer} />}
       {canAccept ? (
         <View style={styles.actionsRow}>
           <Button
@@ -826,5 +887,6 @@ const styles = StyleSheet.create({
   },
   bubbleOffer: {flexDirection: 'row', alignItems: 'center', gap: 8},
   actionsRow: {flexDirection: 'row', gap: 10},
+  standingRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
   actionButton: {flex: 1},
 });
