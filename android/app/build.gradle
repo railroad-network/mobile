@@ -72,6 +72,8 @@ def enableProguardInReleaseBuilds = false
  */
 def jscFlavor = 'io.github.react-native-community:jsc-android:2026004.+'
 
+def appVersion = new groovy.json.JsonSlurper().parse(file('../../version.json'))
+
 android {
     ndkVersion rootProject.ext.ndkVersion
     buildToolsVersion rootProject.ext.buildToolsVersion
@@ -82,17 +84,9 @@ android {
         applicationId "org.railroadnetwork.mobile"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // Sideload updates install over the old app only if versionCode strictly
-        // increases — bump it by 1 for every release build you hand out.
-        // versionName is the human label shown in Settings (bump on real changes).
-        versionCode 3
-        versionName "1.1"
+        versionCode appVersion.versionCode
+        versionName appVersion.versionName
     }
-    // The release keystore is provided through Gradle properties, kept OUT of
-    // the repo (put them in ~/.gradle/gradle.properties, not here) so neither the
-    // keystore path nor its passwords ever enter git. Present only on a machine
-    // configured to sign — CI and dev checkouts leave them unset. See SIDELOAD.md.
-    def hasReleaseSigning = project.hasProperty('RRN_UPLOAD_STORE_FILE')
 
     signingConfigs {
         debug {
@@ -101,29 +95,18 @@ android {
             keyAlias 'androiddebugkey'
             keyPassword 'android'
         }
-        release {
-            if (hasReleaseSigning) {
-                storeFile file(RRN_UPLOAD_STORE_FILE)
-                storePassword RRN_UPLOAD_STORE_PASSWORD
-                keyAlias RRN_UPLOAD_KEY_ALIAS
-                keyPassword RRN_UPLOAD_KEY_PASSWORD
-            }
-        }
     }
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
         }
         release {
-            // Sign with the real release key when it is configured; otherwise fall
-            // back to the debug key so `assembleRelease` still compiles (that APK
-            // is for local testing only, never for distribution).
-            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
+            // No signingConfig, so the APK comes out unsigned.
             minifyEnabled enableProguardInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
             // The sideloaded pilot build targets 64-bit ARM phones only. Ship a
             // single arm64-v8a APK by passing -PreactNativeArchitectures=arm64-v8a
-            // to assembleRelease (see SIDELOAD.md); the React Native gradle plugin
+            // to assembleRelease (see release.yml); the React Native gradle plugin
             // owns which ABIs are packaged, so an AGP-level abiFilters here has no
             // effect on its imported native libs. Debug builds keep every
             // architecture (per gradle.properties) for emulators.
