@@ -39,7 +39,9 @@ yarn test                # jest
 `.yarnrc.yml` refuses install scripts, git dependencies and any version published
 in the last seven days; for a security fix that cannot wait, name the package in
 `npmPreapprovedPackages`. The wait applies when Yarn picks a version, not when it
-installs one already in `yarn.lock`, so read lock changes in review.
+installs one already in `yarn.lock`, so read lock changes in review. A package
+can also depend on a download address, which Yarn neither ages nor refuses;
+`scripts/ci/check-lock.py` rejects it in CI.
 
 CI's `gate` check says a pull request may merge and appears after the other jobs.
 If ten minutes pass with nothing queued or running and no `gate`, look for a merge
