@@ -16,11 +16,12 @@
  *      for a different ceremony is refused, not mixed in. A piece that doesn't
  *      fit does not stop the others: once enough fit the target address, the
  *      recovered identity is carried into the shared onboarding tail (set a
- *      device passphrase → biometrics → join).
+ *      device passphrase → biometrics → join), after saying so if any piece was
+ *      left out.
  *
  * The ephemeral secret stays in Rust and is zeroized when the session is dropped.
  */
-import {useEffect, useRef, useState} from 'react';
+import {useCallback, useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, Alert, StyleSheet, View} from 'react-native';
 import {useIsFocused, usePreventRemove} from '@react-navigation/native';
 import QRCode from 'react-native-qrcode-svg';
@@ -39,17 +40,15 @@ import {isValidAddress} from '../../crypto/address';
 import {parseAddressQr} from '../../ledger/addressQr';
 import {useTheme} from '../../theme';
 import type {OnboardingScreenProps} from '../../navigation/types';
-import {MAX_RESPONSES, RecoverySession} from '../../wallet/recoveryRequester';
+import {maxResponses, RecoverySession} from '../../wallet/recoveryRequester';
+import type {Wallet} from '../../wallet/Wallet';
 import {useOnboarding} from './OnboardingContext';
 import {RECOVERY_THRESHOLD} from '../recovery/RecoveryContext';
 import {OnboardingScaffold} from './OnboardingScaffold';
 
 const QR_SIZE = 200;
 
-/** The check holds the JS thread, so it waits for the progress to be drawn. */
-const CHECK_AFTER_PAINT_MS = 50;
-
-type Step = 'address' | 'request' | 'scan' | 'checking';
+type Step = 'address' | 'request' | 'scan' | 'checking' | 'fault' | 'left-out';
 
 interface Notice {
   variant: 'warning' | 'info';
@@ -81,6 +80,9 @@ export function RecoverFromCircle({
   // Set once a rebuild has been carried into the shared tail, so leaving after a
   // successful recovery never prompts — there is nothing left to lose then.
   const [committed, setCommitted] = useState(false);
+  // A rebuilt wallet waiting while the member reads that pieces were left out.
+  const [rebuiltWallet, setRebuiltWallet] = useState<Wallet | null>(null);
+  const [askingToLeave, setAskingToLeave] = useState(false);
 
   // Guard against silently losing a partly-gathered circle. Once at least one
   // holder's piece is in, any exit from the ceremony — the Cancel button, the
@@ -90,11 +92,16 @@ export function RecoverFromCircle({
   // preventNativeDismiss, so the iOS gesture is refused before the native pop
   // instead of snapping the screen back under the alert.
   usePreventRemove(responses > 0 && !committed, ({data}) => {
+    setAskingToLeave(true);
     Alert.alert(
       'Cancel recovery?',
       "You've gathered pieces from your circle. Leaving now discards them, and your holders would have to scan a fresh request.",
       [
-        {text: 'Keep going', style: 'cancel'},
+        {
+          text: 'Keep going',
+          style: 'cancel',
+          onPress: () => setAskingToLeave(false),
+        },
         {
           text: 'Discard and leave',
           style: 'destructive',
@@ -104,28 +111,52 @@ export function RecoverFromCircle({
     );
   });
 
+  const carryOn = useCallback(
+    (wallet: Wallet) => {
+      setCommitted(true);
+      setRecoveredWallet(wallet);
+      navigation.navigate('Passphrase');
+    },
+    [navigation, setRecoveredWallet],
+  );
+
+  // The member can start over or leave while the search runs, and it cannot be
+  // stopped, so a result counts only if this effect is still the current one.
+  // While the question about leaving is open nothing counts; the check is run
+  // again if they stay.
   useEffect(() => {
-    if (step !== 'checking' || session === null) return;
-    const timer = setTimeout(() => {
-      const rebuilt = session.reconstruct();
-      setStep('request');
-      if (rebuilt.kind === 'recovered') {
-        setCommitted(true);
-        setRecoveredWallet(rebuilt.wallet);
-        navigation.navigate('Passphrase');
+    if (step !== 'checking' || session === null || askingToLeave) return;
+    let current = true;
+    session.reconstruct().then(result => {
+      if (!current) return;
+      if (result.kind === 'fault') {
+        setStep('fault');
         return;
       }
-      const gathered = responsesRef.current;
-      if (gathered >= RECOVERY_THRESHOLD && gathered < MAX_RESPONSES) {
+      if (result.kind === 'recovered') {
+        if (result.leftOut) {
+          setRebuiltWallet(result.wallet);
+          setStep('left-out');
+          return;
+        }
+        setStep('request');
+        carryOn(result.wallet);
+        return;
+      }
+      setStep('request');
+      if (responses >= RECOVERY_THRESHOLD && responses < maxResponses()) {
         setNotice({
           variant: 'info',
           title: 'Still rebuilding',
           body: "Scan another holder — a piece that doesn't fit won't stop the others. If you've scanned everyone in your circle and it still won't rebuild, holders from an earlier circle of yours can help too: enough of their pieces also bring you back.",
         });
       }
-    }, CHECK_AFTER_PAINT_MS);
-    return () => clearTimeout(timer);
-  }, [step, session, navigation, setRecoveredWallet]);
+    });
+    return () => {
+      current = false;
+    };
+    // `responses` is also what restarts the check for a piece counted during it.
+  }, [step, session, responses, askingToLeave, carryOn]);
 
   function begin() {
     const address = addressInput.trim();
@@ -192,6 +223,14 @@ export function RecoverFromCircle({
         title: 'That response is for a different recovery',
         body: 'It was made for another ceremony and can’t be used here. Ask the holder to scan your current request.',
       });
+      return;
+    }
+
+    if (result.kind === 'full') {
+      responsesRef.current = maxResponses();
+      setResponses(responsesRef.current);
+      setNotice(null);
+      setStep('request');
       return;
     }
 
@@ -306,10 +345,32 @@ export function RecoverFromCircle({
   // and give the common case as a hint rather than a hard target.
   const progress = `${responses} ${responses === 1 ? 'piece' : 'pieces'} gathered · usually ${RECOVERY_THRESHOLD} needed`;
 
+  const startOverButton = (variant: 'primary' | 'ghost') => (
+    <Button variant={variant} size="lg" fullWidth onPress={startOver}>
+      Start over with a new request
+    </Button>
+  );
+  const cancelButton = (
+    <Button
+      variant="ghost"
+      size="lg"
+      fullWidth
+      onPress={() => navigation.goBack()}>
+      Cancel recovery
+    </Button>
+  );
+
   // --- step: try to rebuild from what is gathered ---------------------------
   if (step === 'checking') {
     return (
-      <OnboardingScaffold center>
+      <OnboardingScaffold
+        center
+        footer={
+          <>
+            {startOverButton('ghost')}
+            {cancelButton}
+          </>
+        }>
         <View style={[styles.centerCol, {gap: theme.spacing.md}]}>
           <ActivityIndicator size="large" color={theme.colors.primary} />
           <Heading level="headingSmall" style={styles.centerText}>
@@ -326,25 +387,69 @@ export function RecoverFromCircle({
     );
   }
 
-  if (step === 'request' && responses >= MAX_RESPONSES && !committed) {
+  if (step === 'fault') {
     return (
       <OnboardingScaffold
         footer={
           <>
-            <Button variant="primary" size="lg" fullWidth onPress={startOver}>
-              Start over with a new request
-            </Button>
             <Button
-              variant="ghost"
+              variant="primary"
               size="lg"
               fullWidth
-              onPress={() => navigation.goBack()}>
-              Cancel recovery
+              onPress={() => setStep('checking')}>
+              Try again
             </Button>
+            {startOverButton('ghost')}
+            {cancelButton}
+          </>
+        }>
+        <Banner variant="warning" title="Something went wrong on this phone">
+          Your pieces couldn't be checked. They are still here: try again, or
+          start over with a new request.
+        </Banner>
+      </OnboardingScaffold>
+    );
+  }
+
+  if (step === 'left-out' && rebuiltWallet !== null) {
+    return (
+      <OnboardingScaffold
+        footer={
+          <Button
+            variant="primary"
+            size="lg"
+            fullWidth
+            onPress={() => {
+              setStep('request');
+              carryOn(rebuiltWallet);
+            }}>
+            Continue
+          </Button>
+        }>
+        <Heading level="headingMedium" style={{marginBottom: theme.spacing.sm}}>
+          You're back.
+        </Heading>
+        <Text variant="body" color={theme.colors.textSecondary}>
+          Some pieces you scanned weren't used. A piece from an earlier circle
+          looks the same as one that doesn't belong, so this isn't anyone's
+          fault. If you've had more than one circle, give your current circle
+          fresh pieces.
+        </Text>
+      </OnboardingScaffold>
+    );
+  }
+
+  if (step === 'request' && responses >= maxResponses() && !committed) {
+    return (
+      <OnboardingScaffold
+        footer={
+          <>
+            {startOverButton('primary')}
+            {cancelButton}
           </>
         }>
         <Banner variant="warning" title="This request is full">
-          {`It holds ${MAX_RESPONSES} pieces, the most it can, and they still don't rebuild your identity. Start over with a new request and show it only to people in your circle, so every piece is one of theirs. If you have had more than one circle, begin with the people in your latest.`}
+          {`It holds ${maxResponses()} pieces, the most it can, and they still don't rebuild your identity. Start over with a new request and show it only to people in your circle, so every piece is one of theirs. If you have had more than one circle, begin with the people in your latest.`}
         </Banner>
       </OnboardingScaffold>
     );
@@ -366,18 +471,8 @@ export function RecoverFromCircle({
               }}>
               Scan a holder's response
             </Button>
-            {responses > 0 && (
-              <Button variant="ghost" size="lg" fullWidth onPress={startOver}>
-                Start over with a new request
-              </Button>
-            )}
-            <Button
-              variant="ghost"
-              size="lg"
-              fullWidth
-              onPress={() => navigation.goBack()}>
-              Cancel recovery
-            </Button>
+            {responses > 0 && startOverButton('ghost')}
+            {cancelButton}
           </>
         }>
         {notice !== null && (
@@ -452,13 +547,7 @@ export function RecoverFromCircle({
             onPress={() => setStep('request')}>
             Show my request again
           </Button>
-          <Button
-            variant="ghost"
-            size="lg"
-            fullWidth
-            onPress={() => navigation.goBack()}>
-            Cancel recovery
-          </Button>
+          {cancelButton}
         </>
       }>
       {notice !== null && (

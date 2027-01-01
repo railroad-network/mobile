@@ -149,17 +149,22 @@ export interface RecoverySession {
   /**
    * Opens a scanned holder response and adds it, returning the count gathered so
    * far. A duplicate scan (same share) is ignored — the count does not advance.
-   * Throws (recovery error) if the response is not for this ceremony.
+   * Throws {@link RecoveryRefusal} `full` when no more are taken, and otherwise
+   * (recovery error) if the response is not for this ceremony.
    */
   addResponse(responsePayload: Uint8Array): number;
   /** How many distinct responses have been gathered. */
   responses(): number;
   /**
-   * Reconstructs the recovered identity from the responses gathered so far.
-   * Throws `NeedMoreResponses` when there are too few (or the shares don't
-   * rebuild the target address) — never a wrong key.
+   * Reconstructs the recovered identity from the responses held when called, off
+   * the JS thread. Rejects with {@link RecoveryRefusal} `need-more` when they
+   * don't rebuild the target address — never a wrong key. `unusedResponses`
+   * holds the positions, from 0 in the order counted, of the ones left out.
    */
-  reconstruct(): WalletContents;
+  reconstructWithUnused(): Promise<{
+    wallet: WalletContents;
+    unusedResponses: number[];
+  }>;
 }
 
 /**
@@ -223,6 +228,14 @@ export class RecordOpenError extends Error {
   constructor(readonly reason: RecordErrorName) {
     super(`the core refused the record: ${reason}`);
     this.name = 'RecordOpenError';
+  }
+}
+
+/** The recovery refusals the app acts on. Anything else thrown is a fault. */
+export class RecoveryRefusal extends Error {
+  constructor(readonly reason: 'need-more' | 'full') {
+    super(`the core refused to recover: ${reason}`);
+    this.name = 'RecoveryRefusal';
   }
 }
 
@@ -292,6 +305,8 @@ export interface RrnCryptoFfi {
   RecoverySession: {
     create(targetAddress: string): RecoverySession;
   };
+  /** The most responses one {@link RecoverySession} holds. */
+  maxRecoveryResponses(): number;
   /**
    * A holder's contribution to a recovery ceremony (T1.11.3 slice D): turns the
    * sealed shard the holder stored (`storedShardPayload`) into a raw Shamir

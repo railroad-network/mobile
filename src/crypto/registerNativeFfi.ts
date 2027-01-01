@@ -17,6 +17,7 @@ import * as gen from '../index';
 
 import {
   RecordOpenError,
+  RecoveryRefusal,
   registerRrnCryptoFfi,
   type EncryptedWallet,
   type Hash,
@@ -111,9 +112,28 @@ function wrapRecoverySession(session: gen.RecoverySessionLike): RecoverySession 
   return {
     requestPayload: () => toU8(session.requestPayload()),
     fingerprint: () => session.fingerprint(),
-    addResponse: response => session.addResponse(toArrayBuffer(response)),
+    addResponse: response => {
+      try {
+        return session.addResponse(toArrayBuffer(response));
+      } catch (error) {
+        if (gen.RecoveryError.TooManyResponses.instanceOf(error)) {
+          throw new RecoveryRefusal('full');
+        }
+        throw error;
+      }
+    },
     responses: () => session.responses(),
-    reconstruct: () => wrapWalletContents(session.reconstruct()),
+    reconstructWithUnused: async () => {
+      try {
+        const {wallet, unusedResponses} = await session.reconstructWithUnused();
+        return {wallet: wrapWalletContents(wallet), unusedResponses};
+      } catch (error) {
+        if (gen.RecoveryError.NeedMoreResponses.instanceOf(error)) {
+          throw new RecoveryRefusal('need-more');
+        }
+        throw error;
+      }
+    },
   };
 }
 
@@ -216,6 +236,7 @@ const nativeFfi: RrnCryptoFfi = {
     create: targetAddress =>
       wrapRecoverySession(new gen.RecoverySession(targetAddress)),
   },
+  maxRecoveryResponses: () => gen.maxRecoveryResponses(),
   respondToRecovery: (wallet, storedShardPayload, request) => {
     const native = nativeWallet.get(wallet);
     if (native === undefined) {

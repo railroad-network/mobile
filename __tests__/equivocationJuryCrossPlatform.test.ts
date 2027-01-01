@@ -96,6 +96,7 @@ const fakeFfi: RrnCryptoFfi = {
   RecoveryPackage: {create: unused},
   parseShardPayload: unused,
   parseRecoveryRequest: unused,
+  maxRecoveryResponses: unused,
   RecoverySession: {create: unused},
   respondToRecovery: unused,
   signedRecordOpen: unused,

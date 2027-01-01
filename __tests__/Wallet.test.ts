@@ -217,6 +217,9 @@ const fakeFfi: RrnCryptoFfi = {
   pairingOfferSignedBytes: notPairing,
   pairingFinishSignedBytes: notPairing,
   pairingCode: notPairing,
+  maxRecoveryResponses: () => {
+    throw new Error('recovery ceremony not exercised by these tests');
+  },
   RecoverySession: {
     create: () => {
       throw new Error('recovery ceremony not exercised by these tests');

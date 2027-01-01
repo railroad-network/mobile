@@ -8,21 +8,28 @@
  * refused (never mixed in), and a reconstruction that doesn't rebuild the target
  * is reported as "need more", never a wrong key.
  */
-import {registerRrnCryptoFfi, type RrnCryptoFfi} from '../src/crypto/ffi';
+import {
+  RecoveryRefusal,
+  registerRrnCryptoFfi,
+  type RrnCryptoFfi,
+} from '../src/crypto/ffi';
 import {
   RESPONSE_QR_PREFIX,
   encodeRequestQr,
   encodeResponseQr,
 } from '../src/wallet/recoveryCeremony';
-import {RecoverySession} from '../src/wallet/recoveryRequester';
+import {maxResponses, RecoverySession} from '../src/wallet/recoveryRequester';
 
 // A scanned response whose first byte is this marker makes the fake FFI throw,
 // standing in for a response minted under a *different* ceremony's key.
 const WRONG_MARKER = 0xff;
+const FULL_MARKER = 0xfe;
 
 interface FakeState {
   count: number;
-  rebuild: boolean; // whether reconstruct() should succeed
+  rebuild: boolean; // whether the check should succeed
+  unused?: number[];
+  fault?: boolean;
 }
 
 function registerFakeFfi(state: FakeState): void {
@@ -34,18 +41,25 @@ function registerFakeFfi(state: FakeState): void {
       if (bytes[0] === WRONG_MARKER) {
         throw new Error('Corrupt'); // not openable with this ceremony's key
       }
+      if (bytes[0] === FULL_MARKER) {
+        throw new RecoveryRefusal('full');
+      }
       state.count += 1;
       return state.count;
     },
     responses: () => state.count,
-    reconstruct: () => {
-      if (!state.rebuild) {
-        throw new Error('NeedMoreResponses');
+    reconstructWithUnused: async () => {
+      if (state.fault) {
+        throw new Error('internal recovery error');
       }
-      return fakeContents;
+      if (!state.rebuild) {
+        throw new RecoveryRefusal('need-more');
+      }
+      return {wallet: fakeContents, unusedResponses: state.unused ?? []};
     },
   };
   registerRrnCryptoFfi({
+    maxRecoveryResponses: () => 7,
     RecoverySession: {create: (_addr: string) => fakeSession},
   } as unknown as RrnCryptoFfi);
 }
@@ -88,18 +102,40 @@ describe('RecoverySession (requester wrapper)', () => {
     expect(state.count).toBe(0);
   });
 
-  test('reconstruct reports need-more until the shares rebuild the target', () => {
-    const state = {count: 2, rebuild: false};
-    registerFakeFfi(state);
+  test('a full request is reported as full, not as another ceremony', () => {
+    registerFakeFfi({count: 0, rebuild: false});
     const session = RecoverySession.begin('rrn1lost');
-    expect(session.reconstruct()).toEqual({kind: 'need-more'});
+
+    const r = session.addResponseQr(encodeResponseQr(Uint8Array.from([FULL_MARKER])));
+    expect(r).toEqual({kind: 'full'});
   });
 
-  test('reconstruct returns the rebuilt wallet once enough shares are in', () => {
-    registerFakeFfi({count: 3, rebuild: true});
+  test('the limit on responses is the core\'s', () => {
+    registerFakeFfi({count: 0, rebuild: false});
+    expect(maxResponses()).toBe(7);
+  });
+
+  test('reconstruct reports need-more until the shares rebuild the target', async () => {
+    registerFakeFfi({count: 2, rebuild: false});
     const session = RecoverySession.begin('rrn1lost');
-    const result = session.reconstruct();
-    expect(result.kind).toBe('recovered');
+    expect(await session.reconstruct()).toEqual({kind: 'need-more'});
+  });
+
+  test('any other failure is a fault, not a shortage of pieces', async () => {
+    registerFakeFfi({count: 2, rebuild: false, fault: true});
+    const session = RecoverySession.begin('rrn1lost');
+    expect(await session.reconstruct()).toEqual({kind: 'fault'});
+  });
+
+  test.each([
+    [[], false],
+    [[1], true],
+  ])('a rebuilt wallet says whether pieces %j were left out', async (unused, leftOut) => {
+    registerFakeFfi({count: 3, rebuild: true, unused});
+    const session = RecoverySession.begin('rrn1lost');
+
+    const result = await session.reconstruct();
+    expect(result).toMatchObject({kind: 'recovered', leftOut});
     if (result.kind === 'recovered') {
       expect(result.wallet.address).toBe('rrn1recovered');
     }
