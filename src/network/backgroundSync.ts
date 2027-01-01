@@ -22,7 +22,7 @@ import {getNotifier, type Notifier} from '../notifications/Notifications';
 import {buildEventNotification} from '../notifications/eventNotification';
 import {getPrefs} from '../notifications/notificationPrefs';
 import {
-  clearBackgroundCredential,
+  clearCredentialIfOff,
   disableBackgroundSync,
   loadBackgroundCredential,
 } from './backgroundCredential';
@@ -96,7 +96,7 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
   try {
     const prefs = await getPrefs(store);
     if (!prefs.backgroundSyncEnabled) {
-      await clearBackgroundCredential(store);
+      await clearCredentialIfOff(store);
       return {skipped: 'disabled', received: 0, notified: 0};
     }
 
@@ -140,6 +140,11 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
     } finally {
       clearTimeout(timer);
       deps.signal?.removeEventListener('abort', onExternalAbort);
+    }
+
+    // An unpair or a reset can land while the station is answering.
+    if (!(await loadStations()).some(s => s.address === station.address)) {
+      return {skipped: 'no-station', received: 0, notified: 0};
     }
 
     let notified = 0;

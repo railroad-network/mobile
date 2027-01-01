@@ -18,7 +18,6 @@ import {ThemeProvider} from '../src/theme';
 import {NotificationSettings} from '../src/screens/main/NotificationSettings';
 import {
   getPrefs,
-  setBackgroundSyncEnabled,
   setKindEnabled,
   setNotificationsEnabled,
   type NotificationPrefs,
@@ -26,9 +25,10 @@ import {
 import {getNotifier} from '../src/notifications/Notifications';
 import {
   disableBackgroundSync,
-  provisionBackgroundCredential,
+  enableBackgroundSync,
 } from '../src/network/backgroundCredential';
 import {requestBatteryExemption} from '../src/notifications/batteryOptimization';
+import {loadPairedStations} from '../src/network/pairedStation';
 import {useWalletSession} from '../src/wallet/WalletSession';
 
 jest.mock('@react-navigation/native', () => {
@@ -43,18 +43,19 @@ jest.mock('../src/notifications/notificationPrefs', () => {
     getPrefs: jest.fn(),
     setNotificationsEnabled: jest.fn(),
     setKindEnabled: jest.fn(),
-    setBackgroundSyncEnabled: jest.fn(),
   };
 });
 
 jest.mock('../src/notifications/Notifications', () => ({getNotifier: jest.fn()}));
 
 jest.mock('../src/network/backgroundCredential', () => ({
-  provisionBackgroundCredential: jest.fn(),
+  enableBackgroundSync: jest.fn(),
   disableBackgroundSync: jest.fn(),
 }));
 
 jest.mock('../src/wallet/WalletSession', () => ({useWalletSession: jest.fn()}));
+
+jest.mock('../src/network/pairedStation', () => ({loadPairedStations: jest.fn()}));
 
 jest.mock('../src/notifications/batteryOptimization', () => ({
   requestBatteryExemption: jest.fn().mockResolvedValue(true),
@@ -63,11 +64,11 @@ jest.mock('../src/notifications/batteryOptimization', () => ({
 const mockGetPrefs = getPrefs as jest.Mock;
 const mockSetMaster = setNotificationsEnabled as jest.Mock;
 const mockSetKind = setKindEnabled as jest.Mock;
-const mockSetBg = setBackgroundSyncEnabled as jest.Mock;
 const mockGetNotifier = getNotifier as jest.Mock;
-const mockProvision = provisionBackgroundCredential as jest.Mock;
+const mockEnable = enableBackgroundSync as jest.Mock;
 const mockDisable = disableBackgroundSync as jest.Mock;
 const mockSession = useWalletSession as jest.Mock;
+const mockStations = loadPairedStations as jest.Mock;
 
 const PREFS: NotificationPrefs = {
   notificationsEnabled: true,
@@ -84,11 +85,11 @@ beforeEach(() => {
   mockGetPrefs.mockResolvedValue(PREFS);
   mockSetMaster.mockImplementation(async (v: boolean) => ({...PREFS, notificationsEnabled: v}));
   mockSetKind.mockImplementation(async () => PREFS);
-  mockSetBg.mockImplementation(async (v: boolean) => ({...PREFS, backgroundSyncEnabled: v}));
   mockGetNotifier.mockReturnValue({requestPermission, ensureChannel: jest.fn(), display: jest.fn()});
-  mockProvision.mockResolvedValue(undefined);
+  mockEnable.mockResolvedValue({...PREFS, backgroundSyncEnabled: true});
   mockDisable.mockResolvedValue(PREFS);
   mockSession.mockReturnValue({wallet: fakeWallet});
+  mockStations.mockResolvedValue([{address: 'rrn1station'}]);
 });
 
 async function render(): Promise<ReactTestRenderer.ReactTestRenderer> {
@@ -155,11 +156,11 @@ describe('Notification settings screen', () => {
     expect(mockSetKind).toHaveBeenCalledWith('confirmation_received', true);
   });
 
-  it('enabling background sync provisions the credential and requests battery exemption', async () => {
+  it('enabling background sync stores the credential and requests battery exemption', async () => {
     const tree = await render();
     await toggle(tree, 'Sync while the app is closed', true);
-    expect(mockProvision).toHaveBeenCalledWith(fakeWallet);
-    expect(mockSetBg).toHaveBeenCalledWith(true);
+    expect(mockEnable).toHaveBeenCalledWith(fakeWallet);
+    expect(switchFor(tree, 'Sync while the app is closed').props.value).toBe(true);
     expect(requestBatteryExemption as jest.Mock).toHaveBeenCalled();
     expect(mockDisable).not.toHaveBeenCalled();
   });
@@ -169,7 +170,7 @@ describe('Notification settings screen', () => {
     const tree = await render();
     await toggle(tree, 'Sync while the app is closed', false);
     expect(mockDisable).toHaveBeenCalled();
-    expect(mockProvision).not.toHaveBeenCalled();
+    expect(mockEnable).not.toHaveBeenCalled();
     expect(switchFor(tree, 'Sync while the app is closed').props.value).toBe(false);
   });
 
@@ -184,6 +185,20 @@ describe('Notification settings screen', () => {
     expect(text).toContain('second copy of your signing key');
     expect(text).toContain(`without your passphrase or fingerprint`);
     expect(text).toContain(when);
+  });
+
+  it('with no station paired background sync cannot be turned on, and says why', async () => {
+    mockStations.mockResolvedValue([]);
+    const tree = await render();
+    expect(switchFor(tree, 'Sync while the app is closed').props.disabled).toBe(true);
+    expect(textOf(tree)).toContain('Pair with a station first');
+  });
+
+  it('with no station paired background sync that is on can still be turned off', async () => {
+    mockStations.mockResolvedValue([]);
+    mockGetPrefs.mockResolvedValue({...PREFS, backgroundSyncEnabled: true});
+    const tree = await render();
+    expect(switchFor(tree, 'Sync while the app is closed').props.disabled).toBe(false);
   });
 
   it('a locked wallet disables background sync and shows the unlock hint', async () => {

@@ -28,6 +28,7 @@ import {addPairedStation, loadPairedStations} from '../src/network/pairedStation
 import {getCursor, setCursor} from '../src/network/stationCursor';
 import {nextNonce} from '../src/network/stationNonce';
 import {getPrefs, setBackgroundSyncEnabled} from '../src/notifications/notificationPrefs';
+import {NotificationSettings} from '../src/screens/main/NotificationSettings';
 import {PairedStations} from '../src/screens/main/PairedStations';
 import {ThemeProvider} from '../src/theme';
 import {createWallet, factoryReset, hasWallet, type Wallet} from '../src/wallet/Wallet';
@@ -45,6 +46,10 @@ jest.mock('@react-navigation/native', () => {
   const React2 = require('react');
   return {...actual, useFocusEffect: (cb: () => void) => React2.useEffect(cb, [cb])};
 });
+
+jest.mock('../src/notifications/batteryOptimization', () => ({
+  requestBatteryExemption: async () => true,
+}));
 
 const phone = (Keychain as unknown as {__model: KeychainModel}).__model;
 const PASS = 'correct horse battery';
@@ -224,6 +229,66 @@ describe('a background wake', () => {
     expect((await wake(jest.fn(async () => wallet))).skipped).toBeNull();
 
     expect(backgroundKeys()).toHaveLength(2);
+  });
+
+  test('while the switch is being turned on leaves the new key', async () => {
+    const wallet = await createWallet(PASS);
+    await addPairedStation(HOME);
+    let session!: WalletSession;
+    function Probe() {
+      session = useWalletSession();
+      return null;
+    }
+    const tree = await render(
+      <ThemeProvider>
+        <WalletSessionProvider>
+          <Probe />
+          <NotificationSettings navigation={{goBack() {}} as never} route={{} as never} />
+        </WalletSessionProvider>
+      </ThemeProvider>,
+    );
+    await act(async () => session.adopt(wallet));
+    const store = getSecureStore();
+    const write = store.save.bind(store);
+    let woken: Promise<unknown> | undefined;
+    const save = jest.spyOn(store, 'save').mockImplementation(async (key, value, options) => {
+      // The key is stored and the switch still reads off.
+      if (key === SecureStoreKeys.NOTIFICATION_PREFS && woken === undefined) {
+        woken = wake(jest.fn(async () => null));
+        for (let tick = 0; tick < 10; tick++) {
+          await new Promise<void>(resolve => setTimeout(resolve, 0));
+        }
+      }
+      await write(key, value, options);
+    });
+
+    const [toggle] = tree.root.findAll(
+      n => n.props.accessibilityLabel === 'Sync while the app is closed' && n.props.onValueChange,
+    );
+    await act(async () => toggle.props.onValueChange(true));
+    await flush();
+    await woken;
+    save.mockRestore();
+
+    expect((await getPrefs()).backgroundSyncEnabled).toBe(true);
+    expect(backgroundKeys()).toHaveLength(2);
+  });
+
+  test('that is answered after a factory reset stores nothing', async () => {
+    const wallet = await member(HOME);
+
+    await runBackgroundSync({
+      notifier: null,
+      loadCredential: async () => wallet,
+      makeClient: () => ({
+        subscribe: async () => {
+          await factoryReset();
+          return {lastSeenEventId: 41, events: []};
+        },
+      }),
+    });
+
+    expect(phone.services()).toEqual([]);
   });
 });
 

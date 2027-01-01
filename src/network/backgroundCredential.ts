@@ -29,7 +29,11 @@ import {SecureStoreKeys} from '../crypto/constants';
 import {bytesToHex} from '../crypto/hex';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {bytesToUtf8, utf8ToBytes} from '../crypto/utf8';
-import {setBackgroundSyncEnabled, type NotificationPrefs} from '../notifications/notificationPrefs';
+import {
+  getPrefs,
+  setBackgroundSyncEnabled,
+  type NotificationPrefs,
+} from '../notifications/notificationPrefs';
 import {loadWalletFromBytes, saveWalletToBytes, type Wallet} from '../wallet/Wallet';
 
 /** 32 CSPRNG bytes as a hex secret — the same source the pairing token uses. */
@@ -96,13 +100,45 @@ export async function clearBackgroundCredential(
   await store.delete(SecureStoreKeys.BG_SYNC_SECRET);
 }
 
+let queue: Promise<unknown> = Promise.resolve();
+
+// The key and the switch are stored apart, so one change to the pair runs at a
+// time: a wake in the middle of turning sync on would delete the new key.
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const result = queue.then(work);
+  queue = result.catch(() => {});
+  return result;
+}
+
+/** Stores the credential, then records the switch as on. */
+export function enableBackgroundSync(
+  wallet: Wallet,
+  store: SecureStore = getSecureStore(),
+): Promise<NotificationPrefs> {
+  return inTurn(async () => {
+    await provisionBackgroundCredential(wallet, store);
+    return setBackgroundSyncEnabled(true, store);
+  });
+}
+
 /**
  * Removes the credential and then records the switch as off, so that a failure
  * part-way never leaves a key behind a switch that reads "off". Safe to repeat.
  */
-export async function disableBackgroundSync(
+export function disableBackgroundSync(
   store: SecureStore = getSecureStore(),
 ): Promise<NotificationPrefs> {
-  await clearBackgroundCredential(store);
-  return setBackgroundSyncEnabled(false, store);
+  return inTurn(async () => {
+    await clearBackgroundCredential(store);
+    return setBackgroundSyncEnabled(false, store);
+  });
+}
+
+/** Removes a credential left behind while the switch is off. */
+export function clearCredentialIfOff(store: SecureStore = getSecureStore()): Promise<void> {
+  return inTurn(async () => {
+    if (!(await getPrefs(store)).backgroundSyncEnabled) {
+      await clearBackgroundCredential(store);
+    }
+  });
 }

@@ -8,7 +8,7 @@
  *   - the opt-in Background sync switch, which provisions a background signing
  *     credential (see {@link network/backgroundCredential}) so events can be
  *     drained and notified while the app is closed. Its copy states the
- *     trade-off; it needs the unlocked wallet, so it is disabled when locked.
+ *     trade-off. Turning it on needs the unlocked wallet and a paired station.
  *
  * Preferences persist through {@link notifications/notificationPrefs}; the OS
  * notification backend is reached only through the {@link Notifications} seam.
@@ -28,15 +28,15 @@ import {
   NOTIFIABLE_KINDS,
   getPrefs,
   kindEnabled,
-  setBackgroundSyncEnabled,
   setKindEnabled,
   setNotificationsEnabled,
   type NotificationPrefs,
 } from '../../notifications/notificationPrefs';
 import {
   disableBackgroundSync,
-  provisionBackgroundCredential,
+  enableBackgroundSync,
 } from '../../network/backgroundCredential';
+import {loadPairedStations} from '../../network/pairedStation';
 import {requestBatteryExemption} from '../../notifications/batteryOptimization';
 import {useWalletSession} from '../../wallet/WalletSession';
 
@@ -56,12 +56,16 @@ export function NotificationSettings({navigation}: MainStackScreenProps<'Notific
 
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
   const [busy, setBusy] = useState(false);
+  const [paired, setPaired] = useState<boolean | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       let active = true;
       getPrefs()
         .then(p => active && setPrefs(p))
+        .catch(() => {});
+      loadPairedStations()
+        .then(stations => active && setPaired(stations.length > 0))
         .catch(() => {});
       return () => {
         active = false;
@@ -97,8 +101,7 @@ export function NotificationSettings({navigation}: MainStackScreenProps<'Notific
         // (WalletSession locks on background) and unmounts this screen — so all
         // the wallet-dependent work must finish first, or an interrupted prompt
         // could enable background sync with no credential to sign with.
-        await provisionBackgroundCredential(wallet);
-        setPrefs(await setBackgroundSyncEnabled(true));
+        setPrefs(await enableBackgroundSync(wallet));
         await getNotifier()?.requestPermission();
         // Ask to lift battery optimization: without it, aggressive OEM builds
         // block the background task's network to the station, so the sync
@@ -161,7 +164,8 @@ export function NotificationSettings({navigation}: MainStackScreenProps<'Notific
             theme={theme}
             label="Sync while the app is closed"
             value={prefs.backgroundSyncEnabled}
-            disabled={busy || wallet === null}
+            // With no station the next wake would turn it straight off again.
+            disabled={busy || wallet === null || (paired !== true && !prefs.backgroundSyncEnabled)}
             onValueChange={toggleBackgroundSync}
           />
         </Group>
@@ -176,6 +180,9 @@ export function NotificationSettings({navigation}: MainStackScreenProps<'Notific
             {Platform.OS === 'android'
               ? 'That copy opens without your passphrase or fingerprint, even while the phone is locked.'
               : 'That copy opens without your passphrase or fingerprint whenever the phone is unlocked.'}
+            {paired === false && !prefs.backgroundSyncEnabled
+              ? ' Pair with a station first to turn this on.'
+              : null}
           </Text>
         )}
       </View>
