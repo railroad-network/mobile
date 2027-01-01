@@ -133,6 +133,7 @@ export const disputeCopy = {
   appealCloses: 'Appeal closes in',
   appealPassed: 'The time to appeal has passed.',
   noAppealForYou: 'There is no appeal for you to make right now.',
+  ruledForYou: 'The jury ruled your way, so only the other side can appeal.',
   appealRules:
     'Overturning takes more votes against the ruling than for it, at least three of them (two where fewer than five members can vote), and at least 30% of everyone who can vote. The vote runs five days. If it falls short, the ruling stands. A dispute can go to the community only once.',
   appealButton: 'Appeal to the community',

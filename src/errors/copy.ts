@@ -33,6 +33,7 @@ export const COULD_NOT = {
   decline: 'Couldn’t decline.',
   'create-contract': 'Couldn’t set up the contract.',
   'end-contract': 'Couldn’t end the contract.',
+  'take-back': 'Couldn’t take back your yes.',
 } as const;
 
 export type Action = keyof typeof COULD_NOT;
@@ -96,8 +97,10 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   'dispute.window_closed': 'The time for this has passed.',
   'dispute.already_voted': 'You’ve already voted.',
   'dispute.not_escalatable': 'This dispute can’t be escalated right now.',
+  'dispute.ruled_for_you':
+    'The jury ruled your way, so only the other side can appeal.',
   'dispute.too_few_voters':
-    'Too few members can vote yet to change anything. Ask again later, while the dispute is open.',
+    'Too few members can vote to change anything, so no vote was opened.',
   'dispute.already_escalated':
     'This dispute has already gone to the community.',
   'dispute.voter_not_established':
@@ -119,6 +122,10 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   'marketplace.inquiry.already_closed': 'This conversation is already closed.',
   'marketplace.inquiry.agreed_not_buyers_offer':
     'The buyer’s offer has changed. Check it and try again.',
+  'marketplace.inquiry.already_signed_up':
+    'The buyer has already signed up, so this yes can’t be taken back.',
+  'marketplace.contract.agreement_lapsed':
+    'The time to sign up has passed. Ask the seller again.',
   'marketplace.contract.amount_out_of_range': params => {
     const max = commons(params, 'max_centi');
     return max === undefined

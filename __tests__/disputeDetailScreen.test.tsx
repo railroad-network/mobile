@@ -608,6 +608,7 @@ test('a station that sends no signed words has none shown as theirs', async () =
 
 test('the jury’s limit is not shown as the end of an appeal', async () => {
   mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: false, data: {cards: [ruledCard('appeal')], more: 0}};
   const r = await renderDetail();
   expect(hasText(r, 'closes in')).toBe(false);
   expect(hasText(r, 'The jury has until')).toBe(false);

@@ -31,12 +31,14 @@ import {
   Text,
 } from '../../components';
 import {
+  deadlineLabel,
   formatCommons,
   inquiryMemo,
   parseOfferCommons,
   ungroupAmount,
   relativeTime,
   useActivity,
+  usePassed,
   useSettleAgreement,
   type PaymentHandle,
 } from '../../ledger';
@@ -157,7 +159,11 @@ function ThreadBody({
 
   return (
     <>
-      {thread.state !== 'open' && <OutcomeBanner thread={thread} />}
+      {thread.state !== 'open' && <OutcomeBanner thread={thread} mineRole={mineRole} />}
+
+      {mineRole === 'provider' && thread.sign_up_by !== undefined && (
+        <SellerYes theme={theme} inquiryId={thread.inquiry_id} signUpBy={thread.sign_up_by} />
+      )}
 
       {/* An agreed inquiry is the buyer's to act on. A recurring service becomes a
           standing contract the buyer signs (T1.7.7); a one-off becomes a single
@@ -188,6 +194,65 @@ function ThreadBody({
         <Composer theme={theme} thread={thread} mineRole={mineRole} />
       )}
     </>
+  );
+}
+
+/**
+ * A provider's yes to a recurring service, until the buyer signs up: by when
+ * they can, and the way to take it back (ADR-0010, clarification of
+ * 2027-01-01).
+ */
+function SellerYes({
+  theme,
+  inquiryId,
+  signUpBy,
+}: {
+  theme: Theme;
+  inquiryId: string;
+  signUpBy: number;
+}) {
+  const close = useCloseInquiry();
+  const lapsed = usePassed(signUpBy);
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<Failure | undefined>();
+
+  const takeBack = async () => {
+    setBusy(true);
+    setFailure(undefined);
+    const result = await close({inquiryId, outcome: {kind: 'declined_by_seller'}});
+    setBusy(false);
+    if (!result.ok) {
+      setFailure(result.failure);
+    }
+  };
+
+  return (
+    <Card style={{gap: theme.spacing.sm}}>
+      <Text variant="body" color={theme.colors.text}>
+        {lapsed ? copy.lapsedSeller : copy.buyerSignsBy(deadlineLabel(signUpBy))}
+      </Text>
+      {confirming ? (
+        <>
+          <Text variant="caption" color={theme.colors.textSecondary}>
+            {copy.takeBackWarning}
+          </Text>
+          <Button fullWidth variant="danger" onPress={takeBack} loading={busy} disabled={busy}>
+            {copy.takeBackConfirm}
+          </Button>
+          <Button fullWidth variant="secondary" onPress={() => setConfirming(false)} disabled={busy}>
+            {copy.keepYes}
+          </Button>
+        </>
+      ) : (
+        <Button fullWidth variant="secondary" onPress={() => setConfirming(true)}>
+          {copy.takeBack}
+        </Button>
+      )}
+      {failure !== undefined && (
+        <FailureNotice failure={failure} action="take-back" color={theme.colors.danger} />
+      )}
+    </Card>
   );
 }
 
@@ -366,6 +431,7 @@ function RecurringSettleAction({
   const rec = thread.listing_recurring;
   const create = useCreateContract();
   const {data: contracts} = useMyContracts();
+  const lapsed = usePassed(thread.sign_up_by);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | undefined>();
 
@@ -432,11 +498,29 @@ function RecurringSettleAction({
     );
   }
 
+  if (lapsed) {
+    return (
+      <Card style={{gap: theme.spacing.sm}}>
+        <Text variant="body" color={theme.colors.text}>
+          {copy.lapsedBuyer}
+        </Text>
+        {failure !== undefined && (
+          <FailureNotice failure={failure} action="create-contract" color={theme.colors.danger} />
+        )}
+      </Card>
+    );
+  }
+
   return (
     <Card style={{gap: theme.spacing.sm}}>
       <Text variant="label" color={theme.colors.text}>
         Set up a recurring contract
       </Text>
+      {thread.sign_up_by !== undefined && (
+        <Text variant="body" color={theme.colors.text}>
+          {copy.signUpBy(deadlineLabel(thread.sign_up_by))}
+        </Text>
+      )}
       <Text variant="caption" color={theme.colors.textSecondary}>
         {`This is a recurring service. You’ll be charged ${formatCommons(perPeriodCenti)} ${perPeriodLabel(
           rec.frequency,
@@ -823,12 +907,25 @@ function composerHint(mineRole: Party, buyersOfferOnTable: boolean): string | un
 // --- outcome + error --------------------------------------------------------
 
 /** Why a closed inquiry is closed, at the top of the thread. */
-function OutcomeBanner({thread}: {thread: StationInquiryThread}) {
+function OutcomeBanner({
+  thread,
+  mineRole,
+}: {
+  thread: StationInquiryThread;
+  mineRole: Party | null;
+}) {
   if (thread.state === 'expired_pending') {
     return (
       <Banner variant="warning" title="This inquiry has gone quiet">
         There’s been no activity for a while, so the station will close it. Open a
         fresh inquiry from the listing if you still want to talk.
+      </Banner>
+    );
+  }
+  if (thread.yes_taken_back_at !== undefined) {
+    return (
+      <Banner variant="info" title={mineRole === 'provider' ? copy.takenBackByYou : copy.takenBack}>
+        {copy.nothingCharged}
       </Banner>
     );
   }

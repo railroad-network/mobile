@@ -31,6 +31,7 @@ import type {Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
+import {contractCopy as copy} from './contractCopy';
 
 type Role = 'buyer' | 'provider';
 
@@ -188,10 +189,16 @@ function ContractBody({
         </Card>
       )}
 
-      {/* Only an active contract can be ended: one already terminating is winding
-          down (a second termination would just be refused), and an ended one is
-          done. */}
-      {contract.state === 'active' && mineRole !== null && (
+      {contract.may_leave_at_once !== undefined && mineRole !== null && (
+        <Banner variant="warning" title={copy.leaveNow}>
+          {copy.leaveWhy[contract.may_leave_at_once]}
+        </Banner>
+      )}
+
+      {/* A second termination is refused, except from a party who may leave at
+          once, and an ended contract is done. */}
+      {(contract.state === 'active' || contract.may_leave_at_once !== undefined) &&
+        mineRole !== null && (
         <TerminateAction theme={theme} contract={contract} mineRole={mineRole} />
       )}
     </>
@@ -239,9 +246,15 @@ function StateBanner({contract}: {contract: StationContractDetail}) {
       );
     }
     const who = contract.terminated_by === 'buyer' ? 'The subscriber' : 'The provider';
+    const waived =
+      contract.ended_early &&
+      contract.penalty_waived &&
+      contract.early_termination_penalty_centi > 0;
     return (
       <Banner variant="info" title="Contract ended">
-        {`${who} ended this contract${contract.ended_early ? ', early' : ''}. Nothing further is due.`}
+        {`${who} ended this contract${contract.ended_early ? ', early' : ''}. Nothing further is due.${
+          waived ? ` ${copy.waived}` : ''
+        }`}
       </Banner>
     );
   }
@@ -274,11 +287,12 @@ function TerminateAction({
           contract.notice_period_days === 1 ? 'day' : 'days'
         } of notice, then stops.`
       : 'It stops charging right away.';
-  const feeLine = hasFee
-    ? ` A ${formatCommons(contract.early_termination_penalty_centi)} early-exit fee applies${
-        mineRole === 'provider' ? ' to you' : ''
-      }.`
-    : '';
+  const fee = formatCommons(contract.early_termination_penalty_centi);
+  const feeLine = !hasFee
+    ? ''
+    : mineRole === 'provider' && contract.in_arrears
+      ? ` ${copy.arrearsFee(fee)}`
+      : ` A ${fee} early-exit fee applies${mineRole === 'provider' ? ' to you' : ''}.`;
 
   const onConfirm = async () => {
     setBusy(true);
@@ -313,7 +327,9 @@ function TerminateAction({
         End this contract?
       </Text>
       <Text variant="caption" color={theme.colors.textSecondary}>
-        {`${noticeLine}${feeLine}`}
+        {contract.may_leave_at_once !== undefined
+          ? copy.leaveConfirm
+          : `${noticeLine}${feeLine}`}
       </Text>
       <Button fullWidth variant="danger" onPress={onConfirm} loading={busy} disabled={busy}>
         Confirm end
