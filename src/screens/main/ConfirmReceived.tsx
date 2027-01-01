@@ -270,6 +270,8 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   const {counterparty, isRequest, copy} = describe(v);
   const refusal = wallet === null ? undefined : confirmRefusal(v, wallet.address, Date.now() / 1000);
   const badge = tierBadge(v.effectiveTier);
+  // Only the station knows how long a certificate-backed payment has.
+  const deadline = v.certId === undefined ? v.expiresAt : tx.expiresAt;
 
   return (
     <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
@@ -297,15 +299,17 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
             </Text>
           </Row>
         )}
-        <Row theme={theme} label={refusal === 'expired' ? 'Expired' : 'Expires in'}>
-          {refusal === 'expired' ? (
-            <Text variant="body" color={theme.colors.danger}>
-              Expired
-            </Text>
-          ) : (
-            <Countdown until={v.expiresAt} color={theme.colors.text} />
-          )}
-        </Row>
+        {deadline !== undefined && (
+          <Row theme={theme} label={refusal === 'expired' ? 'Expired' : 'Expires in'}>
+            {refusal === 'expired' ? (
+              <Text variant="body" color={theme.colors.danger}>
+                Expired
+              </Text>
+            ) : (
+              <Countdown until={deadline} color={theme.colors.text} />
+            )}
+          </Row>
+        )}
       </Card>
 
       {refusal === 'expired' && !unanswered ? (
