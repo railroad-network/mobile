@@ -6,6 +6,9 @@ buildscript {
         targetSdkVersion = 36
         ndkVersion = "27.1.12297006"
         kotlinVersion = "2.1.20"
+        // react-native-background-fetch asks for 4.1.+ unless this is set, which
+        // lets a new release into the app with no commit here.
+        backgroundFetchVersion = "4.1.2"
     }
     repositories {
         google()
