@@ -636,7 +636,10 @@ describe('WalletReady', () => {
     mockOnboarding.recoveredWallet = {address: 'rrn1readyaddress'};
     const r = await renderScreen(<WalletReady navigation={nav()} route={{} as any} />);
 
-    expect(hasText(r, 'If your old phone turns up, erase the wallet on it')).toBe(true);
+    expect(hasText(r, 'If your old phone or laptop turns up, erase the wallet on it')).toBe(true);
+    expect(hasText(r, 'If you can’t unlock the app, erase the whole phone.')).toBe(true);
+    expect(hasText(r, 'Recovery pieces you held for other people don’t come with you')).toBe(true);
+    expect(hasText(r, 'Whoever runs your station can help you move it there.')).toBe(true);
     expect(hasText(r, 'one device at a time')).toBe(true);
     expect(hasText(r, 'keep it on a laptop instead')).toBe(true);
     expect(hasText(r, 'unpair your old phone')).toBe(false);

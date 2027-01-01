@@ -716,7 +716,8 @@ describe('RecoverChoice', () => {
 
   test('asks about the old phone before it offers any way back', async () => {
     const r = await choice();
-    expect(hasText(r, 'Could somebody else open your old phone?')).toBe(true);
+    expect(hasText(r, 'Could somebody else open your old phone or laptop?')).toBe(true);
+    expect(hasText(r, 'get past its lock or break into it')).toBe(true);
     expect(hasText(r, 'unpair it now')).toBe(true);
     expect(hasText(r, 'Sync while the app is closed')).toBe(true);
     expect(hasText(r, CIRCLE)).toBe(false);
