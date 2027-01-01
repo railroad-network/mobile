@@ -260,6 +260,15 @@ test('a certificate-backed payment past its own expiry can still be confirmed', 
   expect(buttons(r, 'All good — I received this')).not.toHaveLength(0);
 });
 
+test('a certificate-backed payment past the station’s deadline is shown as expired', async () => {
+  const nowSecs = Math.floor(Date.now() / 1000);
+  mockVerified.data = verifiedProposal({expiresAt: nowSecs - 90_000, certId: 'cc'.repeat(32)});
+  mockActivity.data = [proposal({expiresAt: nowSecs - 60})];
+  const r = await renderScreen();
+  expect(hasText(r, 'This proposal expired')).toBe(true);
+  expect(buttons(r, 'All good — I received this')).toHaveLength(0);
+});
+
 test('a confirm that cannot reach the station surfaces a failure and stays on the detail', async () => {
   mockConfirmProposal.mockResolvedValue(unreachable());
   const r = await renderScreen();

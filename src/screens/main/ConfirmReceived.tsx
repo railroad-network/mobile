@@ -40,6 +40,7 @@ import {failureTitle, signedSentence} from '../../errors/copy';
 import {UNANSWERED_CONFIRMATION, type Failure} from '../../errors/failure';
 import {
   isConfirmationUnanswered,
+  isExpired,
   paymentCopy,
   paymentRole,
   settlementAt,
@@ -268,10 +269,12 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   }
 
   const {counterparty, isRequest, copy} = describe(v);
-  const refusal = wallet === null ? undefined : confirmRefusal(v, wallet.address, Date.now() / 1000);
-  const badge = tierBadge(v.effectiveTier);
   // Only the station knows how long a certificate-backed payment has.
   const deadline = v.certId === undefined ? v.expiresAt : tx.expiresAt;
+  const refusal =
+    (wallet === null ? undefined : confirmRefusal(v, wallet.address, Date.now() / 1000)) ??
+    (v.certId !== undefined && isExpired(tx) ? 'expired' : undefined);
+  const badge = tierBadge(v.effectiveTier);
 
   return (
     <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
