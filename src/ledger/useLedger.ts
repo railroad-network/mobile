@@ -34,7 +34,6 @@ import {
 import {
   StationClientError,
   type DisputeDetail,
-  type DisputeSummary,
   type EquivocationCaseView,
   type StationCharter,
   type StationPendingCharter,
@@ -170,7 +169,6 @@ export const ledgerKeys = {
   proposals: (stationAddress: string | null) => ['ledger', 'proposals', stationAddress] as const,
   proposal: (stationAddress: string | null) => ['ledger', 'proposal', stationAddress] as const,
   statutes: (stationAddress: string | null) => ['ledger', 'statutes', stationAddress] as const,
-  disputes: (stationAddress: string | null) => ['ledger', 'disputes', stationAddress] as const,
   dispute: (stationAddress: string | null) => ['ledger', 'dispute', stationAddress] as const,
   equivocationCases: (stationAddress: string | null) =>
     ['ledger', 'equivocationCases', stationAddress] as const,
@@ -613,23 +611,6 @@ export function useSignFoundingCharter(): (
 }
 
 /**
- * Every disputed transaction the station knows (T1.10.6), most-recent first, for
- * the dispute list. Fetched fresh (no stale window) so a just-raised dispute or a
- * just-cast verdict shows on next open. Disabled when locked / unpaired. A
- * resolved transaction has left the `Disputed` state, so it drops out of here.
- */
-export function useDisputes(): UseQueryResult<DisputeSummary[]> {
-  const client = useStationClient();
-  const {wallet} = useWalletSession();
-  return useQuery({
-    queryKey: [...ledgerKeys.disputes(client?.stationAddress ?? null), wallet?.address],
-    enabled: client !== null && wallet !== null,
-    queryFn: async (): Promise<DisputeSummary[]> => (await client!.disputes()).disputes,
-    staleTime: 0,
-  });
-}
-
-/**
  * One dispute in full (T1.10.6) for the detail screen: the summary, both parties'
  * responses, and the seated jury with each juror's verdict. Keyed by the disputed
  * transaction id; fetched fresh so an action the member just took is reflected
@@ -686,7 +667,6 @@ export function useRaiseDispute(): (
         return result;
       }
       await queryClient.invalidateQueries({queryKey: ledgerKeys.activity(client.stationAddress)});
-      await queryClient.invalidateQueries({queryKey: ledgerKeys.disputes(client.stationAddress)});
       await queryClient.invalidateQueries({queryKey: ledgerKeys.dispute(client.stationAddress)});
       return {ok: true};
     },

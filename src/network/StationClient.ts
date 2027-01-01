@@ -786,21 +786,6 @@ export class StationClient {
   }
 
   /**
-   * `disputes` — every disputed transaction the station knows (T1.10.6), each as
-   * a browse row with its live jury tally and the outcome a resolve pass would
-   * enact right now. Derived on the station from the log on each read; there is
-   * no address param. A resolved transaction has left the `Disputed` state, so
-   * it no longer appears here.
-   */
-  async disputes(): Promise<{disputes: DisputeSummary[]}> {
-    const result = await this.call('disputes', {});
-    const disputes = Array.isArray(result.disputes)
-      ? (result.disputes as DisputeSummary[])
-      : [];
-    return {disputes};
-  }
-
-  /**
    * `dispute` — one disputed transaction in full (T1.10.6), for the detail
    * screen: the summary fields plus every party response, the seated jury with
    * each juror's verdict, and any open escalation. Throws a `method-error` when
