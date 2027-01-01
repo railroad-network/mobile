@@ -63,8 +63,9 @@ def check(lock):
         if len(resolutions) != 1:
             yield f"{header} needs exactly one plain `resolution` line"
         # Yarn records no checksum for a package built for one platform.
-        verified = (f"  checksum: {key}/", "  conditions: ")
-        unverified = not any(line.startswith(verified) for line in body)
+        # The whole line: Yarn reads `10/9/<hash>` as made under the key `10/9`.
+        verified = re.compile(rf"  checksum: {re.escape(key)}/[0-9a-f]+|  conditions: .*")
+        unverified = not any(verified.fullmatch(line) for line in body)
         for resolution in resolutions:
             if resolution in FROM_THIS_REPOSITORY:
                 continue
