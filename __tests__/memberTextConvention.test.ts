@@ -3,7 +3,8 @@
  *
  * A source-level guard: text someone wrote is drawn through the member-text
  * helper (`src/text/memberText.ts`). The places listed below still draw it as it
- * arrived, each alone in a box of its own. The list may only shrink.
+ * arrived, nearly all of them alone in a box of their own. The list may only
+ * shrink.
  *
  * It reads the names of fields, so it cannot follow a value that was first put
  * in a variable with another name. It is a backstop, not a proof.

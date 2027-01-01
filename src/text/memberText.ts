@@ -4,24 +4,21 @@
  * signed, hashed, compared or sent goes through here.
  */
 
-/** First strong isolate and pop directional isolate. */
-const FSI = '\u2068';
-const PDI = '\u2069';
+const FIRST_STRONG_ISOLATE = '\u2068';
+const POP_DIRECTIONAL_ISOLATE = '\u2069';
 
 /** Embeddings, overrides and isolates, which can reach outside their own run. */
 const DIRECTION_CONTROLS = /[\u202A-\u202E\u2066-\u2069]/g;
 /** Everything that ends a line or a paragraph, and every other run of space. */
 // eslint-disable-next-line no-control-regex
 const GAPS = /[\s\u001C-\u001E\u0085]+/g;
-/** The other C0 and C1 controls, and the interlinear annotation marks. */
-// eslint-disable-next-line no-control-regex
-const CONTROLS = /[\u0000-\u0008\u000E-\u001F\u007F-\u009F\uFFF9-\uFFFB]/g;
+const CONTROLS = /[\p{Cc}\uFFF9-\uFFFB]/gu;
 
-/** More than this many marks on one character draw over the lines around it. */
+/** Room for every script tried. A taller pile draws over the neighbouring lines. */
 const MARKS_PER_CHARACTER = 8;
 const STACKING_MARK = /[\p{Mn}\p{Me}]/u;
-/** What can sit between two marks without starting a new character. */
-const SAME_CHARACTER = /[\p{Mc}\p{Cf}]/u;
+/** Spacing marks and invisible format characters do not restart the count. */
+const KEEPS_COUNT = /[\p{Mc}\p{Cf}]/u;
 
 function capMarks(text: string): string {
   let marks = 0;
@@ -31,7 +28,7 @@ function capMarks(text: string): string {
         marks += 1;
         return marks <= MARKS_PER_CHARACTER;
       }
-      if (!SAME_CHARACTER.test(c)) {
+      if (!KEEPS_COUNT.test(c)) {
         marks = 0;
       }
       return true;
@@ -54,5 +51,5 @@ export function cleanMemberText(raw: string): string {
  * words around it. Use it wherever member text sits inside the app's sentence.
  */
 export function isolateMemberText(raw: string): string {
-  return `${FSI}${cleanMemberText(raw)}${PDI}`;
+  return `${FIRST_STRONG_ISOLATE}${cleanMemberText(raw)}${POP_DIRECTIONAL_ISOLATE}`;
 }

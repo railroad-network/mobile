@@ -95,7 +95,6 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
       .catch(() => setNicknames({}));
   }, []);
 
-  // Only ever drawn inside one of the sentences below.
   const ownerName = (address: string) => {
     const nickname = nicknames[address];
     return nickname === undefined ? shortAddress(address) : isolateMemberText(nickname);

@@ -246,7 +246,7 @@ test('shows the offline banner and indicator when the station is unreachable', a
   const r = await renderHome();
   expect(hasText(r, 'You’re offline')).toBe(true);
   expect(hasText(r, 'Offline')).toBe(true); // connectivity pill label
-  // There is no outbox, so nothing is sent later on the member's behalf.
+  // Nothing is queued to be sent later on the member's behalf.
   expect(hasText(r, 'Connect to your station to send.')).toBe(true);
   expect(hasText(r, 'will send when you reconnect')).toBe(false);
 });
