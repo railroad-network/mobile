@@ -14,6 +14,7 @@ export {
   marketplaceKeys,
   useMarketplaceSearch,
   useListingDetail,
+  useReputationBand,
   useMyListings,
   useCreateListing,
   useEditListing,
