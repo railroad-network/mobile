@@ -437,12 +437,29 @@ test('shows the empty state when holding nothing', async () => {
   expect(hasText(r, 'not holding anything yet')).toBe(true);
 });
 
-test('“Forget” removes a held shard', async () => {
+test('“Forget” asks first, and says what it means for the friend', async () => {
   mockLoadHeldShards.mockResolvedValue({
     rrn1friend: heldShard('rrn1friend'),
   });
   const r = await renderScreen();
   await press(button(r, 'Forget shard for rrn1friend'));
 
+  expect(mockDeleteHeldShard).not.toHaveBeenCalled();
+  expect(hasText(r, 'Forget the piece for rrn1friend')).toBe(true);
+  expect(hasText(r, 'need 3 of their 5 pieces')).toBe(true);
+
+  await press(button(r, 'Forget this piece'));
   expect(mockDeleteHeldShard).toHaveBeenCalledWith('rrn1friend');
+});
+
+test('“Keep it” leaves the held shard', async () => {
+  mockLoadHeldShards.mockResolvedValue({
+    rrn1friend: heldShard('rrn1friend'),
+  });
+  const r = await renderScreen();
+  await press(button(r, 'Forget shard for rrn1friend'));
+  await press(button(r, 'Keep it'));
+
+  expect(mockDeleteHeldShard).not.toHaveBeenCalled();
+  expect(hasText(r, 'Forget the piece for')).toBe(false);
 });
