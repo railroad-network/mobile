@@ -9,6 +9,8 @@
  * reads well pasted into any channel.
  */
 
+import {versionName} from '../../version.json';
+
 export type CrashKind =
   /** Thrown during React render/lifecycle; caught by the error boundary. */
   | 'render'
@@ -36,11 +38,7 @@ export interface CrashReport {
   appVersion: string;
 }
 
-/**
- * The app's human version label. Kept here as the single source so the crash
- * header and the Settings "About" line can never drift apart; bump on release.
- */
-export const APP_VERSION = '0.0.1';
+export const APP_VERSION: string = versionName;
 
 /** A friendly noun for each kind, used in the report header. */
 function kindLabel(kind: CrashKind): string {
