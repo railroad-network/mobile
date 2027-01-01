@@ -39,6 +39,7 @@ import {phoneRefusalMessage} from '../../wallet/lockWarning';
 import {loadWallet} from '../../wallet/Wallet';
 import {
   loadHeldShards,
+  shardIsForKey,
   shardPayloadBytes,
   type HeldShard,
   type HeldShards,
@@ -48,6 +49,7 @@ import {
   encodeResponseQr,
   parseRecoveryRequest,
 } from '../../wallet/recoveryCeremony';
+import {useWalletSession} from '../../wallet/WalletSession';
 import {InlineNotice, type NoticeVariant} from '../recovery/InlineNotice';
 
 const QR_SIZE = 200;
@@ -71,6 +73,7 @@ type Mode = 'scan' | 'confirm' | 'response';
 export function HelpRecover({navigation}: MainStackScreenProps<'HelpRecover'>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
+  const {wallet: sessionWallet} = useWalletSession();
 
   const [mode, setMode] = useState<Mode>('scan');
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -125,6 +128,18 @@ export function HelpRecover({navigation}: MainStackScreenProps<'HelpRecover'>) {
       return;
     }
 
+    if (
+      sessionWallet !== null &&
+      !shardIsForKey(shard.holderAddress, sessionWallet.publicKey().toBytes())
+    ) {
+      setNotice({
+        variant: 'warning',
+        title: 'This phone can’t use that piece',
+        body: 'The piece you hold for them is sealed to a different identity than the one on this phone. Tell your friend you can’t help from here, so they can ask their other holders.',
+      });
+      return;
+    }
+
     setNotice(null);
     setTarget({
       address: info.targetAddress,
@@ -141,12 +156,14 @@ export function HelpRecover({navigation}: MainStackScreenProps<'HelpRecover'>) {
     }
     setBusy(true);
     setUnlockError(null);
+    let unlocked = false;
     try {
       const wallet = await loadWallet(passphrase);
       if (wallet === null) {
         setUnlockError('No wallet found on this device.');
         return;
       }
+      unlocked = true;
       const response = await wallet.respondToRecovery(
         shardPayloadBytes(target.shard),
         target.request,
@@ -155,7 +172,10 @@ export function HelpRecover({navigation}: MainStackScreenProps<'HelpRecover'>) {
       setMode('response');
     } catch (e) {
       setUnlockError(
-        phoneRefusalMessage(e) ?? 'Could not contribute. Check your passphrase and try again.',
+        unlocked
+          ? 'Your passphrase was right, but the piece you hold for them would not open. It may be damaged or not a real one. Tell your friend, so they can ask their other holders.'
+          : phoneRefusalMessage(e) ??
+              'Could not contribute. Check your passphrase and try again.',
       );
     } finally {
       setBusy(false);

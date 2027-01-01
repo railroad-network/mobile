@@ -13,16 +13,15 @@
  *      requester cannot know the circle's real threshold, so the count is a hint,
  *      not a hard target).
  *   3. `scan` — the member scans each holder's `rrnrecover-resp:` QR. A response
- *      for a different ceremony is refused, not mixed in. When enough shares
- *      rebuild the target address, the recovered identity is carried into the
- *      shared onboarding tail (set a device passphrase → biometrics → join).
+ *      for a different ceremony is refused, not mixed in. A piece that doesn't
+ *      fit does not stop the others: once enough fit the target address, the
+ *      recovered identity is carried into the shared onboarding tail (set a
+ *      device passphrase → biometrics → join).
  *
- * A reconstruction with too few (or wrong) shares reports "keep scanning" — never
- * a wrong key. The ephemeral secret stays in Rust and is zeroized when the
- * session is dropped.
+ * The ephemeral secret stays in Rust and is zeroized when the session is dropped.
  */
-import {useRef, useState} from 'react';
-import {Alert, StyleSheet, View} from 'react-native';
+import {useEffect, useRef, useState} from 'react';
+import {ActivityIndicator, Alert, StyleSheet, View} from 'react-native';
 import {useIsFocused, usePreventRemove} from '@react-navigation/native';
 import QRCode from 'react-native-qrcode-svg';
 
@@ -40,14 +39,17 @@ import {isValidAddress} from '../../crypto/address';
 import {parseAddressQr} from '../../ledger/addressQr';
 import {useTheme} from '../../theme';
 import type {OnboardingScreenProps} from '../../navigation/types';
-import {RecoverySession} from '../../wallet/recoveryRequester';
+import {MAX_RESPONSES, RecoverySession} from '../../wallet/recoveryRequester';
 import {useOnboarding} from './OnboardingContext';
 import {RECOVERY_THRESHOLD} from '../recovery/RecoveryContext';
 import {OnboardingScaffold} from './OnboardingScaffold';
 
 const QR_SIZE = 200;
 
-type Step = 'address' | 'request' | 'scan';
+/** The check holds the JS thread, so it waits for the progress to be drawn. */
+const CHECK_AFTER_PAINT_MS = 50;
+
+type Step = 'address' | 'request' | 'scan' | 'checking';
 
 interface Notice {
   variant: 'warning' | 'info';
@@ -102,6 +104,29 @@ export function RecoverFromCircle({
     );
   });
 
+  useEffect(() => {
+    if (step !== 'checking' || session === null) return;
+    const timer = setTimeout(() => {
+      const rebuilt = session.reconstruct();
+      setStep('request');
+      if (rebuilt.kind === 'recovered') {
+        setCommitted(true);
+        setRecoveredWallet(rebuilt.wallet);
+        navigation.navigate('Passphrase');
+        return;
+      }
+      const gathered = responsesRef.current;
+      if (gathered >= RECOVERY_THRESHOLD && gathered < MAX_RESPONSES) {
+        setNotice({
+          variant: 'info',
+          title: 'Still rebuilding',
+          body: "Scan another holder — a piece that doesn't fit won't stop the others. If you've scanned everyone in your circle and it still won't rebuild, holders from an earlier circle of yours can help too: enough of their pieces also bring you back.",
+        });
+      }
+    }, CHECK_AFTER_PAINT_MS);
+    return () => clearTimeout(timer);
+  }, [step, session, navigation, setRecoveredWallet]);
+
   function begin() {
     const address = addressInput.trim();
     if (!isValidAddress(address)) {
@@ -120,10 +145,7 @@ export function RecoverFromCircle({
     }
   }
 
-  // Mint a fresh ceremony (new ephemeral key ⇒ new fingerprint) and discard the
-  // responses gathered so far — the remedy when a mixed/poisoned set won't
-  // rebuild, or the member simply wants to restart. Holders must re-scan the new
-  // request.
+  // A new ephemeral key, so holders must scan the new request.
   function startOver() {
     if (session === null) return;
     setSession(RecoverySession.begin(addressInput.trim()));
@@ -187,32 +209,7 @@ export function RecoverFromCircle({
     responsesRef.current = result.responses;
     setResponses(result.responses);
     setNotice(null);
-
-    const rebuilt = session.reconstruct();
-    if (rebuilt.kind === 'recovered') {
-      // Carry the rebuilt identity into the shared tail; it is sealed under a new
-      // device passphrase there (D3: a recovered wallet starts unanchored and
-      // re-syncs its nonce before its first spend). Leave the scan step first so
-      // the camera pauses and no stale scan fires into the tail (see isFocused).
-      setStep('request');
-      setCommitted(true);
-      setRecoveredWallet(rebuilt.wallet);
-      navigation.navigate('Passphrase');
-      return;
-    }
-    // Not enough shares yet — the requester cannot know the circle's real
-    // threshold (K is set at split time and can exceed the mobile default), so we
-    // do NOT declare the set bad. Once the member has plausibly gathered a full
-    // circle, offer the remedy for a poisoned/mixed set without asserting it.
-    if (result.responses >= RECOVERY_THRESHOLD) {
-      setNotice({
-        variant: 'info',
-        title: 'Still rebuilding',
-        body: "If you've gathered a piece from everyone in your circle and it still won't rebuild, one may be from a different circle — start over with a fresh request.",
-      });
-    }
-    // Back to the request so the next holder can scan it, with progress updated.
-    setStep('request');
+    setStep('checking');
   }
 
   // --- step: enter the address being recovered ------------------------------
@@ -308,6 +305,50 @@ export function RecoverFromCircle({
   // The requester doesn't know the circle's real threshold, so state the count
   // and give the common case as a hint rather than a hard target.
   const progress = `${responses} ${responses === 1 ? 'piece' : 'pieces'} gathered · usually ${RECOVERY_THRESHOLD} needed`;
+
+  // --- step: try to rebuild from what is gathered ---------------------------
+  if (step === 'checking') {
+    return (
+      <OnboardingScaffold center>
+        <View style={[styles.centerCol, {gap: theme.spacing.md}]}>
+          <ActivityIndicator size="large" color={theme.colors.primary} />
+          <Heading level="headingSmall" style={styles.centerText}>
+            Checking your pieces…
+          </Heading>
+          <Text
+            variant="body"
+            color={theme.colors.textSecondary}
+            style={styles.centerText}>
+            This can take a moment if some of them don't fit.
+          </Text>
+        </View>
+      </OnboardingScaffold>
+    );
+  }
+
+  if (step === 'request' && responses >= MAX_RESPONSES && !committed) {
+    return (
+      <OnboardingScaffold
+        footer={
+          <>
+            <Button variant="primary" size="lg" fullWidth onPress={startOver}>
+              Start over with a new request
+            </Button>
+            <Button
+              variant="ghost"
+              size="lg"
+              fullWidth
+              onPress={() => navigation.goBack()}>
+              Cancel recovery
+            </Button>
+          </>
+        }>
+        <Banner variant="warning" title="This request is full">
+          {`It holds ${MAX_RESPONSES} pieces, the most it can, and they still don't rebuild your identity. Start over with a new request and show it only to people in your circle, so every piece is one of theirs. If you have had more than one circle, begin with the people in your latest.`}
+        </Banner>
+      </OnboardingScaffold>
+    );
+  }
 
   // --- step: show the request + fingerprint ---------------------------------
   if (step === 'request' && session !== null) {
