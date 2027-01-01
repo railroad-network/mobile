@@ -509,6 +509,7 @@ test('asking again after Show more failed does not bring the old list back', asy
   const r = await renderCases();
   mockCases.mockRejectedValue(new StationClientError('unreachable', 'timeout'));
   await press(button(r, 'Show more'));
+  await flush();
   expect(hasText(r, 'Can’t reach your station')).toBe(true);
 
   mockCases.mockReturnValue(new Promise(() => {}));

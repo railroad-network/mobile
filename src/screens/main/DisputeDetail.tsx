@@ -172,13 +172,16 @@ function DisputeBody({
   // The station asks for an appeal only once enough members could vote on it,
   // though it would take one sooner and a dispute has only one (ADR-0048 §3).
   // A station that lists no cases leaves the offer to this screen.
-  const unreadAsksNothing = cases.data?.allAskingRead && cases.data.more > 0;
+  const unreadAsksNothing = cases.data?.allAskingRead === true && cases.data.more > 0;
   const appealAsked =
     known === undefined
       ? (cases.data !== undefined && !unreadAsksNothing) || predatesCases(cases.error)
       : known.your_move === 'appeal';
   const appealNotAsked =
-    isParty && known?.stage === 'ruled' && known.your_move !== 'appeal';
+    isParty &&
+    (known === undefined
+      ? unreadAsksNothing
+      : known.stage === 'ruled' && known.your_move !== 'appeal');
 
   const closedAt = dispute.closed_at;
   const res = (closedAt === undefined ? RESOLUTION_BADGE : CLOSED_BADGE)[dispute.resolution];

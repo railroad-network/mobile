@@ -636,15 +636,19 @@ export function useMyCases(minReplies = 1) {
       if (read.failure !== undefined && !read.allAskingRead) {
         throw read.failure;
       }
-      const before =
-        queryClient.getQueryData<CasesRead>(keyFor(minReplies)) ??
-        queryClient.getQueryData<CasesRead>(keyFor(minReplies - 1));
+      let before: CasesRead | undefined;
+      for (let count = minReplies; count > 0 && before === undefined; count--) {
+        before = queryClient.getQueryData<CasesRead>(keyFor(count));
+      }
       return keepMissed(read, before);
     },
-    placeholderData: (previous, previousQuery) =>
-      previousQuery?.queryKey[1] === station && previousQuery.queryKey[2] === wallet?.address
-        ? previous
-        : undefined,
+    placeholderData: (previous, previousQuery) => {
+      // Asking again after a failed read must not put the shorter list back.
+      const failed = (queryClient.getQueryState(keyFor(minReplies))?.errorUpdateCount ?? 0) > 0;
+      const sameMember =
+        previousQuery?.queryKey[1] === station && previousQuery.queryKey[2] === wallet?.address;
+      return sameMember && !failed ? previous : undefined;
+    },
     staleTime: 0,
     retry: (failures, error) => !isMethodError(error) && failures < 3,
   });
