@@ -22,7 +22,8 @@ jest.mock('../src/ledger', () => ({
   useActivity: () => mockActivity,
 }));
 
-const now = Math.floor(Date.now() / 1000);
+const LOCAL_NOON_MS = new Date(2026, 6, 15, 12).getTime();
+const now = LOCAL_NOON_MS / 1000;
 function txns(): Transaction[] {
   return [
     {
@@ -97,6 +98,7 @@ afterEach(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  jest.spyOn(Date, 'now').mockReturnValue(LOCAL_NOON_MS);
   mockActivity.data = txns();
   mockActivity.isLoading = false;
 });

@@ -64,7 +64,7 @@ async function everythingBesideTheWallet() {
   await addPairedStation({address: STATION, host: '10.0.0.2', port: 7000, pairedAt: 1});
   await saveVouchNickname('rrn1neighbour', 'the baker');
   await saveProfile({nickname: 'Ada'});
-  await setCursor(STATION, 42);
+  await setCursor(STATION, {sent: 0, answered: 42});
 }
 
 let owner: Wallet;

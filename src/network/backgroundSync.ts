@@ -6,7 +6,7 @@
  * background credential (there is no in-memory wallet in a headless process),
  * pulls any events the paired station has queued since this device's cursor, and
  * raises a local notification for each one the user's preferences allow — then
- * advances the cursor and returns. Unlike the foreground loop
+ * stores the cursor and returns. Unlike the foreground loop
  * ({@link stationSubscription}) it does exactly one short pass: a background task
  * has a tight, OS-imposed budget, so the subscribe wait is capped and an idle
  * station simply yields nothing this time.
@@ -124,7 +124,7 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
     // passes. NOTE: JS timers are throttled/suspended in the background execution
     // context, so this setTimeout is unreliable there — the real bounds are the
     // station's own subscribe hold (≤30s, returns a heartbeat) and the OS task
-    // budget (which finishes and reschedules the job). The cursor is only advanced
+    // budget (which finishes and reschedules the job). The cursor only moves
     // on a real reply, so an aborted/killed pass simply retries next wake.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -156,7 +156,7 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
       }
     }
 
-    await setCursor(station.address, newCursor, store);
+    await setCursor(station.address, {sent: lastSeen, answered: newCursor}, store);
     return {skipped: null, received: events.length, notified};
   } catch {
     // Any failure (unreachable station, aborted wait, malformed reply) ends the

@@ -195,6 +195,9 @@ const recurring = {
   early_termination_penalty_centi: 500,
 };
 
+// The first test to render pays for transforming React Native when Jest's cache
+// is empty, as on every CI run. That has taken over 5 s on a slow runner; the
+// same test takes under 100 ms once the files are cached.
 test('the buyer sets up a recurring contract instead of a one-off payment', async () => {
   mockSession.wallet = {address: BUYER};
   mockThread.data = thread({
@@ -223,7 +226,7 @@ test('the buyer sets up a recurring contract instead of a one-off payment', asyn
     },
   });
   expect(replace).toHaveBeenCalledWith('Contract', {contractId: 'c1'});
-});
+}, 15_000);
 
 test('an agreed recurring inquiry already under contract links to it', async () => {
   mockSession.wallet = {address: BUYER};

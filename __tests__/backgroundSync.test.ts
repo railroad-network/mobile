@@ -11,6 +11,7 @@ import {SecureStoreKeys} from '../src/crypto/constants';
 import type {Notifier, NotificationContent} from '../src/notifications/Notifications';
 import type {NotificationPrefs} from '../src/notifications/notificationPrefs';
 import {runBackgroundSync, type SubscribeClient} from '../src/network/backgroundSync';
+import {getCursor, setCursor} from '../src/network/stationCursor';
 import type {StationEvent, StationEventKind, StationTransactionRow} from '../src/network/StationClient';
 import type {PairedStation} from '../src/network/pairedStation';
 import type {Wallet} from '../src/wallet/Wallet';
@@ -225,5 +226,51 @@ describe('runBackgroundSync', () => {
 
     expect((await runBackgroundSync(deps)).skipped).toBe('no-active-station');
     expect(dialled).toEqual(['rrn1zzzz']);
+  });
+
+  test('a station restored behind the cursor is asked from its own end', async () => {
+    const store = new MemStore();
+    withPrefs(store, {});
+    store.map.set(
+      SecureStoreKeys.STATION_CURSORS,
+      utf8ToBytes(JSON.stringify({[station.address]: 500})),
+    );
+    const {notifier, shown} = collectingNotifier();
+    const asked: number[] = [];
+    let tail = 4;
+    const client: SubscribeClient = {
+      subscribe: async (lastSeen: number) => {
+        asked.push(lastSeen);
+        const events = lastSeen < tail ? [event(tail, 'proposal_received')] : [];
+        return {lastSeenEventId: tail, events};
+      },
+    };
+
+    await runBackgroundSync(baseDeps(store, client, notifier));
+    tail = 5;
+    await runBackgroundSync(baseDeps(store, client, notifier));
+
+    expect(asked).toEqual([500, 4]);
+    expect(shown.map(n => n.id)).toEqual(['event-5']);
+  });
+
+  test('a second reply to the same place does not move a rewound cursor', async () => {
+    const store = new MemStore();
+    withPrefs(store, {});
+    store.map.set(
+      SecureStoreKeys.STATION_CURSORS,
+      utf8ToBytes(JSON.stringify({[station.address]: 500})),
+    );
+    const {notifier} = collectingNotifier();
+    const client: SubscribeClient = {
+      subscribe: async () => {
+        await setCursor(station.address, {sent: 500, answered: 4}, store);
+        return {lastSeenEventId: 5, events: []};
+      },
+    };
+
+    await runBackgroundSync(baseDeps(store, client, notifier));
+
+    expect(await getCursor(station.address, store)).toBe(4);
   });
 });

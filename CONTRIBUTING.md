@@ -40,6 +40,12 @@ CI's `gate` check says a pull request may merge and appears after the other jobs
 If ten minutes pass with nothing queued or running and no `gate`, look for a merge
 conflict, then `[skip ci]` in the last commit message, then the run's annotations.
 
+CI runs the actions recorded in `.github/workflows/actions.lock`. Write each
+`uses:` with a full version tag, and after changing one, run `gh actions-lock`
+(`gh extension install github/gh-actions-lock`) and commit the lock with it.
+The runner images still float, and so do tools that come only at their newest
+version, such as Xcode and the Android platform tools.
+
 Conventions:
 
 - **The key never leaves the Rust core.** Screens work with the `Wallet`
