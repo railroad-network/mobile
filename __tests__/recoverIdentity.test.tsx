@@ -35,11 +35,25 @@ const FINGERPRINT = fingerprintFixture.vectors[0].fingerprint;
 
 // RecoverFromCircle pauses its scanner via useIsFocused and guards a
 // partly-gathered ceremony via usePreventRemove; outside a navigator neither has
-// context, so stub useIsFocused to "focused" and capture usePreventRemove's
-// (preventRemove, callback) args so tests can drive the confirm.
+// context, so stub useIsFocused with a value tests can change and capture
+// usePreventRemove's (preventRemove, callback) args to drive the confirm.
 const mockUsePreventRemove = jest.fn();
+// A later screen covers this one, and Back uncovers it.
+let mockFocused = true;
+const mockFocusListeners = new Set<() => void>();
+function mockSetFocused(next: boolean) {
+  mockFocused = next;
+  mockFocusListeners.forEach(changed => changed());
+}
 jest.mock('@react-navigation/native', () => ({
-  useIsFocused: () => true,
+  useIsFocused: () =>
+    require('react').useSyncExternalStore(
+      (changed: () => void) => {
+        mockFocusListeners.add(changed);
+        return () => mockFocusListeners.delete(changed);
+      },
+      () => mockFocused,
+    ),
   usePreventRemove: (...args: unknown[]) => mockUsePreventRemove(...args),
 }));
 
@@ -111,7 +125,7 @@ const metrics = {
 
 function nav() {
   return {
-    navigate: jest.fn(),
+    navigate: jest.fn(() => mockSetFocused(false)),
     goBack: jest.fn(),
     dispatch: jest.fn(),
     // Returns an unsubscribe, like the real navigation prop.
@@ -227,6 +241,9 @@ function heldCheck() {
 beforeEach(() => {
   jest.clearAllMocks();
   mockOnScan = undefined;
+  mockFocused = true;
+  // Screens left mounted by earlier tests must not render again.
+  mockFocusListeners.clear();
   mockIsValid = () => true;
   mockMaxResponses = 16;
   mockParseAddressQr.mockReturnValue(null);
@@ -650,6 +667,25 @@ describe('RecoverFromCircle', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('Passphrase');
     // Rebuilt and moved to the tail — nothing left to lose, so leaving is free.
     expect(lastPreventRemove()[0]).toBe(false);
+  });
+
+  test('back from the passphrase screen, the recovered identity can still be carried on', async () => {
+    mockSession.addResponseQr.mockReturnValue({kind: 'added', responses: 3});
+    mockSession.reconstruct.mockResolvedValue(recovered({address: 'rrn1lostidentity'}));
+    const navigation = nav();
+    const r = await startCeremony(navigation);
+    await press(button(r, "Scan a holder's response"));
+    await scan('rrnrecover-resp:SHARE2');
+
+    await act(async () => mockSetFocused(true));
+
+    expect(hasText(r, "You're back.")).toBe(true);
+    // Leaving now would discard the identity, so it asks first.
+    expect(lastPreventRemove()[0]).toBe(true);
+    await press(button(r, 'Continue'));
+    expect(navigation.navigate).toHaveBeenCalledTimes(2);
+    expect(navigation.navigate).toHaveBeenLastCalledWith('Passphrase');
+    expect(mockSetRecoveredWallet).toHaveBeenCalledTimes(1);
   });
 
   test('cancel recovery leaves the ceremony', async () => {
