@@ -55,6 +55,8 @@ function card(case_id: string, overrides: Partial<CaseCard> = {}): CaseCard {
 let store: MemStore;
 let station: PairedStation;
 let reply: MyCases | Error;
+let pages: Record<number, MyCases | 'hangs'>;
+let skips: number[];
 let calls: string[];
 let screen: Map<string, NotificationContent>;
 let displayed: NotificationContent[];
@@ -86,19 +88,30 @@ function prefs(over: Partial<NotificationPrefs> = {}): void {
   );
 }
 
-const pass = (subscribe = async () => ({lastSeenEventId: 0, events: []})) =>
+const pass = (
+  subscribe = async () => ({lastSeenEventId: 0, events: []}),
+  callTimeoutMs?: number,
+) =>
   runBackgroundSync({
+    callTimeoutMs,
     store,
     notifier,
     loadStations: async () => [station],
     loadCredential: async () => ({address: 'rrn1self'} as unknown as Wallet),
     makeClient: () => ({
-      myCases: async () => {
+      myCases: async ({skip = 0, signal} = {}) => {
         calls.push('my_cases');
+        skips.push(skip);
         if (reply instanceof Error) {
           throw reply;
         }
-        return reply;
+        const page = pages[skip];
+        if (page === 'hangs') {
+          return new Promise<MyCases>((_, reject) =>
+            signal?.addEventListener('abort', () => reject(new Error('aborted'))),
+          );
+        }
+        return page ?? reply;
       },
       subscribe: async () => {
         calls.push('subscribe');
@@ -119,6 +132,8 @@ beforeEach(() => {
   prefs();
   station = HOME;
   asks();
+  pages = {};
+  skips = [];
   calls = [];
   screen = new Map();
   displayed = [];
@@ -324,4 +339,56 @@ test('unpairing another station leaves the cases of this one to be said again', 
   prefs();
   await pass();
   expect(screen.size).toBe(1);
+});
+
+const idle = card('zz', {your_move: null, move_by: null, stage: 'closed', outcome: 'stood'});
+
+test('every card that asks is read, and no further', async () => {
+  pages = {
+    0: {cards: [card('aa')], more: 2},
+    1: {cards: [card('bb'), idle], more: 7},
+  };
+  await pass();
+  expect(skips).toEqual([0, 1]);
+  expect(shown()).toEqual([
+    'Cases need you | The first by Fri, Jan 1 at 14:30. Open the app to see them.',
+  ]);
+});
+
+test('a case that moved between pages is not announced as new', async () => {
+  pages = {0: {cards: [card('aa')], more: 1}, 1: {cards: [card('bb')], more: 0}};
+  await pass();
+  pages = {0: {cards: [card('aa')], more: 1}, 1: {cards: [card('cc')], more: 0}};
+  await pass();
+  expect(alerts()).toHaveLength(2);
+  pages = {0: {cards: [card('aa')], more: 1}, 1: {cards: [card('bb')], more: 0}};
+  await pass();
+  expect(alerts()).toHaveLength(2);
+});
+
+test('a case two reads in a row do not list is new when it comes back', async () => {
+  pages = {0: {cards: [card('aa')], more: 1}, 1: {cards: [card('bb')], more: 0}};
+  await pass();
+  pages = {0: {cards: [card('aa')], more: 1}, 1: {cards: [card('cc')], more: 0}};
+  await pass();
+  await pass();
+  pages = {0: {cards: [card('aa')], more: 1}, 1: {cards: [card('bb')], more: 0}};
+  await pass();
+  expect(alerts()).toHaveLength(3);
+});
+
+test('what was read within the time limit is said, and nothing else is forgotten', async () => {
+  pages = {0: {cards: [card('aa')], more: 1}, 1: {cards: [card('bb')], more: 0}};
+  await pass();
+  screen.clear();
+  displayed = [];
+  pages = {0: {cards: [card('aa'), card('cc')], more: 1}, 2: 'hangs'};
+
+  await pass(undefined, 20);
+  expect(alerts()).toHaveLength(1);
+  expect(calls.filter(c => c === 'subscribe')).toHaveLength(2);
+
+  pages = {0: {cards: [card('aa'), card('bb')], more: 0}};
+  await pass();
+  expect(alerts()).toHaveLength(1);
 });
