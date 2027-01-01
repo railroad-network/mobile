@@ -13,17 +13,18 @@ fail() {
 
 # The logs are read whole before they are searched. With pipefail, a grep that
 # stops early would fail the pipeline and hide what it found.
+# Fails if the logs cannot be read, so that a look is not passed unchecked.
 check_app() {
   local crashes log
-  crashes=$(adb logcat -d -b crash)
+  crashes=$(adb logcat -d -b crash) && log=$(adb logcat -d) || return 1
   ! grep -qE "Process: $app[,:]|>>> $app[ :]" <<<"$crashes" || fail 'the app crashed'
-  log=$(adb logcat -d)
   ! grep -qE "ANR in $app\b" <<<"$log" || fail 'the app froze: Android reported that it was not responding'
 }
 
 read_screen() {
   # A dump that fails must not leave the last one to be read again.
-  adb shell rm -f /sdcard/screen.xml
+  : >screen.xml
+  adb shell rm -f /sdcard/screen.xml || return 0
   adb shell uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 || true
   adb exec-out cat /sdcard/screen.xml >screen.xml || true
 }
@@ -76,11 +77,10 @@ wait_for() {
   local look other
   for look in $(seq 60); do
     read_screen
-    check_app
-    at=$(centre_of "$1") && return
+    check_app && at=$(centre_of "$1") && return
     if ! close_earlier_dialog && [ "$look" -gt 10 ]; then
       # Android reports a frozen app only once input waits on it.
-      adb shell input keyevent KEYCODE_SHIFT_LEFT
+      adb shell input keyevent KEYCODE_SHIFT_LEFT || true
     fi
     sleep 2
   done
@@ -114,7 +114,7 @@ wait_for 'Passphrase unlock'
 tap 'Continue'
 wait_for 'This is your address'
 grep -qE 'rrn1[a-z0-9]{20,}' screen.xml || fail 'no address on screen'
-adb shell input keyevent KEYCODE_SHIFT_LEFT
-check_app
+adb shell input keyevent KEYCODE_SHIFT_LEFT || true
+wait_for 'This is your address'
 adb shell pidof "$app" >/dev/null || fail 'the app crashed: it is gone, with no crash report'
 echo 'the release build started and the library made an address'

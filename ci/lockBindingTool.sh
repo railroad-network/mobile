@@ -8,6 +8,6 @@ lock=ci/uniffi-bindgen-react-native.Cargo.lock
 
 cp "$lock" "$tool/Cargo.lock"
 cargo fetch --locked --manifest-path "$tool/Cargo.toml" || {
-  echo "::error::cargo could not use $lock. If the tool was updated, replace it with Cargo.lock from the tool's repository at the new version's tag."
+  echo "::error::cargo could not fetch the tool's crates with $lock (see above). If the tool was updated, replace that file with Cargo.lock from the tool's repository at the new version's tag."
   exit 1
 }

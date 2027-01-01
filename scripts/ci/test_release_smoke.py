@@ -49,7 +49,7 @@ def screen():
         return hierarchy("com.android.permissioncontroller", [("Allow notifications?", "")])
     if not state["alive"]:
         return hierarchy("com.google.android.apps.nexuslauncher", [("Phone", "")])
-    if scenario in ("no_text", "hang"):
+    if scenario in ("no_text", "hang", "adb_drops_no_text"):
         return hierarchy(APP, [("", "")])
     return hierarchy(APP, [(text, "") for text in SCREENS[state["screen"]]])
 
@@ -59,6 +59,11 @@ def die(kind, package=APP):
         state["alive"] = False
 
 command = " ".join(args)
+for call in ("shell rm", "logcat -d", "shell input keyevent"):
+    if scenario.startswith("adb_drops") and command.startswith(call) and call not in state.setdefault("dropped", []):
+        state["dropped"].append(call)
+        path.write_text(json.dumps(state))
+        sys.exit("error: device offline")
 if command.startswith("shell am start"):
     state["alive"] = True
     if scenario in ("java_crash", "native_crash"):
@@ -79,7 +84,8 @@ elif command.startswith("shell input tap"):
             state["alive"] = True
 elif command.startswith("shell input keyevent"):
     # Android reports a frozen app only once input waits on it.
-    if scenario == "hang" and state["alive"] and state["hidden"]:
+    stuck = scenario == "hang" or (scenario == "hang_after_address" and state["screen"] == 3)
+    if stuck and state["alive"] and state["hidden"]:
         state["log"].append(f"E ActivityManager: ANR in {APP} ({APP}/.MainActivity)")
         state["alive"] = False
 elif command.startswith("shell uiautomator dump"):
@@ -144,6 +150,13 @@ class ReleaseSmoke(unittest.TestCase):
 
     def test_the_app_freezes(self):
         self.assert_fails("hang", "the app froze")
+
+    def test_the_app_freezes_on_the_last_screen(self):
+        self.assert_fails("hang_after_address", "the app froze")
+
+    def test_adb_dropping_a_call_is_not_the_apps_fault(self):
+        self.assert_passes("adb_drops")
+        self.assert_fails("adb_drops_no_text", "the text 'Create my wallet' never came")
 
     def test_something_else_covers_the_app(self):
         self.assert_fails(
