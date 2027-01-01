@@ -149,8 +149,9 @@ export interface RecoverySession {
   /**
    * Opens a scanned holder response and adds it, returning the count gathered so
    * far. A duplicate scan (same share) is ignored — the count does not advance.
-   * Throws {@link RecoveryRefusal} `full` when no more are taken, and otherwise
-   * (recovery error) if the response is not for this ceremony.
+   * Throws {@link RecoveryRefusal} `full` when no more are taken and
+   * `wrong-ceremony` when this ceremony cannot open the response. Anything else
+   * thrown is a fault.
    */
   addResponse(responsePayload: Uint8Array): number;
   /** How many distinct responses have been gathered. */
@@ -232,7 +233,7 @@ export class RecordOpenError extends Error {
 }
 
 export class RecoveryRefusal extends Error {
-  constructor(readonly reason: 'need-more' | 'full') {
+  constructor(readonly reason: 'need-more' | 'full' | 'wrong-ceremony') {
     super(`the core refused to recover: ${reason}`);
     this.name = 'RecoveryRefusal';
   }

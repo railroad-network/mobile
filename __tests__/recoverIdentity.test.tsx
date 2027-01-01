@@ -310,6 +310,17 @@ describe('RecoverFromCircle', () => {
     expect(hasText(r, 'not a valid address')).toBe(true);
   });
 
+  test('a response that could not be checked is not blamed on another recovery', async () => {
+    mockSession.addResponseQr.mockReturnValue({kind: 'fault'} as AddResponseResult);
+    const r = await startCeremony();
+    await press(button(r, "Scan a holder's response"));
+    await scan('rrnrecover-resp:SHARE');
+
+    expect(hasText(r, 'Something went wrong on this phone')).toBe(true);
+    expect(hasText(r, 'different recovery')).toBe(false);
+    expect(mockSession.reconstruct).not.toHaveBeenCalled();
+  });
+
   test('a response from another ceremony is refused, not counted', async () => {
     mockSession.addResponseQr.mockReturnValue({kind: 'wrong-ceremony'});
     const r = await startCeremony();

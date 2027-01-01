@@ -19,11 +19,32 @@ import {
   encodeResponseQr,
 } from '../src/wallet/recoveryCeremony';
 import {maxResponses, RecoverySession} from '../src/wallet/recoveryRequester';
+import {registerNativeRrnCryptoFfi} from '../src/crypto/registerNativeFfi';
+
+// The generated bindings, reduced to a session that refuses every response.
+let mockCoreError = '';
+jest.mock('../src/index', () => {
+  const variant = (name: string) => ({
+    instanceOf: (e: unknown) => e === name,
+  });
+  return {
+    RecoveryError: {
+      Corrupt: variant('Corrupt'),
+      TooManyResponses: variant('TooManyResponses'),
+    },
+    RecoverySession: class {
+      addResponse(): never {
+        throw mockCoreError;
+      }
+    },
+  };
+});
 
 // A scanned response whose first byte is this marker makes the fake FFI throw,
 // standing in for a response minted under a *different* ceremony's key.
 const WRONG_MARKER = 0xff;
 const FULL_MARKER = 0xfe;
+const FAULT_MARKER = 0xfd;
 
 interface FakeState {
   count: number;
@@ -39,7 +60,11 @@ function registerFakeFfi(state: FakeState): void {
     fingerprint: () => '3dffd-e60ea',
     addResponse: (bytes: Uint8Array) => {
       if (bytes[0] === WRONG_MARKER) {
-        throw new Error('Corrupt'); // not openable with this ceremony's key
+        // not openable with this ceremony's key
+        throw new RecoveryRefusal('wrong-ceremony');
+      }
+      if (bytes[0] === FAULT_MARKER) {
+        throw new Error('internal recovery error');
       }
       if (bytes[0] === FULL_MARKER) {
         throw new RecoveryRefusal('full');
@@ -108,6 +133,29 @@ describe('RecoverySession (requester wrapper)', () => {
 
     const r = session.addResponseQr(encodeResponseQr(Uint8Array.from([FULL_MARKER])));
     expect(r).toEqual({kind: 'full'});
+  });
+
+  test('any other failure to take a response is a fault, not another ceremony', () => {
+    registerFakeFfi({count: 0, rebuild: false});
+    const session = RecoverySession.begin('rrn1lost');
+
+    const r = session.addResponseQr(encodeResponseQr(Uint8Array.from([FAULT_MARKER])));
+    expect(r).toEqual({kind: 'fault'});
+  });
+
+  test.each([
+    ['Corrupt', 'wrong-ceremony'],
+    ['TooManyResponses', 'full'],
+    ['Internal', 'fault'],
+  ])('the core\'s %s reads as %s', (thrown, kind) => {
+    mockCoreError = thrown;
+    registerNativeRrnCryptoFfi();
+
+    const r = RecoverySession.begin('rrn1lost').addResponseQr(
+      encodeResponseQr(Uint8Array.from([1])),
+    );
+
+    expect(r).toEqual({kind});
   });
 
   test('the limit on responses is the core\'s', () => {

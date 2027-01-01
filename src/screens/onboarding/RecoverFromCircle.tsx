@@ -217,6 +217,15 @@ export function RecoverFromCircle({
       return;
     }
 
+    if (result.kind === 'fault') {
+      setNotice({
+        variant: 'warning',
+        title: 'Something went wrong on this phone',
+        body: 'That response couldn’t be checked. Scan it again.',
+      });
+      return;
+    }
+
     if (result.kind === 'full') {
       responsesRef.current = maxResponses();
       setResponses(responsesRef.current);

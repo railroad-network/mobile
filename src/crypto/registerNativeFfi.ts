@@ -119,6 +119,9 @@ function wrapRecoverySession(session: gen.RecoverySessionLike): RecoverySession 
         if (gen.RecoveryError.TooManyResponses.instanceOf(error)) {
           throw new RecoveryRefusal('full');
         }
+        if (gen.RecoveryError.Corrupt.instanceOf(error)) {
+          throw new RecoveryRefusal('wrong-ceremony');
+        }
         throw error;
       }
     },

@@ -38,7 +38,9 @@ export type AddResponseResult =
   /** It decoded as a response, but for a *different* ceremony — it cannot be
    * opened with this session's ephemeral key. */
   | {kind: 'wrong-ceremony'}
-  | {kind: 'full'};
+  | {kind: 'full'}
+  /** The check itself failed, which says nothing about the response. */
+  | {kind: 'fault'};
 
 /** The outcome of {@link RecoverySession.reconstruct}. */
 export type ReconstructResult =
@@ -85,8 +87,9 @@ export class RecoverySession {
 
   /**
    * Adds a scanned holder-response QR string, deduplicating a re-scan of the same
-   * share. Never throws — a QR that is not a valid response for this ceremony, or
-   * one a full ceremony cannot take, is reported, not raised.
+   * share. Never throws — a QR that is not a valid response for this ceremony,
+   * one a full ceremony cannot take, and a failure on this phone are reported,
+   * not raised.
    */
   addResponseQr(value: string): AddResponseResult {
     const bytes = decodeResponseQr(value);
@@ -99,9 +102,9 @@ export class RecoverySession {
       if (error instanceof RecoveryRefusal && error.reason === 'full') {
         return {kind: 'full'};
       }
-      // A response for another ceremony (or corrupt bytes) cannot be opened with
-      // this session's ephemeral key.
-      return {kind: 'wrong-ceremony'};
+      return error instanceof RecoveryRefusal && error.reason === 'wrong-ceremony'
+        ? {kind: 'wrong-ceremony'}
+        : {kind: 'fault'};
     }
   }
 
