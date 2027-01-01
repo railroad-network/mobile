@@ -6,8 +6,9 @@
  * name / address / statement, and the list pages in 20 at a time.
  *
  * A "made" row shows the local nickname you gave the person at vouch time (a
- * private, device-only label from {@link wallet/vouchNicknames}); a "received"
- * row shows the voucher's shortened address, since you never labelled them.
+ * private, device-only label from {@link wallet/vouchNicknames}) with their
+ * shortened address; a "received" row shows the voucher's shortened address,
+ * since you never labelled them.
  * Tapping a row opens its full detail with a verification line.
  */
 import {useCallback, useEffect, useMemo, useState} from 'react';
@@ -41,19 +42,19 @@ export function VouchList({route, navigation}: MainStackScreenProps<'VouchList'>
     [tab, data],
   );
 
-  // The counterparty and its label depend on direction: for a vouch you made,
-  // that's the subject (with your nickname for them); for one you received, the
-  // voucher (a shortened address — you never labelled them).
-  const labelFor = useCallback(
-    (row: StationVouchListRow): {address: string; label: string} => {
-      if (tab === 'given') {
-        const nick = nicknames[row.subject_address];
-        return {
-          address: row.subject_address,
-          label: nick !== undefined && nick.length > 0 ? nick : shortAddress(row.subject_address),
-        };
+  // The counterparty depends on direction: for a vouch you made, that's the
+  // subject (with your nickname for them); for one you received, the voucher,
+  // whom you never labelled.
+  const partyOf = useCallback(
+    (row: StationVouchListRow): {address: string; name: string | undefined} => {
+      if (tab === 'received') {
+        return {address: row.voucher_address, name: undefined};
       }
-      return {address: row.voucher_address, label: shortAddress(row.voucher_address)};
+      const saved = nicknames[row.subject_address] ?? '';
+      return {
+        address: row.subject_address,
+        name: cleanMemberText(saved) === '' ? undefined : saved,
+      };
     },
     [tab, nicknames],
   );
@@ -64,14 +65,14 @@ export function VouchList({route, navigation}: MainStackScreenProps<'VouchList'>
       return rows;
     }
     return rows.filter(row => {
-      const {address, label} = labelFor(row);
+      const {address, name} = partyOf(row);
       return (
-        label.toLowerCase().includes(q) ||
+        (name ?? shortAddress(address)).toLowerCase().includes(q) ||
         address.toLowerCase().includes(q) ||
         row.statement.toLowerCase().includes(q)
       );
     });
-  }, [rows, query, labelFor]);
+  }, [rows, query, partyOf]);
 
   // Reset paging when the tab or search changes so we don't reveal a stale count.
   useEffect(() => {
@@ -111,13 +112,11 @@ export function VouchList({route, navigation}: MainStackScreenProps<'VouchList'>
           isLoading ? null : <EmptyVouches theme={theme} tab={tab} filtered={query.trim().length > 0} />
         }
         renderItem={({item}) => {
-          const {address, label} = labelFor(item);
           return (
             <VouchRow
               theme={theme}
               row={item}
-              address={address}
-              counterpartyLabel={label}
+              {...partyOf(item)}
               onPress={() => navigation.navigate('VouchDetail', {vouch: item, mode: tab})}
             />
           );
@@ -151,23 +150,25 @@ function VouchRow({
   theme,
   row,
   address,
-  counterpartyLabel,
+  name,
   onPress,
 }: {
   theme: Theme;
   row: StationVouchListRow;
   address: string;
-  counterpartyLabel: string;
+  name: string | undefined;
   onPress: () => void;
 }) {
   const [pressed, setPressed] = useState(false);
+  const short = shortAddress(address);
+  const title = name === undefined ? short : isolateMemberText(name);
   return (
     <Pressable
       onPress={onPress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={`Vouch with ${counterpartyLabel}`}
+      accessibilityLabel={`Vouch with ${title}${name === undefined ? '' : `, ${short}`}`}
       style={[
         styles.row,
         {
@@ -179,8 +180,14 @@ function VouchRow({
       <Identicon seed={address} size={40} radius={11} />
       <View style={styles.rowMain}>
         <Text variant="label" color={theme.colors.text} numberOfLines={1} style={styles.rowLabel}>
-          {counterpartyLabel}
+          {title}
         </Text>
+        {/* A saved name never stands in for the address; it is shown beside it. */}
+        {name !== undefined && (
+          <Text variant="caption" color={theme.colors.textSecondary} numberOfLines={1}>
+            {short}
+          </Text>
+        )}
         <Text variant="caption" color={theme.colors.textSecondary} numberOfLines={1}>
           {cleanMemberText(row.statement) !== ''
             ? `“${isolateMemberText(row.statement)}”`

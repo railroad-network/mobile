@@ -48,7 +48,6 @@ const WAITING: Record<string, string[]> = {
   'screens/main/TransactionDetail.tsx': ['tx.listingTitle', 'tx.memo'],
   'screens/main/Vouch.tsx': ['statement'],
   'screens/main/VouchDetail.tsx': ['vouch.community'],
-  'screens/main/VouchList.tsx': ['counterpartyLabel'],
   'screens/recovery/ChooseHolders.tsx': ['h.nickname'],
   'screens/recovery/DistributeShards.tsx': ['h.nickname', 'holder.nickname'],
 };
