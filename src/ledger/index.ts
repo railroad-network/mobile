@@ -80,7 +80,6 @@ export {
   useVouchCounts,
   useVouches,
   type Connectivity,
-  type WriteErrorKind,
   type WriteResult,
 } from './useLedger';
 export {isConfirmationUnanswered, type PaymentHandle} from './attempts';

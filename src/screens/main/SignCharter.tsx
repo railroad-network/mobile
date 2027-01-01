@@ -28,6 +28,9 @@ import {
   usePendingCharter,
   useSignFoundingCharter,
 } from '../../ledger';
+import {FailureNotice} from '../../components/FailureNotice';
+import {failureTitle} from '../../errors/copy';
+import type {Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import type {StationPendingCharter} from '../../network/StationClient';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -128,7 +131,7 @@ function CeremonyBody({
   // and if this signature published the charter we want to say so immediately.
   const [justSigned, setJustSigned] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
 
   const isFounder = ownAddress !== undefined && reviewed.founders.includes(ownAddress);
   const alreadySigned =
@@ -138,7 +141,7 @@ function CeremonyBody({
   async function doSign() {
     if (busy || status !== 'ready') return;
     setBusy(true);
-    setError(null);
+    setFailure(null);
     const result = await signCharter(reviewed);
     setBusy(false);
     if (result.ok) {
@@ -146,12 +149,12 @@ function CeremonyBody({
       onSigned();
       return;
     }
-    setError(signErrorMessage(result.error, result.message));
+    setFailure(result.failure);
   }
 
   function readNewVersion() {
     onReview(live);
-    setError(null);
+    setFailure(null);
   }
 
   return (
@@ -243,9 +246,9 @@ function CeremonyBody({
         </Banner>
       )}
 
-      {error !== null && (
-        <Banner variant="danger" title="That didn’t go through">
-          {error}
+      {failure !== null && (
+        <Banner variant="danger" title={failureTitle(failure.outcome, 'sign-charter')}>
+          <FailureNotice failure={failure} action="sign-charter" />
         </Banner>
       )}
 
@@ -334,26 +337,6 @@ function CharterList({
       ))}
     </View>
   );
-}
-
-/** Friendly copy for a signing failure, special-casing the common rejections. */
-function signErrorMessage(error: string, message: string): string {
-  if (error === 'unreachable') {
-    return 'Couldn’t reach your station. Connect to it and try again.';
-  }
-  if (error === 'charter-changed') {
-    return message;
-  }
-  if (/already/i.test(message)) {
-    return 'You’ve already signed this charter.';
-  }
-  if (/founder/i.test(message)) {
-    return 'Only the declared founders can sign this charter.';
-  }
-  if (/match|body|drift/i.test(message)) {
-    return 'The charter on your device didn’t match the station’s. It may have changed — reopen this screen and try again.';
-  }
-  return `Couldn’t sign: ${message}`;
 }
 
 const styles = StyleSheet.create({

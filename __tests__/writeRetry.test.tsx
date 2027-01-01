@@ -9,6 +9,9 @@ import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
+import {describeFailure} from '../src/errors/describe';
+import type {Action} from '../src/errors/copy';
+import type {Failure} from '../src/errors/failure';
 import {isConfirmationUnanswered} from '../src/ledger/attempts';
 import {useConfirmProposal, useSendProposal, useSettleAgreement} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
@@ -134,9 +137,25 @@ jest.mock('../src/wallet/confirmation', () => ({
   }),
 }));
 
-let send: ReturnType<typeof useSendProposal>;
-let settle: ReturnType<typeof useSettleAgreement>;
-let confirm: ReturnType<typeof useConfirmProposal>;
+jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
+
+const said = <T extends object>(result: T, action: Action) => {
+  const {failure, ...rest} = result as T & {failure?: Failure};
+  return failure === undefined
+    ? rest
+    : {...rest, outcome: failure.outcome, sentence: describeFailure(failure, action)};
+};
+
+let sendHook: ReturnType<typeof useSendProposal>;
+let settleHook: ReturnType<typeof useSettleAgreement>;
+let confirmHook: ReturnType<typeof useConfirmProposal>;
+
+const send = async (...args: Parameters<typeof sendHook>): Promise<any> =>
+  said(await sendHook(...args), 'pay');
+const settle = async (...args: Parameters<typeof settleHook>): Promise<any> =>
+  said(await settleHook(...args), 'pay');
+const confirm = async (...args: Parameters<typeof confirmHook>): Promise<any> =>
+  said(await confirmHook(...args), 'confirm');
 
 let tree: ReactTestRenderer.ReactTestRenderer;
 let queries: QueryClient;
@@ -148,9 +167,9 @@ const app = () => (
 );
 
 function Probe() {
-  send = useSendProposal();
-  settle = useSettleAgreement();
-  confirm = useConfirmProposal();
+  sendHook = useSendProposal();
+  settleHook = useSettleAgreement();
+  confirmHook = useConfirmProposal();
   return null;
 }
 
@@ -233,7 +252,7 @@ test('pressing again after a lost confirmation reply reports the confirmation', 
 test('a payment that never arrived is sent by the next press', async () => {
   mockStation.loseRequests = 1;
   await act(async () => {
-    expect(await pay()).toMatchObject({ok: false, error: 'no-answer'});
+    expect(await pay()).toMatchObject({ok: false, outcome: 'unknown'});
     expect(await pay()).toMatchObject({ok: true, repeat: true});
   });
   expect(mockStation.payments.size).toBe(1);
@@ -243,7 +262,7 @@ test('a payment that never arrived is sent by the next press', async () => {
 test('nothing is signed or sent while the station cannot be reached', async () => {
   mockStation.down = true;
   await act(async () => {
-    expect(await pay()).toMatchObject({ok: false, error: 'unreachable'});
+    expect(await pay()).toMatchObject({ok: false, outcome: 'not-sent'});
   });
   expect(mockStation.submitted).toEqual([]);
 });
@@ -251,7 +270,11 @@ test('nothing is signed or sent while the station cannot be reached', async () =
 test('a refusal is reported as one, and the next press signs afresh', async () => {
   mockStation.refusal = 'below the debt floor';
   await act(async () => {
-    expect(await pay()).toEqual({ok: false, error: 'refused', message: 'below the debt floor'});
+    expect(await pay()).toEqual({
+      ok: false,
+      outcome: 'refused',
+      sentence: 'Couldn’t send. Your station refused it.',
+    });
     mockStation.refusal = null;
     expect(await pay()).toMatchObject({ok: true, repeat: false});
   });
@@ -264,7 +287,7 @@ test('a refusal the station cannot be asked about stays unanswered', async () =>
     .spyOn(mockStation, 'signedRecord')
     .mockRejectedValueOnce(new StationClientError('unreachable', 'Aborted'));
   await act(async () => {
-    expect(await pay()).toMatchObject({ok: false, error: 'no-answer'});
+    expect(await pay()).toMatchObject({ok: false, outcome: 'unknown'});
   });
   asked.mockRestore();
 });
@@ -276,12 +299,12 @@ test('a changed payment waits for the earlier one to be settled', async () => {
     mockStation.down = true;
     expect(await send('rrn1maria', 700, 'grain')).toMatchObject({
       ok: false,
-      error: 'earlier-no-answer',
+      outcome: 'earlier-unknown',
     });
     mockStation.down = false;
     expect(await send('rrn1maria', 700, 'grain')).toMatchObject({
       ok: false,
-      error: 'earlier-payment',
+      outcome: 'earlier-payment',
     });
   });
   expect([...mockStation.payments.values()]).toEqual([500]);
@@ -313,7 +336,7 @@ test('checking on a payment another screen has settled does not pay again', asyn
   mockStation.loseReplies = 1;
   await act(async () => {
     const checking = await firstPress();
-    expect(await send('rrn1sam', 900, 'eggs')).toMatchObject({error: 'earlier-payment'});
+    expect(await send('rrn1sam', 900, 'eggs')).toMatchObject({outcome: 'earlier-payment'});
     expect(await send('rrn1maria', 500, 'grain', checking)).toMatchObject({ok: true, repeat: true});
   });
   expect([...mockStation.payments.values()]).toEqual([500]);
@@ -329,7 +352,7 @@ test('checking after a change of station signs nothing', async () => {
   await act(async () => {
     expect(await send('rrn1maria', 500, 'grain', checking)).toMatchObject({
       ok: false,
-      error: 'other-station',
+      outcome: 'other-station',
     });
   });
   expect(mockStation.submitted).toHaveLength(1);
@@ -340,7 +363,7 @@ test('presses that overlap send one record', async () => {
   await act(async () => {
     const [first, second, other] = await Promise.all([pay(), pay(), send('rrn1sam', 900, 'eggs')]);
     expect(second).toEqual(first);
-    expect(other).toMatchObject({ok: false, error: 'busy'});
+    expect(other).toMatchObject({ok: false, outcome: 'still-sending'});
     expect(await pay()).toMatchObject({ok: true});
   });
   expect(mockStation.payments.size).toBe(1);
@@ -350,7 +373,7 @@ test('presses that overlap send one record', async () => {
 test('a confirmation is not signed while the station cannot be reached', async () => {
   mockStation.down = true;
   await act(async () => {
-    expect(await confirm(incoming())).toMatchObject({ok: false, error: 'unreachable'});
+    expect(await confirm(incoming())).toMatchObject({ok: false, outcome: 'not-sent'});
   });
   expect(mockStation.submitted).toEqual([]);
   expect(mockSignatures).toBe(signedBefore);
@@ -366,7 +389,7 @@ describe('a day later', () => {
     await act(async () => {
       await pay();
       later();
-      expect(await pay()).toMatchObject({ok: false, error: 'earlier-payment'});
+      expect(await pay()).toMatchObject({ok: false, outcome: 'earlier-payment'});
     });
     expect(mockStation.payments.size).toBe(1);
   });
@@ -403,7 +426,7 @@ test.each([
   mockStation.loseReplies = 1;
   mockStation.lost = reply;
   await act(async () => {
-    expect(await pay()).toMatchObject({ok: false, error: 'no-answer'});
+    expect(await pay()).toMatchObject({ok: false, outcome: 'unknown'});
     expect(await pay()).toMatchObject({ok: true, repeat: true});
   });
   expect(mockStation.payments.size).toBe(1);
@@ -412,7 +435,11 @@ test.each([
 test('a send the station turns away is not sent, and keeps its bytes', async () => {
   mockStation.turnAway = httpError(401, 'clock-skew');
   await act(async () => {
-    expect(await pay()).toEqual({ok: false, error: 'unauthenticated', message: 'refused with 401'});
+    expect(await pay()).toEqual({
+      ok: false,
+      outcome: 'not-sent',
+      sentence: 'This phone’s clock and the station’s are more than five minutes apart. Check the date and time on this phone, then try again.',
+    });
     mockStation.turnAway = null;
     expect(await pay()).toMatchObject({ok: true, repeat: false});
   });
@@ -426,8 +453,9 @@ test('a turned-away check does not settle the earlier try', async () => {
     mockStation.turnAway = httpError(401, 'clock-skew');
     expect(await pay()).toMatchObject({
       ok: false,
-      error: 'no-answer',
-      message: 'refused with 401 This may already have gone through.',
+      outcome: 'unknown',
+      sentence:
+        'This phone’s clock and the station’s are more than five minutes apart. Check the date and time on this phone, then try again. This may already have gone through.',
     });
   });
 });
@@ -436,7 +464,7 @@ test('a turned-away confirmation is not held as unanswered', async () => {
   const proposal = incoming();
   mockStation.turnAway = httpError(400, null);
   await act(async () => {
-    expect(await confirm(proposal)).toMatchObject({ok: false, error: 'rejected'});
+    expect(await confirm(proposal)).toMatchObject({ok: false, outcome: 'not-sent'});
   });
   expect(isConfirmationUnanswered(proposal.id)).toBe(false);
 });
@@ -453,12 +481,12 @@ test('losing the station after a lost reply does not read as not sent', async ()
   act(() => tree.update(app()));
   await act(async () => {
     expect(await send('rrn1maria', 500, 'grain', checking)).toMatchObject({
-      error: 'earlier-no-answer',
+      outcome: 'earlier-unknown',
       unanswered: checking,
     });
     // Also with no handle, as after the screen was cleared.
-    expect(await pay()).toMatchObject({error: 'earlier-no-answer'});
-    expect(await confirm(proposal)).toMatchObject({error: 'no-answer'});
+    expect(await pay()).toMatchObject({outcome: 'earlier-unknown'});
+    expect(await confirm(proposal)).toMatchObject({outcome: 'unknown'});
   });
 });
 
@@ -472,7 +500,8 @@ test('a busy answer about the earlier payment is worded as busy', async () => {
         new StationClientError('unreachable', 'Station busy.', undefined, 'busy', 503),
       );
     expect(await send('rrn1maria', 700, 'grain')).toMatchObject({
-      message: 'Station busy. Your earlier payment may still go through, so this one was not sent.',
+      sentence:
+        'The station is busy or restarting. Try again in a moment. Your earlier payment may still go through, so this one was not sent.',
     });
     asked.mockRestore();
   });

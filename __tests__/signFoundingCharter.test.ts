@@ -81,10 +81,9 @@ test("the signer refuses when the station's current body differs from the one sh
 
   const result = await sign(charter(OTHER_HEX));
 
-  expect(result).toEqual({
+  expect(result).toMatchObject({
     ok: false,
-    error: 'charter-changed',
-    message: 'The charter changed on the station — read the new version before signing.',
+    failure: {outcome: 'not-sent', cause: {from: 'app', problem: 'charter-changed'}},
   });
   expect(mockClient.pendingCharter).toHaveBeenCalledTimes(1);
   expect(mockClient.submitCharterSignature).not.toHaveBeenCalled();

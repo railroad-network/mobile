@@ -14,21 +14,14 @@
  *     degrades to an empty log rather than throwing. A crash reporter that can
  *     itself throw (from the global handler, no less) would be worse than none.
  *
- *  2. **Bounded, newest-wins.** The ring is capped at {@link MAX_ENTRIES}; a
- *     runaway error loop can only ever cost that many slots, and the oldest are
- *     dropped first. Records are stored oldest→newest; readers newest-first.
- *
- * Writes are serialized through an in-process lock (mirroring
- * {@link network/stationNonce}) because two producers — the error boundary and
- * the global handler — can fire near-simultaneously, and each append is a
- * load→modify→persist that would otherwise clobber the other.
+ *  2. **Bounded, newest-wins.** Records are stored oldest→newest; readers
+ *     newest-first.
  */
 import {SecureStoreKeys} from '../crypto/constants';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {bytesToUtf8, utf8ToBytes} from '../crypto/utf8';
 import {makeCrashReport, type CrashKind, type CrashReport} from './crashReport';
 
-/** How many reports the ring keeps. A handful is plenty to diagnose a pilot. */
 export const MAX_ENTRIES = 20;
 
 /** Reads and parses the stored ring, degrading to `[]` on any failure. */
@@ -69,11 +62,8 @@ function withLock<T>(op: () => Promise<T>): Promise<T> {
   return run;
 }
 
-/**
- * Appends a captured failure to the ring, trimming to the newest {@link
- * MAX_ENTRIES}. Never throws: a persistence failure is logged to the console and
- * swallowed, because the caller is usually already handling a crash.
- */
+const isFailure = (report: CrashReport) => report.kind === 'failure';
+
 export function recordCrash(
   report: CrashReport,
   store: SecureStore = getSecureStore(),
@@ -81,8 +71,13 @@ export function recordCrash(
   return withLock(async () => {
     try {
       const existing = await load(store);
-      const next = [...existing, report].slice(-MAX_ENTRIES);
-      await persist(next, store);
+      const all = [...existing, report];
+      const sameSort = all.filter(r => isFailure(r) === isFailure(report));
+      const dropped = new Set(sameSort.slice(0, -MAX_ENTRIES));
+      await persist(
+        all.filter(r => !dropped.has(r)),
+        store,
+      );
     } catch (e) {
       // Last line of defence — diagnostics must not surface their own failure.
       console.warn('[crashLog] failed to record crash', e);
@@ -90,10 +85,6 @@ export function recordCrash(
   });
 }
 
-/**
- * Convenience wrapper: build a report from a thrown value and record it in one
- * call. Used by the global handler where only the raw error is in hand.
- */
 export function recordError(
   kind: CrashKind,
   err: unknown,

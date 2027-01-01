@@ -57,6 +57,8 @@ import {
   useOpenInquiry,
 } from '../../marketplace';
 import {StationClientError, type StationListingDetail} from '../../network/StationClient';
+import {FailureNotice} from '../../components/FailureNotice';
+import type {Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -205,7 +207,7 @@ function InquireAction({
   const [message, setMessage] = useState('');
   const [offerText, setOfferText] = useState('');
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | undefined>();
+  const [failure, setFailure] = useState<Failure | undefined>();
 
   const ineligible = listing.viewer_eligible !== undefined && !listing.viewer_eligible.eligible;
   // A negative offer only on a listing priced below zero (a subsidy) — the
@@ -217,7 +219,7 @@ function InquireAction({
 
   const onSend = async () => {
     setSending(true);
-    setError(undefined);
+    setFailure(undefined);
     const result = await openInquiry({
       listingId: listing.listing_id,
       message: message.trim(),
@@ -229,7 +231,7 @@ function InquireAction({
       // to a spent compose form.
       navigation.replace('Inquiry', {inquiryId: result.inquiryId});
     } else {
-      setError(result.message);
+      setFailure(result.failure);
     }
   };
 
@@ -289,10 +291,8 @@ function InquireAction({
         disabled={sending}>
         Cancel
       </Button>
-      {error !== undefined && (
-        <Text variant="caption" color={theme.colors.danger}>
-          {error}
-        </Text>
+      {failure !== undefined && (
+        <FailureNotice failure={failure} action="inquire" color={theme.colors.danger} />
       )}
     </View>
   );
@@ -357,17 +357,17 @@ function OwnerCloseAction({theme, listing}: {theme: Theme; listing: StationListi
   const closeListing = useCloseListing();
   const [confirming, setConfirming] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [error, setError] = useState<string | undefined>();
+  const [failure, setFailure] = useState<Failure | undefined>();
 
   const onClose = async () => {
     setClosing(true);
-    setError(undefined);
+    setFailure(undefined);
     const result = await closeListing(listing.listing_id);
     setClosing(false);
     if (result.ok) {
       setConfirming(false);
     } else {
-      setError(result.message);
+      setFailure(result.failure);
     }
   };
 
@@ -391,10 +391,8 @@ function OwnerCloseAction({theme, listing}: {theme: Theme; listing: StationListi
           Close listing
         </Button>
       )}
-      {error !== undefined && (
-        <Text variant="caption" color={theme.colors.danger}>
-          {error}
-        </Text>
+      {failure !== undefined && (
+        <FailureNotice failure={failure} action="close-listing" color={theme.colors.danger} />
       )}
     </View>
   );

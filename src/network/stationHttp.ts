@@ -32,11 +32,6 @@ const MAX_REFUSAL_BYTES = 64;
 export const MAX_CHANNEL_REPLY_BYTES = 8 * 1024 * 1024;
 export const MAX_PAIR_REPLY_BYTES = 4096;
 
-export const UNREACHABLE_SENTENCE =
-  'Couldn’t reach your station. Connect to it and try again.';
-export const TOO_LARGE_SENTENCE =
-  'The station’s reply was too large for this phone to accept.';
-
 export type StationHttpReply =
   | {ok: true; body: Uint8Array}
   | {ok: false; kind: 'network'; cause: 'timeout' | 'aborted' | 'failed'}
@@ -143,26 +138,18 @@ async function readCapped(
   return new Uint8Array(await new Response(blob).arrayBuffer());
 }
 
-export function refusalSentence(
-  status: number,
-  refusal: StationRefusal | null,
-): string {
-  const notAccepted = 'The station didn’t accept this request. Try again.';
-  switch (refusal) {
-    case 'clock-skew':
-      return 'This phone’s clock and the station’s are more than five minutes apart. Check the date and time on this phone, then try again.';
-    case 'not-paired':
-      return 'The station didn’t recognise this phone. If it keeps happening, ask the station’s operator whether this phone is still paired.';
-    case 'app-outdated':
-      return 'This app is too old for this station. Ask the station’s operator for the newer version.';
-    case 'busy':
-      return 'The station is busy or restarting. Try again in a moment.';
-    case 'replayed':
-    case 'no-session':
-      return notAccepted;
-    case null:
-      return status === 401
-        ? notAccepted
-        : `The station refused the request (code ${status}).`;
+/**
+ * Whether the station turned the request away before acting on it, as it does
+ * with a 4xx. Not so for a replay: that is also its answer to a request the
+ * transport sent twice, and a 401 that does not say why may be one. A busy
+ * status (429, 503) can follow a write.
+ */
+export function turnedAway(
+  status: number | undefined,
+  refusal: StationRefusal | null | undefined,
+): boolean {
+  if (status === undefined || (status === 401 && !refusal)) {
+    return false;
   }
+  return status >= 400 && status < 500 && refusal !== 'busy' && refusal !== 'replayed';
 }

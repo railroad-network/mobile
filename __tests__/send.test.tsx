@@ -19,6 +19,19 @@ import {ThemeProvider} from '../src/theme';
 import {Send} from '../src/screens/main/Send';
 import {asWriteError} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
+import {appFailure, NO_DIAGNOSTIC} from '../src/errors/failure';
+
+const unreachable = () => asWriteError(new StationClientError('unreachable', 'ECONNREFUSED'));
+
+const lost = () =>
+  asWriteError(Object.assign(new StationClientError('unreachable', 'Aborted'), {writeAttempted: true}));
+
+const unsettled = (outcome: 'other-station') => ({
+  ok: false as const,
+  failure: {outcome, diagnostic: NO_DIAGNOSTIC},
+});
+
+jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 
 // --- Mocks ------------------------------------------------------------------
 
@@ -191,11 +204,7 @@ test('a busy station is not worded as one that cannot be reached', async () => {
 });
 
 test('a send that cannot reach the station surfaces a failure and stays on review', async () => {
-  mockSendProposal.mockResolvedValue({
-    ok: false,
-    error: 'unreachable',
-    message: 'ECONNREFUSED',
-  });
+  mockSendProposal.mockResolvedValue(unreachable());
   const r = await renderSend();
   await toReview(r);
   await press(button(r, 'Sign & propose'));
@@ -207,16 +216,14 @@ test('a send that cannot reach the station surfaces a failure and stays on revie
 
 test('an unanswered send says it may have gone through and offers to check', async () => {
   mockSendProposal.mockResolvedValue({
-    ok: false,
-    error: 'no-answer',
-    message: 'This may have gone through.',
+    ...lost(),
     unanswered: {stationAddress: 'rrn1station', id: 'tx-1'},
   });
   const r = await renderSend();
   await toReview(r);
   await press(button(r, 'Sign & propose'));
   expect(hasText(r, 'This may have gone through')).toBe(true);
-  expect(hasText(r, 'This may have gone through.')).toBe(true);
+  expect(hasText(r, 'Checking again can’t send it twice.')).toBe(true);
   expect(hasText(r, 'not sent')).toBe(false);
   await press(button(r, 'Check again'));
   expect(mockSendProposal).toHaveBeenLastCalledWith('rrn1receiver', 350, '', {
@@ -227,9 +234,7 @@ test('an unanswered send says it may have gone through and offers to check', asy
 
 test('a changed payment after no answer says the earlier one may still go through', async () => {
   mockSendProposal.mockResolvedValue({
-    ok: false,
-    error: 'no-answer',
-    message: 'No reply.',
+    ...lost(),
     unanswered: {stationAddress: 'rrn1station', id: 'tx-1'},
   });
   const r = await renderSend();
@@ -244,19 +249,25 @@ test('a changed payment after no answer says the earlier one may still go throug
 });
 
 test('a send the station refuses is called refused', async () => {
-  mockSendProposal.mockResolvedValue({ok: false, error: 'refused', message: 'below the debt floor'});
+  mockSendProposal.mockResolvedValue(
+    asWriteError(
+      Object.assign(new StationClientError('method-error', 'no such nonce', -32602), {
+        writeAttempted: true,
+        reason: 'ledger.bad_nonce',
+      }),
+    ),
+  );
   const r = await renderSend();
   await toReview(r);
   await press(button(r, 'Sign & propose'));
   expect(hasText(r, 'Payment refused')).toBe(true);
-  expect(hasText(r, 'below the debt floor')).toBe(true);
+  expect(hasText(r, 'This arrived out of order. Try again.')).toBe(true);
 });
 
 test('a payment held back by an unanswered one does not offer to check it', async () => {
   mockSendProposal.mockResolvedValue({
     ok: false,
-    error: 'earlier-no-answer',
-    message: 'Your earlier payment may still go through.',
+    failure: appFailure('earlier-unknown', 'locked'),
   });
   const r = await renderSend();
   await toReview(r);
@@ -276,8 +287,8 @@ test('a repeated send that succeeds says it was sent only once', async () => {
 test('checking after a change of station is not titled as a payment that was not sent', async () => {
   const unanswered = {stationAddress: 'rrn1station', id: 'tx-1'};
   mockSendProposal
-    .mockResolvedValueOnce({ok: false, error: 'no-answer', message: 'No reply.', unanswered})
-    .mockResolvedValueOnce({ok: false, error: 'other-station', message: 'It went to the other one.'});
+    .mockResolvedValueOnce({...lost(), unanswered})
+    .mockResolvedValueOnce(unsettled('other-station'));
   const r = await renderSend();
   await toReview(r);
   await press(button(r, 'Sign & propose'));

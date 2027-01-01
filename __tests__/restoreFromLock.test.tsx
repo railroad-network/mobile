@@ -517,7 +517,7 @@ describe('what the replaced wallet had not heard back about', () => {
   test('the same identity presents the same confirmation again', async () => {
     const owner = await member();
     mockStation.loseReplies = 1;
-    expect(await confirm(PASS, owner.address)).toMatchObject({error: 'no-answer'});
+    expect(await confirm(PASS, owner.address)).toMatchObject({failure: {outcome: 'unknown'}});
 
     await lockAndRestore(owner.export, false);
 
@@ -570,7 +570,9 @@ describe('what the replaced wallet had not heard back about', () => {
     await lockAndRestore(await exportOfAnotherIdentity(), true);
     await answer();
 
-    expect(await first).toMatchObject({ok: false, error: 'locked'});
+    expect(await first).toMatchObject({
+      failure: {outcome: 'unknown', cause: {problem: 'wallet-gone'}},
+    });
     expect(isConfirmationUnanswered('p1')).toBe(false);
   });
 });

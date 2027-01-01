@@ -7,14 +7,8 @@
  * back. {@link formatCrashReport} therefore produces a self-contained block of
  * text — no colours, no truncation, everything needed to place the crash — that
  * reads well pasted into any channel.
- *
- * Two producers write these: the top-level {@link components/ErrorBoundary} for
- * uncaught render errors (the white-screen killer), and the
- * {@link diagnostics/globalHandler} for global JS exceptions and unhandled
- * promise rejections. Both persist through {@link diagnostics/crashLog}.
  */
 
-/** Where a captured failure came from — shapes the header wording only. */
 export type CrashKind =
   /** Thrown during React render/lifecycle; caught by the error boundary. */
   | 'render'
@@ -23,7 +17,8 @@ export type CrashKind =
   /** Uncaught JS exception reported as non-fatal (app kept running). */
   | 'error'
   /** A promise that rejected with no handler. */
-  | 'rejection';
+  | 'rejection'
+  | 'failure';
 
 export interface CrashReport {
   /** Stable id (capture time in ms, plus a small suffix to avoid collisions). */
@@ -58,6 +53,8 @@ function kindLabel(kind: CrashKind): string {
       return 'Error';
     case 'rejection':
       return 'Unhandled promise rejection';
+    case 'failure':
+      return 'Request that did not go through';
   }
 }
 

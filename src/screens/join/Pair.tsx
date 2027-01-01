@@ -29,7 +29,7 @@ import {shortAddress} from '../../ledger';
 import {useTheme} from '../../theme';
 import type {JoinScreenProps, MainStackParamList} from '../../navigation/types';
 import {requestPairing, type PairingFailure} from '../../network/Pairing';
-import {refusalSentence} from '../../network/stationHttp';
+import {refusalSentence} from '../../errors/copy';
 import {addPairedStation, type PairedStation} from '../../network/pairedStation';
 import {useRefreshActiveStation, useSetActiveStation} from '../../network/useStation';
 import {phoneRefusalMessage} from '../../wallet/lockWarning';

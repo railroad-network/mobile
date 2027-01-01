@@ -16,6 +16,8 @@ import {useCallback, useSyncExternalStore} from 'react';
 import {useQuery, useQueryClient, type UseQueryResult} from '@tanstack/react-query';
 
 import type {ConnectivityLevel} from '../components';
+import type {AppProblem} from '../errors/copy';
+import {appFailure, failureFrom, type Failure} from '../errors/failure';
 import {loadProfile} from '../wallet/profile';
 import {useWalletSession} from '../wallet/WalletSession';
 import {
@@ -34,7 +36,6 @@ import {
   type DisputeSummary,
   type EquivocationCaseView,
   type StationCharter,
-  type StationErrorKind,
   type StationPendingCharter,
   type StationProposalDetail,
   type StationProposalSummary,
@@ -81,6 +82,7 @@ import {
   type PaymentHandle,
   type PaymentRequest,
   type PayResult,
+  keepingDoubt,
 } from './attempts';
 import {applyDecisions, recordDecision, type Decision} from './decisions';
 import {shortAddress} from './format';
@@ -490,7 +492,7 @@ export function useCosignProposal(): (
   return useCallback(
     async v => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return notSent('locked');
       }
       try {
         const cosignedAt = Math.floor(Date.now() / 1000);
@@ -527,7 +529,7 @@ export function useCastVote(): (
   return useCallback(
     async (v, choice) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return notSent('locked');
       }
       try {
         const castAt = Math.floor(Date.now() / 1000);
@@ -563,7 +565,7 @@ export function useSignFoundingCharter(): (
   return useCallback(
     async reviewed => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return notSent('locked');
       }
       try {
         const current = await client.pendingCharter();
@@ -571,11 +573,7 @@ export function useSignFoundingCharter(): (
           await queryClient.invalidateQueries({
             queryKey: ledgerKeys.pendingCharter(client.stationAddress),
           });
-          return {
-            ok: false,
-            error: 'charter-changed',
-            message: 'The charter changed on the station — read the new version before signing.',
-          };
+          return notSent('charter-changed');
         }
         const signed = await createSignedCharterSignature(wallet, reviewed);
         const updated = await client.submitCharterSignature(signed.signature);
@@ -646,7 +644,7 @@ export function useRaiseDispute(): (
   return useCallback(
     async (txId, reason) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return notSent('locked');
       }
       try {
         const openedAt = Math.floor(Date.now() / 1000);
@@ -681,7 +679,7 @@ export function useRespondToDispute(): (
   return useCallback(
     async (txId, statement) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return notSent('locked');
       }
       try {
         const respondedAt = Math.floor(Date.now() / 1000);
@@ -719,7 +717,7 @@ export function useCastVerdict(): (
   return useCallback(
     async (v, uphold) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return notSent('locked');
       }
       try {
         const castAt = Math.floor(Date.now() / 1000);
@@ -753,7 +751,7 @@ export function useOpenEscalation(): (
   return useCallback(
     async (txId, reason) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return notSent('locked');
       }
       try {
         const openedAt = Math.floor(Date.now() / 1000);
@@ -786,7 +784,7 @@ export function useCastEscalationBallot(): (
   return useCallback(
     async (v, uphold) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return notSent('locked');
       }
       try {
         const castAt = Math.floor(Date.now() / 1000);
@@ -857,7 +855,7 @@ export function useCastEquivocationBallot(): (
   return useCallback(
     async (v, round, decision) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return notSent('locked');
       }
       try {
         const castAt = Math.floor(Date.now() / 1000);
@@ -888,7 +886,7 @@ export function useReseatEquivocation(): (
   return useCallback(
     async (v, round) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return notSent('locked');
       }
       try {
         const requestedAt = Math.floor(Date.now() / 1000);
@@ -1033,28 +1031,7 @@ export function useRecordDecision(): (id: string, decision: Decision) => Promise
 }
 
 /** The outcome of a station write (send / confirm). Never throws to the screen. */
-export type WriteResult<T = void> =
-  | ({ok: true} & T)
-  | {ok: false; error: WriteErrorKind; message: string};
-
-export type WriteErrorKind =
-  | StationErrorKind
-  | 'locked'
-  | 'charter-changed'
-  | 'record-unverified'
-  /** A payment or confirmation went unanswered: it may have been recorded. */
-  | 'no-answer'
-  /** The station answered that it does not hold the record and will not take it. */
-  | 'refused'
-  /** An earlier payment turned out to have arrived, so the new one was not sent. */
-  | 'earlier-payment'
-  /** An earlier payment is still unanswered, so the new one was not sent. */
-  | 'earlier-no-answer'
-  /** The payment being checked went to a station that is no longer active. */
-  | 'other-station'
-  /** Another payment has not finished sending, so this one was not started. */
-  | 'busy'
-  | 'station-busy';
+export type WriteResult<T = void> = ({ok: true} & T) | {ok: false; failure: Failure};
 
 function usePay(): (request: PaymentRequest) => Promise<PayResult> {
   const client = useStationClient();
@@ -1064,13 +1041,11 @@ function usePay(): (request: PaymentRequest) => Promise<PayResult> {
   return useCallback(
     async request => {
       if (client === null || wallet === null) {
-        const message = 'Unlock your wallet and pair a station.';
         return request.checking === undefined && !hasUnansweredPayment()
-          ? {ok: false, error: 'locked', message}
+          ? notSent('locked')
           : {
               ok: false,
-              error: 'earlier-no-answer',
-              message: `${message} Your earlier payment may still go through.`,
+              failure: appFailure('earlier-unknown', 'locked'),
               unanswered: request.checking,
             };
       }
@@ -1078,7 +1053,7 @@ function usePay(): (request: PaymentRequest) => Promise<PayResult> {
         const result = await payOnce(client, wallet, request, row =>
           enqueue(client.stationAddress, row),
         );
-        if (!result.ok && result.error === 'no-answer') {
+        if (!result.ok && result.failure.outcome === 'unknown') {
           queryClient.invalidateQueries({queryKey: ledgerKeys.root});
         }
         return result;
@@ -1179,19 +1154,14 @@ export function useConfirmProposal(): (v: VerifiedProposal) => Promise<WriteResu
   return useCallback(
     async v => {
       if (client === null || wallet === null) {
-        const message = 'Unlock your wallet and pair a station.';
         return isConfirmationUnanswered(v.id)
-          ? {
-              ok: false,
-              error: 'no-answer',
-              message: `${message} Your confirmation may already have gone through.`,
-            }
-          : {ok: false, error: 'locked', message};
+          ? {ok: false, failure: appFailure('unknown', 'locked')}
+          : notSent('locked');
       }
       try {
         const result = await confirmOnce(client, wallet, v);
         if (!result.ok) {
-          if (result.error === 'no-answer') {
+          if (result.failure.outcome === 'unknown') {
             queryClient.invalidateQueries({queryKey: ledgerKeys.root});
           }
           return result;
@@ -1225,18 +1195,15 @@ export function useSubmitVouch(): (
   return useCallback(
     async (subjectAddress, statement, stakeCenti, nickname) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return notSent('locked');
       }
+      const vouching = ['vouch', client.stationAddress, subjectAddress];
       try {
         const {community} = await client.whoami();
         if (community === undefined) {
           // A station that predates the community field cannot accept a vouch
-          // that stamps one; surface it as a station-side rejection.
-          return {
-            ok: false,
-            error: 'rejected',
-            message: 'Your station is too old to accept vouches — update it first.',
-          };
+          // that stamps one.
+          return notSent('station-too-old');
         }
         const issuedAt = Math.floor(Date.now() / 1000);
         const vouch = await createSignedVouch(
@@ -1254,31 +1221,23 @@ export function useSubmitVouch(): (
         if (nickname !== undefined) {
           await saveVouchNickname(subjectAddress, nickname).catch(() => {});
         }
-        return {ok: true, vouchId: vouchId.length > 0 ? vouchId : vouch.vouchId, community};
+        return keepingDoubt(vouching, {
+          ok: true,
+          vouchId: vouchId.length > 0 ? vouchId : vouch.vouchId,
+          community,
+        });
       } catch (e) {
-        return asWriteError(e);
+        return keepingDoubt(vouching, asWriteError(e));
       }
     },
     [client, wallet],
   );
 }
 
-/** Normalises a thrown error into a typed {@link WriteResult} failure. */
-export function asWriteError(e: unknown): {ok: false; error: WriteErrorKind; message: string} {
-  if (e instanceof StationClientError) {
-    const message =
-      e.kind === 'request-mismatch'
-        ? 'The station’s reply didn’t match this request, so nothing is confirmed. Try again.'
-        : e.message;
-    // A busy station was reached, so it is not worded as one that could not be.
-    return {
-      ok: false,
-      error: e.refusal === 'busy' ? 'station-busy' : e.kind,
-      message,
-    };
-  }
-  if (e instanceof RecordUnverifiedError) {
-    return {ok: false, error: 'record-unverified', message: e.reason};
-  }
-  return {ok: false, error: 'malformed', message: e instanceof Error ? e.message : String(e)};
+export function asWriteError(e: unknown): {ok: false; failure: Failure} {
+  return {ok: false, failure: failureFrom(e)};
+}
+
+function notSent(problem: AppProblem): {ok: false; failure: Failure} {
+  return {ok: false, failure: appFailure('not-sent', problem)};
 }

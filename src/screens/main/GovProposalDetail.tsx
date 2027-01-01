@@ -52,6 +52,9 @@ import {
   proposalAction,
   TallyBar,
 } from './governanceDisplay';
+import {FailureNotice} from '../../components/FailureNotice';
+import {failureTitle} from '../../errors/copy';
+import type {Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import type {StationProposalDetail} from '../../network/StationClient';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -153,7 +156,9 @@ function ProposalBody({
   const [acted, setActed] = useState<Acted>('none');
   const [choice, setChoice] = useState<VoteChoice | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failed, setFailed] = useState<{failure: Failure; action: 'cosign' | 'vote'} | null>(
+    null,
+  );
 
   const phase = phaseBadge(proposal);
   // What the phase allows, and what this member may actually do: an ineligible
@@ -164,7 +169,7 @@ function ProposalBody({
   async function doCosign(signed: VerifiedGovProposal) {
     if (busy) return;
     setBusy(true);
-    setError(null);
+    setFailed(null);
     const result = await cosign(signed);
     setBusy(false);
     if (result.ok) {
@@ -172,13 +177,13 @@ function ProposalBody({
       onActed();
       return;
     }
-    setError(cosignErrorMessage(result.error, result.message));
+    setFailed({failure: result.failure, action: 'cosign'});
   }
 
   async function doVote(signed: VerifiedGovProposal) {
     if (busy || choice === null) return;
     setBusy(true);
-    setError(null);
+    setFailed(null);
     const result = await castVote(signed, choice);
     setBusy(false);
     if (result.ok) {
@@ -186,7 +191,7 @@ function ProposalBody({
       onActed();
       return;
     }
-    setError(voteErrorMessage(result.error, result.message));
+    setFailed({failure: result.failure, action: 'vote'});
   }
 
   return (
@@ -290,9 +295,9 @@ function ProposalBody({
         </View>
       </Card>
 
-      {error !== null && (
-        <Banner variant="danger" title="That didn’t go through">
-          {error}
+      {failed !== null && (
+        <Banner variant="danger" title={failureTitle(failed.failure.outcome, failed.action)}>
+          <FailureNotice failure={failed.failure} action={failed.action} />
         </Banner>
       )}
 
@@ -450,37 +455,6 @@ function choiceLabel(choice: VoteChoice): string {
     case 'abstain':
       return 'Abstain';
   }
-}
-
-/** Friendly copy for a co-sign failure, special-casing the common rejections. */
-function cosignErrorMessage(error: string, message: string): string {
-  if (error === 'unreachable') {
-    return 'Couldn’t reach your station. Connect to it and try again.';
-  }
-  if (/already/i.test(message)) {
-    return 'You’ve already co-signed this proposal.';
-  }
-  if (/established|composite|2\.0/i.test(message)) {
-    return 'Only established members can co-sign. Build your standing first.';
-  }
-  return `Couldn’t co-sign: ${message}`;
-}
-
-/** Friendly copy for a vote failure, special-casing the common rejections. */
-function voteErrorMessage(error: string, message: string): string {
-  if (error === 'unreachable') {
-    return 'Couldn’t reach your station. Connect to it and try again.';
-  }
-  if (/already/i.test(message)) {
-    return 'You’ve already voted on this proposal.';
-  }
-  if (/window|closed|outside/i.test(message)) {
-    return 'Voting on this proposal has closed.';
-  }
-  if (/established|composite|2\.0/i.test(message)) {
-    return 'Only established members can vote. Build your standing first.';
-  }
-  return `Couldn’t vote: ${message}`;
 }
 
 const styles = StyleSheet.create({

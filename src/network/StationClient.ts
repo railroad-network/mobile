@@ -37,16 +37,14 @@ import {bytesToHex} from '../crypto/hex';
 import {seal} from '../crypto/seal';
 import {bytesToUtf8, utf8ToBytes} from '../crypto/utf8';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
-import {isResolveError, resolveEndpoint} from './resolveEndpoint';
+import {isResolveError, resolveEndpoint, type StationEndpoint} from './resolveEndpoint';
 import {nextNonce} from './stationNonce';
 import {
   MAX_CHANNEL_REPLY_BYTES,
   postToStation,
-  refusalSentence,
-  TOO_LARGE_SENTENCE,
-  UNREACHABLE_SENTENCE,
   type StationRefusal,
 } from './stationHttp';
+import {refusalSentence, TOO_LARGE_SENTENCE, UNREACHABLE_SENTENCE} from '../errors/copy';
 import {noteReachable} from './connectivityStore';
 import {updatePairedStationHost} from './pairedStation';
 
@@ -77,6 +75,10 @@ const REQUEST_TIMEOUT_MS = 10_000;
  */
 const SUBSCRIBE_TIMEOUT_MS = 35_000;
 
+/** The station's error numbers the app tells apart (its `rpc` module). */
+export const INTERNAL_ERROR = -32603;
+export const READ_REPLICA = -32010;
+
 /** Why a channel request did not return a result. */
 export type StationErrorKind =
   /**
@@ -104,6 +106,11 @@ export type StationErrorKind =
 
 /** A typed channel failure. Never leaks the sealed bytes. */
 export class StationClientError extends Error {
+  /** The station's stable code for a `method-error`, and the numbers it names. */
+  reason?: string;
+  params?: Readonly<Record<string, unknown>>;
+  writeAttempted = false;
+
   constructor(
     readonly kind: StationErrorKind,
     message: string,
@@ -298,7 +305,18 @@ export class StationClient {
       this.wallet.publicKey().toBytes(),
       signature,
     );
-    return this.call(method, {[field]: bytesToHex(frame)});
+    return this.call(method, {[field]: bytesToHex(frame)}, {write: true});
+  }
+
+  /**
+   * Reads before writing, so that a station out of reach is reported as nothing
+   * sent and not as a write that may have been recorded.
+   */
+  private async readThenSubmit(
+    ...record: Parameters<StationClient['submitSignedRecord']>
+  ): Promise<Record<string, unknown>> {
+    await this.whoami();
+    return this.submitSignedRecord(...record);
   }
 
   /**
@@ -429,7 +447,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{listingId: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_listing_update',
       'signed_listing_update',
       canonicalPayload,
@@ -449,7 +467,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{listingId: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_listing_close',
       'signed_listing_close',
       canonicalPayload,
@@ -497,7 +515,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{inquiryId: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_inquiry',
       'signed_inquiry',
       canonicalPayload,
@@ -514,7 +532,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{inquiryId: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_inquiry_message',
       'signed_message',
       canonicalPayload,
@@ -532,7 +550,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{inquiryId: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_inquiry_close',
       'signed_close',
       canonicalPayload,
@@ -576,7 +594,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{contractId: string; state: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_contract',
       'signed_contract',
       canonicalPayload,
@@ -597,7 +615,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{contractId: string}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'submit_contract_termination',
       'signed_termination',
       canonicalPayload,
@@ -702,9 +720,11 @@ export class StationClient {
   async submitCharterSignature(
     signature: Uint8Array,
   ): Promise<StationPendingCharter> {
-    const result = await this.call('governance_submit_charter_signature', {
-      charter_signature: bytesToHex(signature),
-    });
+    const result = await this.call(
+      'governance_submit_charter_signature',
+      {charter_signature: bytesToHex(signature)},
+      {write: true},
+    );
     return normalizePendingCharter(result);
   }
 
@@ -719,7 +739,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<{cosignerCount: number}> {
-    const result = await this.submitSignedRecord(
+    const result = await this.readThenSubmit(
       'governance_submit_cosign',
       'signed_cosign',
       canonicalPayload,
@@ -741,7 +761,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'governance_submit_vote',
       'signed_vote',
       canonicalPayload,
@@ -800,7 +820,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_dispute',
       'signed_dispute',
       canonicalPayload,
@@ -818,7 +838,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_dispute_response',
       'signed_response',
       canonicalPayload,
@@ -836,7 +856,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_verdict',
       'signed_verdict',
       canonicalPayload,
@@ -855,7 +875,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_escalation',
       'signed_escalation',
       canonicalPayload,
@@ -874,7 +894,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_escalation_ballot',
       'signed_ballot',
       canonicalPayload,
@@ -910,7 +930,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_equivocation_ballot',
       'signed_ballot',
       canonicalPayload,
@@ -928,7 +948,7 @@ export class StationClient {
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
   ): Promise<void> {
-    await this.submitSignedRecord(
+    await this.readThenSubmit(
       'submit_equivocation_reseat',
       'signed_reseat',
       canonicalPayload,
@@ -944,7 +964,7 @@ export class StationClient {
   private async call(
     method: string,
     params: unknown,
-    opts: {path?: string; timeoutMs?: number; signal?: AbortSignal} = {},
+    opts: {path?: string; timeoutMs?: number; signal?: AbortSignal; write?: boolean} = {},
   ): Promise<Record<string, unknown>> {
     const endpoint = await resolveEndpoint(this.stationAddress, this.store);
     if (isResolveError(endpoint)) {
@@ -970,6 +990,22 @@ export class StationClient {
     const frame = frameWithSig(payload, signature);
     const sealed = await seal(this.stationKey, frame);
 
+    try {
+      return await this.exchange(endpoint, sealed, sent, opts);
+    } catch (e) {
+      if (opts.write && e instanceof StationClientError) {
+        e.writeAttempted = true;
+      }
+      throw e;
+    }
+  }
+
+  private async exchange(
+    endpoint: StationEndpoint,
+    sealed: Uint8Array,
+    sent: SentRequest,
+    opts: {path?: string; timeoutMs?: number; signal?: AbortSignal},
+  ): Promise<Record<string, unknown>> {
     const replyBytes = await this.post(
       endpoint.baseUrl,
       sealed,
@@ -1000,7 +1036,7 @@ export class StationClient {
     ).catch(() => {});
 
     if (reply.error != null) {
-      throw new StationClientError('method-error', reply.error.message, reply.error.code);
+      throw methodError(reply.error);
     }
     if (reply.result === undefined || reply.result === null) {
       throw new StationClientError('malformed', 'reply had neither result nor error');
@@ -2018,7 +2054,21 @@ interface ResponseEnvelope {
   /** Lowercase hex of the request hash the reply answers. */
   request_hash?: string;
   result?: string | null;
-  error?: {code: number; message: string} | null;
+  error?: {code: number; message: string; reason?: unknown; params?: unknown} | null;
+}
+
+const REASON_SLUG = /^[a-z0-9_.]{1,80}$/;
+
+function methodError(error: NonNullable<ResponseEnvelope['error']>): StationClientError {
+  const failure = new StationClientError('method-error', error.message, error.code);
+  const {reason, params} = error;
+  if (typeof reason === 'string' && REASON_SLUG.test(reason)) {
+    failure.reason = reason;
+  }
+  if (typeof params === 'object' && params !== null) {
+    failure.params = params as Readonly<Record<string, unknown>>;
+  }
+  return failure;
 }
 
 // --- framing helpers --------------------------------------------------------

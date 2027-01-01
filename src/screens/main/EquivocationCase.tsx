@@ -32,13 +32,15 @@ import {
 } from '../../ledger';
 import type {EquivocationCaseView} from '../../network/StationClient';
 import type {MainStackScreenProps} from '../../navigation/types';
+import {FailureNotice} from '../../components/FailureNotice';
+import {failureTitle} from '../../errors/copy';
+import type {Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import type {EquivocationDecision} from '../../wallet/dispute';
 import type {VerifiedEquivocation} from '../../wallet/verifiedRecord';
 import {
   BASIS_LABEL,
   evidenceKindLabel,
-  gateErrorMessage,
   RESOLUTION_BADGE,
   SEAT_BADGE,
 } from './equivocationDisplay';
@@ -244,11 +246,11 @@ const DECISIONS: readonly {decision: EquivocationDecision; label: string; hint: 
 
 type Ballot =
   | {step: 'idle'}
-  | {step: 'chosen'; decision: EquivocationDecision; error?: string}
+  | {step: 'chosen'; decision: EquivocationDecision; failure?: Failure}
   | {step: 'sending'; decision: EquivocationDecision}
   | {step: 'sent'};
 
-type Reseat = {step: 'idle'; error?: string} | {step: 'sending'} | {step: 'sent'};
+type Reseat = {step: 'idle'; failure?: Failure} | {step: 'sending'} | {step: 'sent'};
 
 /**
  * The viewer's action, if any. `verified` is undefined while the record is
@@ -295,13 +297,13 @@ function CaseAction({
         onActed();
         return;
       }
-      setBallot({step: 'chosen', decision, error: gateErrorMessage(result.message)});
+      setBallot({step: 'chosen', decision, failure: result.failure});
     };
     return (
       <View style={{gap: theme.spacing.sm}}>
-        {ballot.step === 'chosen' && ballot.error !== undefined && (
-          <Banner variant="danger" title="That didn’t go through">
-            {ballot.error}
+        {ballot.step === 'chosen' && ballot.failure !== undefined && (
+          <Banner variant="danger" title={failureTitle(ballot.failure.outcome, 'case-ballot')}>
+            <FailureNotice failure={ballot.failure} action="case-ballot" />
           </Banner>
         )}
         <Text variant="label" color={theme.colors.text}>
@@ -358,13 +360,13 @@ function CaseAction({
         onActed();
         return;
       }
-      setReseating({step: 'idle', error: gateErrorMessage(result.message)});
+      setReseating({step: 'idle', failure: result.failure});
     };
     return (
       <View style={{gap: theme.spacing.sm}}>
-        {reseating.step === 'idle' && reseating.error !== undefined && (
-          <Banner variant="danger" title="That didn’t go through">
-            {reseating.error}
+        {reseating.step === 'idle' && reseating.failure !== undefined && (
+          <Banner variant="danger" title={failureTitle(reseating.failure.outcome, 'reseat')}>
+            <FailureNotice failure={reseating.failure} action="reseat" />
           </Banner>
         )}
         <Text variant="label" color={theme.colors.text}>
