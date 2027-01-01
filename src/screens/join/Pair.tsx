@@ -31,6 +31,7 @@ import type {JoinScreenProps, MainStackParamList} from '../../navigation/types';
 import {requestPairing, type PairingFailure} from '../../network/Pairing';
 import {refusalSentence} from '../../errors/copy';
 import {quoteMemberText} from '../../text/memberText';
+import {advertisedName} from '../../network/Discovery';
 import {addPairedStation, type PairedStation} from '../../network/pairedStation';
 import {useRefreshActiveStation, useSetActiveStation} from '../../network/useStation';
 import {phoneRefusalMessage} from '../../wallet/lockWarning';
@@ -205,7 +206,7 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
               Station
             </Text>
             <Text variant="body" color={theme.colors.text} numberOfLines={1}>
-              {quoteMemberText(station.name)}
+              {quoteMemberText(advertisedName(station))}
             </Text>
             <Text
               variant="caption"
@@ -337,7 +338,7 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
             : 'Your phone and this station now recognise each other.'}
         </Text>
       </View>
-      <StationLine label="This station" name={station.name} address={stationAddress} />
+      <StationLine label="This station" name={advertisedName(station)} address={stationAddress} />
       {error !== null ? (
         <Banner variant="warning" title="Couldn’t switch">
           {error}
@@ -347,7 +348,7 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
         <>
           <StationLine
             label="The other station, in use now"
-            name={stillActive.name ?? ''}
+            name={advertisedName(stillActive)}
             address={stillActive.address}
           />
           <Button

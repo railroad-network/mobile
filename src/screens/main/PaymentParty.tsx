@@ -26,7 +26,7 @@ export function PaymentParty({label, address}: {label: string; address: string})
                 {isolateMemberText(saved)}
               </Text>
               <Text variant="caption" color={theme.colors.textMuted}>
-                Your name for them, kept on this phone
+                Name saved on this phone
               </Text>
             </>
           )}

@@ -242,6 +242,20 @@ describe('Paired stations screen', () => {
     ).not.toHaveLength(0);
   });
 
+  it('does not present a typed host as what the station calls itself', async () => {
+    mockLoad.mockResolvedValue([evening, {...forest, name: forest.host}]);
+    activeAddress = evening.address;
+    const tree = await render();
+
+    expect(textOf(tree)).not.toContain(`“\u2068${forest.host}`);
+    expect(
+      tree.root.findAll(
+        node =>
+          node.props.accessibilityLabel === 'Use the station at rrn1forest',
+      ).length,
+    ).toBeGreaterThan(0);
+  });
+
   it('Use this station switches and clears the cache', async () => {
     mockLoad.mockResolvedValue([evening, forest]);
     activeAddress = 'rrn1evening';

@@ -18,7 +18,7 @@ const ADDR_A =
   'rrn18d4z00xwk6jz6c4r4rgz5mcdwdjny9thrh3y8f36cpy2rz6emg5scr4w0n';
 const ADDR_B =
   'rrn1vfmcjcqd235ukvz3u9a4x0say5p0w97lasvvuds6smddwmrdzkqqgauurf';
-const VALID = new Set([ADDR_A, ADDR_B]);
+const VALID = new Set([ADDR_A, ADDR_B, ADDR_A.toUpperCase()]);
 
 function throwUnused(): never {
   throw new Error('not exercised by addressQr tests');
@@ -137,5 +137,12 @@ describe('encodeAddressQr', () => {
 
   test('throws on a non-address input', () => {
     expect(() => encodeAddressQr('not-an-address')).toThrow();
+  });
+});
+
+test('an address in capitals is read in its lower-case spelling', () => {
+  expect(parseAddressQr(ADDR_A.toUpperCase())).toEqual({address: ADDR_A});
+  expect(parseAddressQr(`rrn:address?addr=${ADDR_A.toUpperCase()}`)).toEqual({
+    address: ADDR_A,
   });
 });

@@ -124,15 +124,18 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   // --- Step transitions -----------------------------------------------------
 
   function confirmRecipient() {
-    const addr = recipient.trim();
-    if (!isValidAddress(addr)) {
+    const entered = recipient.trim();
+    if (!isValidAddress(entered)) {
       setRecipientError('That doesn’t look like a valid rrn1… address.');
       return;
     }
+    // An address is also valid all in capitals. Everything else spells it in lower case.
+    const addr = entered.toLowerCase();
     if (identity?.address !== undefined && addr === identity.address) {
       setRecipientError('That’s your own address — you can’t pay yourself.');
       return;
     }
+    setRecipient(addr);
     setRecipientError(null);
     setStep('amount');
   }

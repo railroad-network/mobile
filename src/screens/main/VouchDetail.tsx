@@ -30,9 +30,12 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const {vouch, mode} = route.params;
-  const [nickname, setNickname] = useState('');
+  // Undefined until read, so the editor cannot be typed into and then overwritten.
+  const [saved, setSaved] = useState<string>();
   const [draft, setDraft] = useState('');
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [problem, setProblem] = useState<'read' | 'save'>();
+  const nickname = saved ?? '';
 
   // Only a vouch you made carries a local nickname (for the subject).
   useEffect(() => {
@@ -43,11 +46,11 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
     loadVouchNicknames()
       .then(m => {
         if (active) {
-          setNickname(m[vouch.subject_address] ?? '');
+          setSaved(m[vouch.subject_address] ?? '');
           setDraft(m[vouch.subject_address] ?? '');
         }
       })
-      .catch(() => {});
+      .catch(() => active && setProblem('read'));
     return () => {
       active = false;
     };
@@ -60,19 +63,22 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
   const hasStatement = cleanMemberText(vouch.statement) !== '';
 
   async function saveName(next: string) {
-    setSaveFailed(false);
+    setProblem(undefined);
+    setSaving(true);
     try {
       await saveVouchNickname(vouch.subject_address, next);
+      setSaved(next.trim());
+      setDraft(next.trim());
     } catch {
-      setSaveFailed(true);
-      return;
+      setProblem('save');
+    } finally {
+      setSaving(false);
     }
-    setNickname(next.trim());
-    setDraft(next.trim());
   }
 
   return (
     <ScrollView
+      keyboardShouldPersistTaps="handled"
       style={{backgroundColor: theme.colors.bg}}
       contentContainerStyle={{
         paddingTop: insets.top + theme.spacing.sm,
@@ -102,7 +108,13 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
         </View>
       </Card>
 
-      {mode === 'given' && (
+      {problem === 'read' && (
+        <Banner variant="warning" title="Couldn’t read the saved name">
+          Go back and open this vouch again.
+        </Banner>
+      )}
+
+      {mode === 'given' && saved !== undefined && (
         <View style={{gap: theme.spacing.sm}}>
           <Field
             label="Their name (kept on your phone)"
@@ -110,15 +122,20 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
             onChangeText={setDraft}
             placeholder="e.g. Maria from the mill"
             maxLength={NICKNAME_MAX}
+            editable={!saving}
           />
-          {saveFailed && <Banner variant="warning" title="Couldn’t save the name">Please try again.</Banner>}
+          {problem === 'save' && (
+            <Banner variant="warning" title="Couldn’t save the name">
+              Please try again.
+            </Banner>
+          )}
           {draft.trim() !== nickname && (
-            <Button variant="secondary" size="md" onPress={() => saveName(draft)}>
+            <Button variant="secondary" size="md" disabled={saving} onPress={() => saveName(draft)}>
               Save name
             </Button>
           )}
           {nickname !== '' && (
-            <Button variant="ghost" size="md" onPress={() => saveName('')}>
+            <Button variant="ghost" size="md" disabled={saving} onPress={() => saveName('')}>
               Remove name
             </Button>
           )}

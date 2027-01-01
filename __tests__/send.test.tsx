@@ -191,12 +191,31 @@ test('the review shows the whole address above the button that signs', async () 
   expect(addressAboveButton(r, 'Sign & propose')).toBe(payee);
 });
 
+test('an address typed in capitals is shown and signed as the payee shows it', async () => {
+  const payee = 'rrn190u2l6jrruaq2qzr4h0uwv6x8xa7cvjxnl03vc4z7d3jtk8zutrqcl67ar';
+  mockNicknames.saved = {[payee]: 'Maria'};
+  const r = await renderSend();
+  await toReview(r, {address: payee.toUpperCase()});
+  expect(addressAboveButton(r, 'Sign & propose')).toBe(payee);
+  expect(hasText(r, '\u2068Maria\u2069')).toBe(true);
+  await press(button(r, 'Sign & propose'));
+  expect(mockSendProposal).toHaveBeenCalledWith(payee, 350, '', undefined);
+});
+
+test('your own address in capitals is still your own', async () => {
+  const r = await renderSend();
+  await type(field(r, 'Pay to'), 'RRN1QME');
+  await press(button(r, 'Continue'));
+  expect(hasText(r, 'your own address')).toBe(true);
+});
+
 test('a saved name is shown with the whole address, never instead of it', async () => {
   const payee = 'rrn190u2l6jrruaq2qzr4h0uwv6x8xa7cvjxnl03vc4z7d3jtk8zutrqcl67ar';
   mockNicknames.saved = {[payee]: 'Maria\u202e'};
   const r = await renderSend();
   await toReview(r, {address: payee});
   expect(hasText(r, '\u2068Maria\u2069')).toBe(true);
+  expect(hasText(r, 'Name saved on this phone')).toBe(true);
   expect(addressAboveButton(r, 'Sign & propose')).toBe(payee);
 });
 

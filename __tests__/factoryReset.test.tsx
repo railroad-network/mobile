@@ -81,6 +81,13 @@ test('a nickname that draws as nothing does not open the gate by itself', async 
   expect(button(r, 'Erase this wallet').props.accessibilityState?.disabled).toBe(true);
 });
 
+test('a nickname that draws as nothing can still be typed back', async () => {
+  const r = await render('\u3164');
+  await type(field(r, 'Nickname'), '\u3164');
+  await press(button(r, 'Erase this wallet'));
+  expect(mockReset).toHaveBeenCalled();
+});
+
 test('typing the exact nickname erases and refreshes the session', async () => {
   const r = await render();
   await type(field(r, 'Nickname'), 'asa_wren');

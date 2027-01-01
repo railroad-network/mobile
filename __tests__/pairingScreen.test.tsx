@@ -101,7 +101,10 @@ function anotherStationActive() {
   mockGetActive.mockResolvedValue('rrn1forest');
 }
 
-function render(origin: 'onboarding' | 'settings' = 'settings') {
+function render(
+  origin: 'onboarding' | 'settings' = 'settings',
+  chosen: Station = station,
+) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   act(() => {
     tree = ReactTestRenderer.create(
@@ -115,7 +118,7 @@ function render(origin: 'onboarding' | 'settings' = 'settings') {
             <Pair
               navigation={mockNav as never}
               route={
-                {key: 'Pair', name: 'Pair', params: {station, origin}} as never
+                {key: 'Pair', name: 'Pair', params: {station: chosen, origin}} as never
               }
             />
           </ThemeProvider>
@@ -292,6 +295,20 @@ describe('Pairing screen', () => {
     await pressLabelled(tree, 'Codes match — pair');
     expect(named()).toEqual(quoted);
     expect(textOf(tree)).toContain('rrn1evening');
+  });
+
+  it('quotes no name for a station the member typed in', async () => {
+    const tree = render('settings', {
+      name: '192.168.1.10',
+      host: '192.168.1.10',
+      port: 7500,
+      origin: 'manual',
+    });
+
+    expect(textOf(tree)).not.toContain('“');
+    await unlock(tree);
+    await pressLabelled(tree, 'Codes match — pair');
+    expect(textOf(tree)).not.toContain('“');
   });
 
   it('keeps the current station when asked to', async () => {

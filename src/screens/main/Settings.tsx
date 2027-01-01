@@ -21,6 +21,7 @@ import {Badge, Button, Card, Field, Heading, Identicon, StarMark, Text} from '..
 import {shortAddress, useIdentity, useRefreshIdentity} from '../../ledger';
 import {loadHeldShards} from '../../wallet/heldShards';
 import {quoteMemberText} from '../../text/memberText';
+import {advertisedName} from '../../network/Discovery';
 import {loadPairedStations, type PairedStation} from '../../network/pairedStation';
 import {useActiveStation} from '../../network/useStation';
 import {loadProfile, saveProfile} from '../../wallet/profile';
@@ -144,7 +145,7 @@ export function Settings() {
     paired.length === 0
       ? 'Not paired — find a station on your network'
       : paired.length === 1
-        ? [`Paired with ${shortAddress(paired[0].address)}`, quoteMemberText(paired[0].name ?? '')]
+        ? [`Paired with ${shortAddress(paired[0].address)}`, quoteMemberText(advertisedName(paired[0]))]
             .filter(Boolean)
             .join(' · ')
         : `Paired with ${paired.length} stations`;

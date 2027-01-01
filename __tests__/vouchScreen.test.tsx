@@ -183,6 +183,14 @@ test('a name carried by the code is offered, quoted, and not filled in', async (
   expect(mockSubmitVouch).toHaveBeenCalledWith('rrn1subject', '', 0, '');
 });
 
+test('one tap takes the offered name while the keyboard is open', async () => {
+  const r = await renderVouch();
+  await scanned(r, 'rrn:address?addr=rrn1subject&n=Maria');
+  expect(
+    r.root.findAll(n => n.props.keyboardShouldPersistTaps === 'handled').length,
+  ).toBeGreaterThan(0);
+});
+
 test('the offered name is saved only when the member takes it', async () => {
   const r = await renderVouch();
   await scanned(r, 'rrn:address?addr=rrn1subject&n=Maria');

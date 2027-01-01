@@ -17,6 +17,7 @@ const SUBJECT =
 const FIELD = 'Their name (kept on your phone)';
 
 let mockNames: Record<string, string>;
+let mockLoad: () => Promise<Record<string, string>>;
 const mockSave = jest.fn(async (address: string, name: string) => {
   if (name.trim() === '') {
     delete mockNames[address];
@@ -25,7 +26,8 @@ const mockSave = jest.fn(async (address: string, name: string) => {
   }
 });
 jest.mock('../src/wallet/vouchNicknames', () => ({
-  loadVouchNicknames: async () => ({...mockNames}),
+  loadVouchNicknames: () => mockLoad(),
+  NICKNAME_MAX: 200,
   saveVouchNickname: (address: string, name: string) => mockSave(address, name),
 }));
 
@@ -89,6 +91,7 @@ const type = (r: Renderer, value: string) =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockNames = {[SUBJECT]: 'Maria'};
+  mockLoad = async () => ({...mockNames});
 });
 
 test('a saved name is drawn isolated, with the address', async () => {
@@ -126,6 +129,42 @@ test('a name that could not be saved says so and keeps what was typed', async ()
   expect(hasText(r, 'Couldn’t save the name')).toBe(true);
   expect(fields(r)[0].props.value).toBe('Mary');
   expect(hasText(r, '\u2068Maria\u2069')).toBe(true);
+});
+
+test('the editor waits for the saved name, so nothing typed is overwritten', async () => {
+  mockLoad = () => new Promise(() => {});
+  const r = await render();
+  expect(fields(r)).toHaveLength(0);
+});
+
+test('nothing can be typed or pressed while a name is being saved', async () => {
+  let finish!: () => void;
+  mockSave.mockImplementationOnce(
+    () => new Promise<void>(resolve => (finish = resolve)),
+  );
+  const r = await render();
+  await type(r, 'Mary');
+  await press(r, 'Save name');
+
+  expect(fields(r)[0].props.editable).toBe(false);
+  expect(buttons(r, 'Save name')[0].props.accessibilityState.disabled).toBe(true);
+  expect(buttons(r, 'Remove name')[0].props.accessibilityState.disabled).toBe(true);
+  await act(async () => finish());
+  expect(fields(r)[0].props.editable).toBe(true);
+});
+
+test('a saved name that cannot be read says so', async () => {
+  mockLoad = () => Promise.reject(new Error('keystore read failed'));
+  const r = await render();
+  expect(hasText(r, 'Couldn’t read the saved name')).toBe(true);
+  expect(fields(r)).toHaveLength(0);
+});
+
+test('one tap saves while the keyboard is open', async () => {
+  const r = await render();
+  expect(
+    r.root.findAll(n => n.props.keyboardShouldPersistTaps === 'handled').length,
+  ).toBeGreaterThan(0);
 });
 
 test('someone who vouched for you has no name to edit', async () => {

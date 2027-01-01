@@ -26,11 +26,12 @@ export function FactoryReset({route, navigation}: MainStackScreenProps<'FactoryR
   const {refresh} = useWalletSession();
 
   const {nickname} = route.params;
-  // What the sentence below shows is what has to be typed.
+  // The nickname as stored is accepted, and so is the way the sentence below shows it.
   const expected = cleanMemberText(nickname);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
-  const confirmed = expected !== '' && cleanMemberText(typed) === expected;
+  const confirmed =
+    typed.trim() === nickname || (expected !== '' && cleanMemberText(typed) === expected);
 
   async function reset() {
     if (!confirmed || busy) return;

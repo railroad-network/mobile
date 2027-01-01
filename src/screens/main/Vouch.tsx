@@ -216,7 +216,10 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   // Step: statement + stake --------------------------------------------------
   if (step === 'details') {
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={contentPad}>
         <ScreenHeader title="About them" onBack={() => setStep('subject')} />
         <Card style={styles.subjectCard}>
           <Identicon seed={subject} size={40} />

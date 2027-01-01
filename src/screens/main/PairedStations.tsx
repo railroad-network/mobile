@@ -37,6 +37,7 @@ import {
   useSetActiveStation,
 } from '../../network/useStation';
 import {quoteMemberText, spokenLabel} from '../../text/memberText';
+import {advertisedName} from '../../network/Discovery';
 
 const failureCopy = {
   unpair: {title: 'Couldn’t unpair', body: 'Couldn’t unpair the station. Please try again.'},
@@ -198,7 +199,7 @@ function StationRow({
   onCancelRemove: () => void;
   onConfirmRemove: () => void;
 }) {
-  const name = station.name ?? '';
+  const name = advertisedName(station);
 
   return (
     <Card style={{gap: theme.spacing.sm}}>

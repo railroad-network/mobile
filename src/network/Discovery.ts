@@ -367,6 +367,14 @@ export type ManualEntryResult =
   | {ok: false; error: ManualEntryError};
 
 /**
+ * The name a station gives itself. Empty for one the member typed in, which is
+ * stored with its host for a name.
+ */
+export function advertisedName({name, host}: {name?: string; host: string}): string {
+  return name === undefined || name === host ? '' : name;
+}
+
+/**
  * Parses a hand-typed host and port into a {@link Station}.
  *
  * Lives here rather than in the screen so the rules are testable without a
