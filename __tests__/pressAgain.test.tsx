@@ -22,6 +22,7 @@ import {
   useCloseListing,
   useCreateContract,
   useCreateListing,
+  useEditListing,
   useOpenInquiry,
   useSendInquiryMessage,
 } from '../src/marketplace/useMarketplace';
@@ -53,6 +54,7 @@ jest.mock('../src/wallet/listing', () => ({
     return {...signed, listingId: signed.id};
   },
   createSignedListingClose: async () => mockSign(),
+  createSignedListingUpdate: async () => mockSign(),
 }));
 jest.mock('../src/wallet/contract', () => ({
   createSignedServiceContract: async () => {
@@ -79,6 +81,8 @@ const mockClient = {
   submitInquiryMessage: jest.fn(),
   submitListing: jest.fn(),
   submitListingClose: jest.fn(),
+  submitListingUpdate: jest.fn(),
+  marketplaceListing: jest.fn(),
   myListings: jest.fn(),
   submitContract: jest.fn(),
   marketplaceContracts: jest.fn(),
@@ -103,6 +107,7 @@ let hooks: {
   vouch: ReturnType<typeof useSubmitVouch>;
   inquire: ReturnType<typeof useOpenInquiry>;
   publish: ReturnType<typeof useCreateListing>;
+  edit: ReturnType<typeof useEditListing>;
   message: ReturnType<typeof useSendInquiryMessage>;
   closeListing: ReturnType<typeof useCloseListing>;
   contract: ReturnType<typeof useCreateContract>;
@@ -117,6 +122,7 @@ function Probe() {
     vouch: useSubmitVouch(),
     inquire: useOpenInquiry(),
     publish: useCreateListing(),
+    edit: useEditListing(),
     message: useSendInquiryMessage(),
     closeListing: useCloseListing(),
     contract: useCreateContract(),
@@ -500,4 +506,36 @@ test.each([
   clearAttempts(staying);
   await run(message('hi'));
   expect(sent(mockClient.submitInquiryMessage)).toEqual(records);
+});
+
+describe('an edit to a listing', () => {
+  const edit = () =>
+    hooks.edit('l1', {description: 'Picked today.', expires: 'unchanged'});
+  const listing = (description: string) => ({listing_id: 'l1', description});
+
+  beforeEach(() => {
+    mockClient.submitListingUpdate.mockResolvedValue({listingId: 'l1'});
+    mockClient.marketplaceListing.mockResolvedValue(listing('Picked this week.'));
+  });
+
+  test('whose reply was lost is not sent again once the listing reads that way', async () => {
+    mockClient.submitListingUpdate.mockRejectedValueOnce(lost());
+    expect(await outcomeOf(edit)).toBe('unknown');
+
+    mockClient.marketplaceListing.mockResolvedValue(listing('Picked today.'));
+    expect(await outcomeOf(edit)).toBe('done');
+    expect(mockClient.submitListingUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  test('that never arrived is sent by the next press', async () => {
+    mockClient.submitListingUpdate.mockRejectedValueOnce(lost());
+    await run(edit);
+    expect(await outcomeOf(edit)).toBe('done');
+    expect(mockClient.submitListingUpdate).toHaveBeenCalledTimes(2);
+  });
+
+  test('pressed twice at once is sent once', async () => {
+    await run(() => Promise.all([edit(), edit()]));
+    expect(mockClient.submitListingUpdate).toHaveBeenCalledTimes(1);
+  });
 });
