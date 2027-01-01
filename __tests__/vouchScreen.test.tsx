@@ -323,15 +323,11 @@ test.each([
   expect(hasText(r, detail)).toBe(true);
 });
 
-test.each([undefined, 'something_new'])(
-  'a station that says %s leaves the success screen without a claim',
-  async effect => {
-    mockSubmitVouch.mockResolvedValue({ok: true, vouchId: 'ab', community: 'c', effect});
-    const r = await renderVouch();
-    await toReview(r);
-    await press(button(r, 'Sign & vouch'));
+test('a station that says nothing leaves the success screen without a claim', async () => {
+  const r = await renderVouch();
+  await toReview(r);
+  await press(button(r, 'Sign & vouch'));
 
-    expect(hasText(r, 'Vouch recorded')).toBe(true);
-    expect(TITLES.filter(title => hasText(r, title))).toEqual([]);
-  },
-);
+  expect(hasText(r, 'Vouch recorded')).toBe(true);
+  expect(TITLES.filter(title => hasText(r, title))).toEqual([]);
+});

@@ -32,9 +32,8 @@ const EFFECTS: Record<StationVouchEffect, EffectWords> = {
   },
 };
 
-/** `undefined` where the station says nothing, or something this app doesn't know. */
-export function vouchEffectWords(effect: string | undefined): EffectWords | undefined {
-  return effect !== undefined && Object.prototype.hasOwnProperty.call(EFFECTS, effect)
-    ? EFFECTS[effect as StationVouchEffect]
-    : undefined;
+export function vouchEffectWords(
+  effect: StationVouchEffect | undefined,
+): EffectWords | undefined {
+  return effect === undefined ? undefined : EFFECTS[effect];
 }

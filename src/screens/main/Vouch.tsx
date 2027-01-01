@@ -52,6 +52,7 @@ import {NICKNAME_MAX} from '../../wallet/vouchNicknames';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
+import type {StationVouchEffect} from '../../network/StationClient';
 import {VouchEffectCard} from './VouchEffectCard';
 
 /** Statement length cap (plain text), matching the memo cap elsewhere. */
@@ -86,7 +87,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   // Result of a completed vouch, for the success screen.
   const [vouchId, setVouchId] = useState('');
   const [community, setCommunity] = useState('');
-  const [effect, setEffect] = useState<string>();
+  const [effect, setEffect] = useState<StationVouchEffect>();
 
   // The stake field is optional: empty means 0 (recorded, not enforced in Phase 0).
   const parsedStake = stake.trim().length === 0 ? {centi: 0} : parseCommons(stake);
@@ -379,7 +380,7 @@ function VouchSuccess({
   stakeCenti: number;
   community: string;
   vouchId: string;
-  effect: string | undefined;
+  effect: StationVouchEffect | undefined;
   onDone: () => void;
 }) {
   const counts = useVouchCounts(true);

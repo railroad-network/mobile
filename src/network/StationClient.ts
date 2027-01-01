@@ -339,7 +339,7 @@ export class StationClient {
     );
     return {
       vouchId: typeof result.vouch_id === 'string' ? result.vouch_id : '',
-      effect: typeof result.effect === 'string' ? (result.effect as StationVouchEffect) : undefined,
+      effect: vouchEffect(result.effect),
     };
   }
 
@@ -376,7 +376,9 @@ export class StationClient {
     }
     const result = await this.call('list_vouches', params);
     const rows = (v: unknown): StationVouchListRow[] =>
-      Array.isArray(v) ? (v as StationVouchListRow[]) : [];
+      Array.isArray(v)
+        ? (v as StationVouchListRow[]).map(row => ({...row, effect: vouchEffect(row.effect)}))
+        : [];
     return {given: rows(result.given), received: rows(result.received)};
   }
 
@@ -1235,7 +1237,12 @@ export interface StationVouchCounts {
   received: number;
 }
 
-export type StationVouchEffect = 'counts' | 'waiting' | 'not_enrolled' | 'never';
+const VOUCH_EFFECTS = ['counts', 'waiting', 'not_enrolled', 'never'] as const;
+
+export type StationVouchEffect = (typeof VOUCH_EFFECTS)[number];
+
+const vouchEffect = (value: unknown): StationVouchEffect | undefined =>
+  VOUCH_EFFECTS.find(effect => effect === value);
 
 /**
  * One vouch row from the station's vouching browser view (T1.4.5). Unlike the

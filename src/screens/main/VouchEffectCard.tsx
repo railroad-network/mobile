@@ -1,8 +1,9 @@
 import {Card, Text} from '../../components';
+import type {StationVouchEffect} from '../../network/StationClient';
 import {useTheme} from '../../theme';
 import {vouchEffectWords} from './vouchCopy';
 
-export function VouchEffectCard({effect}: {effect: string | undefined}) {
+export function VouchEffectCard({effect}: {effect: StationVouchEffect | undefined}) {
   const theme = useTheme();
   const notice = vouchEffectWords(effect);
   if (notice === undefined) {

@@ -16,7 +16,7 @@ import {Field, Heading, Identicon, ScreenHeader, Text} from '../../components';
 import {formatCommons, relativeTime, shortAddress, useVouches} from '../../ledger';
 import {cleanMemberText, isolateMemberText} from '../../text/memberText';
 import {useVouchNicknames} from '../../wallet/useVouchNicknames';
-import type {StationVouchListRow} from '../../network/StationClient';
+import type {StationVouchEffect, StationVouchListRow} from '../../network/StationClient';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps, VouchDirection} from '../../navigation/types';
 import {vouchEffectWords} from './vouchCopy';
@@ -151,7 +151,7 @@ function VouchRow({
 }: {
   theme: Theme;
   row: StationVouchListRow;
-  effect: string | undefined;
+  effect: StationVouchEffect | undefined;
   address: string;
   name: string | undefined;
   onPress: () => void;
