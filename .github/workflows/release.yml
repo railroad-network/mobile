@@ -41,6 +41,8 @@ jobs:
         with:
           cmdline-tools-version: '12266719' # 16.0
           packages: platform-tools
+      - name: Check that .station-version is on station's main
+        run: bash scripts/ci/check-station-pin.sh
       - name: Read pinned station commit
         id: station-version
         run: echo "sha=$(cat .station-version)" >> "$GITHUB_OUTPUT"
@@ -74,6 +76,7 @@ jobs:
       - name: Build the Rust library
         run: |
           set -euo pipefail
+          bash ci/lockBindingTool.sh
           yarn uniffi-bindgen-react-native build android --release -t ${{ matrix.abi }}
           git -C ../station diff --exit-code -- Cargo.lock
         env:

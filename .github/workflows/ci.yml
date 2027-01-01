@@ -123,6 +123,7 @@ jobs:
       # (gitignored build artifact) that RrnMobileFfi.podspec vendors. Simulator-only
       # since this job only ever boots a simulator (see below) — matches the
       # "smoke build only" scope, not a device build.
+      - run: bash ci/lockBindingTool.sh
       - run: yarn ubrn:ios
         env:
           RUSTUP_TOOLCHAIN: ${{ env.STATION_TOOLCHAIN }}
@@ -273,6 +274,7 @@ jobs:
           echo "Pinned NDK: $ndk"
           echo "NDK_VERSION=$ndk" >> "$GITHUB_ENV"
           sdkmanager --install "ndk;$ndk"
+      - run: bash ci/lockBindingTool.sh
       - name: Cross-compile the Rust FFI for the emulator ABI
         run: yarn uniffi-bindgen-react-native build android -t x86_64
         env:
@@ -379,6 +381,8 @@ jobs:
             echo "::error::package archives are committed: $committed"
             exit 1
           fi
+      - name: Check that .station-version is on station's main
+        run: bash scripts/ci/check-station-pin.sh
       # GitHub ignores a lock file it cannot read, so check the file itself.
       - name: Check actions.lock against the workflows and the action repositories
         uses: github/gh-actions-lock@verify/v0.5.1

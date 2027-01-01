@@ -7,18 +7,36 @@ passphrase=throwaway-passphrase
 fail() {
   echo "::error::$1"
   cat screen.xml 2>/dev/null || true
-  adb logcat -d | grep -E 'ReactNative|AndroidRuntime|DEBUG' | tail -n 80
+  adb logcat -d | grep -E 'ReactNative|AndroidRuntime|DEBUG|ANR in|Reason:' | tail -n 80
   exit 1
 }
 
+# The logs are read whole before they are searched. With pipefail, a grep that
+# stops early would fail the pipeline and hide what it found.
+check_app() {
+  local crashes log
+  crashes=$(adb logcat -d -b crash)
+  ! grep -qE "Process: $app[,:]|>>> $app[ :]" <<<"$crashes" || fail 'the app crashed'
+  log=$(adb logcat -d)
+  ! grep -qE "ANR in $app\b" <<<"$log" || fail 'the app froze: Android reported that it was not responding'
+}
+
+read_screen() {
+  # A dump that fails must not leave the last one to be read again.
+  adb shell rm -f /sdcard/screen.xml
+  adb shell uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 || true
+  adb exec-out cat /sdcard/screen.xml >screen.xml || true
+}
+
 centre_of() {
-  adb shell uiautomator dump /sdcard/screen.xml >/dev/null 2>&1 || return 1
-  adb exec-out cat /sdcard/screen.xml >screen.xml
   python3 -I - "$1" <<'PY'
 import re, sys, xml.etree.ElementTree as ET
 
-nodes = list(ET.parse("screen.xml").iter("node"))
-for attribute in ("content-desc", "text"):
+try:
+    nodes = list(ET.parse("screen.xml").iter("node"))
+except ET.ParseError:
+    sys.exit(1)
+for attribute in ("content-desc", "text", "resource-id"):
     for node in nodes:
         if node.get(attribute) == sys.argv[1]:
             left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
@@ -28,20 +46,56 @@ sys.exit(1)
 PY
 }
 
+# Prints whose window is on the screen, if none of it is the app's.
+cover() {
+  python3 -I - "$app" <<'PY'
+import sys, xml.etree.ElementTree as ET
+
+try:
+    nodes = list(ET.parse("screen.xml").iter("node"))
+except ET.ParseError:
+    sys.exit(1)
+if not nodes or any(node.get("package") == sys.argv[1] for node in nodes):
+    sys.exit(1)
+words = next((w for n in nodes if (w := n.get("text") or n.get("content-desc"))), "")
+print(f"{nodes[0].get('package')}, '{words}'")
+PY
+}
+
+tap_at() {
+  local x y
+  read -r x y <<<"$1"
+  adb shell input tap "$x" "$y"
+}
+
 wait_for() {
-  for _ in $(seq 60); do
+  local look dialog other
+  for look in $(seq 60); do
+    read_screen
+    check_app
     at=$(centre_of "$1") && return
+    if dialog=$(centre_of android:id/aerr_close); then
+      # The app's own dialogs are hidden, so this one is about something else.
+      tap_at "$dialog"
+    elif [ "$look" -gt 10 ]; then
+      # Android reports a frozen app only once input waits on it.
+      adb shell input keyevent KEYCODE_SHIFT_LEFT
+    fi
     sleep 2
   done
-  fail "the screen never showed '$1'"
+  adb shell pidof "$app" >/dev/null || fail 'the app crashed: it is gone, with no crash report'
+  other=$(cover) && fail "something else covered the app: $other"
+  fail "the text '$1' never came"
 }
 
 tap() {
   wait_for "$1"
-  read -r x y <<<"$at"
-  adb shell input tap "$x" "$y"
+  tap_at "$at"
 }
 
+# The emulator's own apps crash and stall, and Android's dialog about them covers
+# ours. Hidden, no dialog is drawn: Android ends the app at fault and logs it.
+adb shell settings put global hide_error_dialogs 1
 adb install "$1"
 for keyboard in $(adb shell ime list -s); do
   adb shell ime disable "$keyboard"
@@ -59,5 +113,7 @@ wait_for 'Passphrase unlock'
 tap 'Continue'
 wait_for 'This is your address'
 grep -qE 'rrn1[a-z0-9]{20,}' screen.xml || fail 'no address on screen'
-adb shell pidof "$app" >/dev/null || fail 'the app is no longer running'
+adb shell input keyevent KEYCODE_SHIFT_LEFT
+check_app
+adb shell pidof "$app" >/dev/null || fail 'the app crashed: it is gone, with no crash report'
 echo 'the release build started and the library made an address'
