@@ -91,7 +91,7 @@ async function member(...stations: (typeof HOME)[]): Promise<Wallet> {
   const wallet = await createWallet(PASS);
   for (const station of stations) {
     await addPairedStation(station);
-    await setCursor(station.address, 40);
+    await setCursor(station.address, {sent: 0, answered: 40});
     await nextNonce(station.address);
   }
   await provisionBackgroundCredential(wallet);
