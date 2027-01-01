@@ -149,8 +149,10 @@ of sync. When React Native changes, commit the `New Lockfile` value that a faile
 
 Wire formats are shared with the station: the app verifies its CBOR encodings
 against fixtures in the station repo, so a new signed record kind always
-lands in both. When the FFI surface changes in `../station`, re-run the
-`ubrn:*` step here.
+lands in both. The files in `__tests__/fixtures` come from the station, and CI
+compares them with it at `.station-version`: when you move the pin, copy over any
+that changed (`station_refusals.json` is a selection, edited by hand). When the
+FFI surface changes in `../station`, re-run the `ubrn:*` step here.
 
 ## Audit status
 
