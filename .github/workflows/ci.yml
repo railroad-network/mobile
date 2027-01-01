@@ -320,21 +320,28 @@ jobs:
           profile: pixel_6
           emulator-build: '16970787' # 37.3.10
           script: ci/networkProbe.sh
-      # Left alone, the library's own 4.1.+ would pick a version at build time.
-      - name: Check the background-fetch library the app takes
+      # Left alone, react-native-background-fetch (4.1.+) and notifee (+) pick a
+      # version at build time.
+      - name: Check the libraries that packages ask for loosely
         working-directory: android
         run: |
           set -euo pipefail
-          version=$(awk -F'"' '/backgroundFetchVersion *=/ {print $2}' build.gradle)
-          insight=$(./gradlew -q :app:dependencyInsight \
-            --configuration releaseRuntimeClasspath --dependency tsbackgroundfetch)
-          echo "$insight"
-          named=$(grep -o 'com.transistorsoft:tsbackgroundfetch:.*' <<< "$insight" | sort -u)
-          if [ "$named" != "com.transistorsoft:tsbackgroundfetch:$version" ]; then
-            echo "::error::the build does not take exactly tsbackgroundfetch $version"
-            exit 1
-          fi
-          find ~/.gradle/caches/modules-2 -name "tsbackgroundfetch-$version.aar" -exec sha256sum {} +
+          takes() {
+            insight=$(./gradlew -q :app:dependencyInsight \
+              --configuration releaseRuntimeClasspath --dependency "$1")
+            echo "$insight"
+            if ! grep -qxF "$1:$2" <<< "$insight"; then
+              echo "::error::the build does not take $1:$2"
+              exit 1
+            fi
+          }
+          pinned=$(awk -F'"' '/backgroundFetchVersion *=/ {print $2}' build.gradle)
+          takes com.transistorsoft:tsbackgroundfetch "$pinned"
+          find ~/.gradle/caches/modules-2 -name "tsbackgroundfetch-$pinned.aar" -exec sha256sum {} +
+          bundled=../node_modules/@notifee/react-native/android/libs/app/notifee/core
+          shipped=$(basename "$bundled"/*/)
+          takes app.notifee:core "$shipped"
+          sha256sum "$bundled/$shipped/core-$shipped.aar"
 
   gate:
     name: gate
@@ -351,6 +358,10 @@ jobs:
         run: python3 -m unittest discover -s scripts/ci -v
       - name: Check that the gate sees every pull-request job
         run: python3 scripts/ci/check-workflows.py
+      # Here, where nothing is installed: a swapped test runner could pass its
+      # own check.
+      - name: Check that yarn.lock takes only registry packages
+        run: python3 scripts/ci/check-lock.py
       # GitHub ignores a lock file it cannot read, so check the file itself.
       - name: Check actions.lock against the workflows and the action repositories
         uses: github/gh-actions-lock@verify/v0.5.1

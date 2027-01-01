@@ -23,7 +23,7 @@ const RC = readFileSync(join(ROOT, '.yarnrc.yml'), 'utf8');
 const YARN = join(ROOT, RC.match(/^yarnPath: (.+)$/m)![1]);
 
 const LAST_YEAR = new Date(Date.now() - 365 * 24 * 3600e3).toISOString();
-const MINUTES_AGO = new Date(Date.now() - 5 * 60e3).toISOString();
+const SIX_DAYS_AGO = new Date(Date.now() - 6 * 24 * 3600e3).toISOString();
 
 type Release = {
   name: string;
@@ -34,7 +34,7 @@ type Release = {
 
 const RELEASES: Release[] = [
   {name: 'settled', version: '1.0.0'},
-  {name: 'settled', version: '1.1.0', published: MINUTES_AGO},
+  {name: 'settled', version: '1.1.0', published: SIX_DAYS_AGO},
   {name: 'impostor', version: '1.0.0'},
   {
     name: 'scripted',
@@ -177,7 +177,7 @@ test('an install script does not run', async () => {
   expect(existsSync(join(dir, 'ran'))).toBe(false);
 });
 
-test('a version published minutes ago is not taken', async () => {
+test('a version published six days ago is not taken', async () => {
   const dir = project({settled: '1.1.0'});
 
   const result = await install(dir);
@@ -239,36 +239,4 @@ test('a pull request cannot point a lock entry at another package', async () => 
 
   expect(result.output).toContain('hardened mode');
   expect(result.ok).toBe(false);
-});
-
-// Yarn accepts a lock entry that names a version and then says to download it
-// from somewhere else (`::__archiveUrl=`), in hardened mode too. The lock's
-// one-entry-per-line form is safe to read here: `--immutable` refuses any other.
-const FROM_THE_REGISTRY = [
-  /^(@[^@/]+\/)?[^@/]+@npm:[0-9A-Za-z.+-]+$/,
-  // Yarn's own compatibility patches, applied to a registry version.
-  /^([^@]+)@patch:\1@npm%3A[0-9A-Za-z.+-]+#optional!builtin<compat\/\1>::version=[0-9A-Za-z.+-]+&hash=[0-9a-f]+$/,
-];
-const FROM_THIS_REPOSITORY = [
-  'railroad-network-mobile@workspace:.',
-  'rrn-discovery@portal:./modules/rrn-discovery::locator=railroad-network-mobile%40workspace%3A.',
-];
-
-const fromElsewhere = (lock: string) =>
-  [...lock.matchAll(/^ {2}resolution: "(.+)"$/gm)]
-    .map(match => match[1])
-    .filter(
-      resolution =>
-        !FROM_THIS_REPOSITORY.includes(resolution) &&
-        !FROM_THE_REGISTRY.some(form => form.test(resolution)),
-    );
-
-test('yarn.lock takes every package from the registry, by name and version', () => {
-  const rebound =
-    'nanoid@npm:3.3.20::__archiveUrl=https%3A%2F%2Fexample.com%2Fnanoid.tgz';
-
-  expect(fromElsewhere(readFileSync(join(ROOT, 'yarn.lock'), 'utf8'))).toEqual(
-    [],
-  );
-  expect(fromElsewhere(`  resolution: "${rebound}"\n`)).toEqual([rebound]);
 });
