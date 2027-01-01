@@ -9,7 +9,7 @@
 import {SecureStoreKeys} from '../src/crypto/constants';
 import type {SecureStore} from '../src/crypto/SecureStore';
 import {utf8ToBytes} from '../src/crypto/utf8';
-import {getCursor} from '../src/network/stationCursor';
+import {getCursor, setCursor} from '../src/network/stationCursor';
 import {StationClient, StationClientError, type StationEvent} from '../src/network/StationClient';
 import {runSubscription} from '../src/network/stationSubscription';
 
@@ -134,6 +134,32 @@ describe('runSubscription', () => {
 
     expect(asked).toEqual([500, 4, 5]);
     expect(seen.map(e => e.id)).toEqual([5]);
+  });
+
+  test('a second reply to the same place does not move a rewound cursor', async () => {
+    const store = new MemStore();
+    store.map.set(SecureStoreKeys.STATION_CURSORS, utf8ToBytes(JSON.stringify({[ADDR]: 500})));
+    const controller = new AbortController();
+    const asked: number[] = [];
+
+    const client = fakeClient(async (lastSeen: number) => {
+      asked.push(lastSeen);
+      if (asked.length > 1) {
+        controller.abort();
+        return {lastSeenEventId: lastSeen, events: []};
+      }
+      await setCursor(ADDR, {sent: 500, answered: 4}, store);
+      return {lastSeenEventId: 5, events: []};
+    });
+
+    await runSubscription(client, ADDR, {
+      signal: controller.signal,
+      store,
+      onEvent: () => {},
+      sleep: async () => {},
+    });
+
+    expect(asked).toEqual([500, 4]);
   });
 
   test('backs off (capped exponential) on unreachable, then recovers', async () => {

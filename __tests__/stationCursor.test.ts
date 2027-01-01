@@ -2,9 +2,8 @@
  * @format
  *
  * Per-station subscribe cursor persistence (T1.3.5). The station is
- * delivery-stateless; the phone holds the bookmark. These check the read/advance/
- * clear behaviour and the monotonic guard that stops a stale write from rewinding
- * it (which would replay events forever).
+ * delivery-stateless; the phone holds the bookmark. These check read, advance and
+ * clear, when a reply may move the bookmark back, and that a stale reply may not.
  */
 import {SecureStoreKeys} from '../src/crypto/constants';
 import type {SecureStore} from '../src/crypto/SecureStore';
@@ -30,6 +29,8 @@ class MemStore implements SecureStore {
 const A = 'rrn1alice';
 const B = 'rrn1bob';
 
+const fromZero = (to: number) => ({sent: 0, answered: to});
+
 describe('stationCursor', () => {
   test('an unknown station reads 0', async () => {
     const store = new MemStore();
@@ -38,30 +39,70 @@ describe('stationCursor', () => {
 
   test('set then get round-trips', async () => {
     const store = new MemStore();
-    await setCursor(A, 12, store);
+    await setCursor(A, fromZero(12), store);
     expect(await getCursor(A, store)).toBe(12);
   });
 
-  test('advancing is monotonic — a lower value does not rewind', async () => {
+  test('a late reply does not rewind', async () => {
     const store = new MemStore();
-    await setCursor(A, 12, store);
-    await setCursor(A, 5, store); // stale/out-of-order
+    await setCursor(A, fromZero(12), store);
+    await setCursor(A, {sent: 3, answered: 5}, store);
     expect(await getCursor(A, store)).toBe(12);
-    await setCursor(A, 20, store);
+    await setCursor(A, {sent: 12, answered: 20}, store);
     expect(await getCursor(A, store)).toBe(20);
+  });
+
+  test('a reply below the cursor it was sent rewinds to it', async () => {
+    const store = new MemStore();
+    await setCursor(A, fromZero(500), store);
+    await setCursor(A, {sent: 500, answered: 4}, store);
+    expect(await getCursor(A, store)).toBe(4);
+  });
+
+  test('a reply below its request is dropped once the cursor has moved', async () => {
+    const store = new MemStore();
+    await setCursor(A, fromZero(510), store);
+    await setCursor(A, {sent: 500, answered: 4}, store);
+    expect(await getCursor(A, store)).toBe(510);
+  });
+
+  test.each([
+    [4, 5],
+    [5, 4],
+  ])('two replies to the same request, %i then %i, rewind once', async (first, second) => {
+    const store = new MemStore();
+    await setCursor(A, fromZero(500), store);
+    await Promise.all([
+      setCursor(A, {sent: 500, answered: first}, store),
+      setCursor(A, {sent: 500, answered: second}, store),
+    ]);
+    expect(await getCursor(A, store)).toBe(first);
+  });
+
+  test('writes that overlap do not drop one another', async () => {
+    const store = new MemStore();
+    await setCursor(A, fromZero(7), store);
+    await Promise.all([
+      setCursor(B, fromZero(9), store),
+      clearCursor(A, store),
+      setCursor('rrn1carol', fromZero(2), store),
+    ]);
+    expect(await getCursor(A, store)).toBe(0);
+    expect(await getCursor(B, store)).toBe(9);
+    expect(await getCursor('rrn1carol', store)).toBe(2);
   });
 
   test('stations keep independent cursors', async () => {
     const store = new MemStore();
-    await setCursor(A, 3, store);
-    await setCursor(B, 9, store);
+    await setCursor(A, fromZero(3), store);
+    await setCursor(B, fromZero(9), store);
     expect(await getCursor(A, store)).toBe(3);
     expect(await getCursor(B, store)).toBe(9);
   });
 
   test('clear forgets a station', async () => {
     const store = new MemStore();
-    await setCursor(A, 4, store);
+    await setCursor(A, fromZero(4), store);
     await clearCursor(A, store);
     expect(await getCursor(A, store)).toBe(0);
   });
@@ -74,8 +115,8 @@ describe('stationCursor', () => {
 
   test('a negative or non-integer value is ignored', async () => {
     const store = new MemStore();
-    await setCursor(A, -1, store);
-    await setCursor(A, 1.5, store);
+    await setCursor(A, fromZero(-1), store);
+    await setCursor(A, fromZero(1.5), store);
     expect(await getCursor(A, store)).toBe(0);
   });
 });

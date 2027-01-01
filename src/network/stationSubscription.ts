@@ -5,7 +5,7 @@
  * events — a proposal to it, its proposal confirmed, a settlement, a
  * cancellation — within ~1s of them happening, instead of waiting for the next
  * poll or manual refresh. Each pass sends the persisted {@link getCursor cursor},
- * dispatches whatever events come back, advances the cursor, and immediately
+ * dispatches whatever events come back, stores the cursor, and immediately
  * re-subscribes. A reachability failure backs off (capped exponential) and
  * retries; an abort (the app backgrounding, the wallet locking, unmount) stops
  * the loop and cancels any in-flight poll.
@@ -79,7 +79,7 @@ export async function runSubscription(
       for (const event of events) {
         onEvent(event);
       }
-      await setCursor(stationAddress, lastSeenEventId, store);
+      await setCursor(stationAddress, {sent: lastSeen, answered: lastSeenEventId}, store);
       // A good round-trip means the station is reachable, and resets the backoff
       // so we re-subscribe immediately.
       onStatus?.(true);
