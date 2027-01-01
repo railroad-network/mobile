@@ -102,11 +102,8 @@ export function announceCases(
     const missedBefore = announced.missedByStation[station] ?? [];
     // A case left off a cut read has not ended. Nor has one that a read of
     // several replies missed once: it may have moved from one to another.
-    const kept = !askingRead
-      ? unlisted
-      : replies > 1
-        ? unlisted.filter(key => !missedBefore.includes(key))
-        : [];
+    const ended = (key: string) => askingRead && (replies < 2 || missedBefore.includes(key));
+    const kept = unlisted.filter(key => !ended(key));
     announced.keysByStation[station] = [...keys, ...kept];
     announced.missedByStation[station] = askingRead
       ? kept

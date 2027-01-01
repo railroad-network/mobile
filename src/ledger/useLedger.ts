@@ -626,7 +626,7 @@ export function useSignFoundingCharter(): (
  * The member's cases: every one that asks for a move, and `pages` replies at
  * least. While a further page is on the way, `data` is what fewer pages said.
  */
-export function useMyCases(pages: number = 1) {
+export function useMyCases(pages = 1) {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
