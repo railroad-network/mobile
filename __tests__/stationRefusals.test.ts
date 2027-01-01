@@ -167,6 +167,7 @@ test('the diagnostic holds no address and no quoted text', () => {
 test.each([
   ['publish-listing', 'marketplace.lifecycle.already_created', 'You’ve already published this listing.'],
   ['inquire', 'marketplace.inquiry.already_opened', 'You’ve already sent this inquiry.'],
+  ['load', 'station.own_ledger_only', 'You can only see your own balance and payments.'],
 ] as const)('%s says %s in the app’s words', (action, reason, sentence) => {
   const failure = failureOf(-32602, 'words', reason);
   expect(describeFailure(failure, action)).toBe(sentence);

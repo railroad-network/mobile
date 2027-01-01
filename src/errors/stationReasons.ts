@@ -47,6 +47,16 @@ export const STATION_REASONS = {
     },
     {
       "methods": [
+        "balance",
+        "transactions",
+        "next_nonce"
+      ],
+      "params": {},
+      "reason": "station.own_ledger_only",
+      "sentence": "You can only see your own balance and payments."
+    },
+    {
+      "methods": [
         "submit_proposal",
         "cert_request"
       ],
