@@ -9,7 +9,6 @@ import unittest
 SCRIPT = pathlib.Path(__file__).resolve().parents[2] / "ci" / "releaseSmoke.sh"
 APP = "org.railroadnetwork.mobile"
 
-# A device that walks through wallet creation, with one thing going wrong.
 FAKE_ADB = r"""
 import json, os, pathlib, sys
 

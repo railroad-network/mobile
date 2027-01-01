@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # The binding tool's package ships no Cargo.lock, so cargo would choose its crates
-# again at every build. This lock is the one in the tool's repository at the tag
-# of the installed version.
+# again at every build.
 set -euo pipefail
 
 tool=node_modules/uniffi-bindgen-react-native

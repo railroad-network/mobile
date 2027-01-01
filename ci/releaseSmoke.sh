@@ -46,8 +46,7 @@ sys.exit(1)
 PY
 }
 
-# Prints whose window is on the screen, if none of it is the app's.
-cover() {
+foreign_window() {
   python3 -I - "$app" <<'PY'
 import sys, xml.etree.ElementTree as ET
 
@@ -68,23 +67,25 @@ tap_at() {
   adb shell input tap "$x" "$y"
 }
 
+close_earlier_dialog() {
+  local button
+  button=$(centre_of android:id/aerr_close) && tap_at "$button"
+}
+
 wait_for() {
-  local look dialog other
+  local look other
   for look in $(seq 60); do
     read_screen
     check_app
     at=$(centre_of "$1") && return
-    if dialog=$(centre_of android:id/aerr_close); then
-      # The app's own dialogs are hidden, so this one is about something else.
-      tap_at "$dialog"
-    elif [ "$look" -gt 10 ]; then
+    if ! close_earlier_dialog && [ "$look" -gt 10 ]; then
       # Android reports a frozen app only once input waits on it.
       adb shell input keyevent KEYCODE_SHIFT_LEFT
     fi
     sleep 2
   done
   adb shell pidof "$app" >/dev/null || fail 'the app crashed: it is gone, with no crash report'
-  other=$(cover) && fail "something else covered the app: $other"
+  other=$(foreign_window) && fail "something else covered the app: $other"
   fail "the text '$1' never came"
 }
 

@@ -119,11 +119,11 @@ jobs:
           test -n "$toolchain" || { echo "Could not resolve station's toolchain"; exit 1; }
           echo "Station pins: $toolchain"
           echo "STATION_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+      - run: bash ci/lockBindingTool.sh
       # Builds the Rust crate and assembles RailroadNetworkMobileFramework.xcframework
       # (gitignored build artifact) that RrnMobileFfi.podspec vendors. Simulator-only
       # since this job only ever boots a simulator (see below) — matches the
       # "smoke build only" scope, not a device build.
-      - run: bash ci/lockBindingTool.sh
       - run: yarn ubrn:ios
         env:
           RUSTUP_TOOLCHAIN: ${{ env.STATION_TOOLCHAIN }}

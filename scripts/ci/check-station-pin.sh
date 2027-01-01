@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# The app's Rust core is built from the commit this file names. GitHub hands out
-# any commit by its id, a fork's or an unmerged branch's too, so ask main.
+# GitHub hands out any commit by its id, a fork's or an unmerged branch's too,
+# so ask main.
 set -euo pipefail
 
 file=${1:-.station-version}
