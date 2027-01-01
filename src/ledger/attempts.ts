@@ -301,11 +301,12 @@ export async function confirmOnce(
  * Writes signed anew on every try, so that a second one that gets through is a
  * second record. Each is keyed by what it would make.
  */
-const inDoubt = new Map<string, Failure>();
+const inDoubt = new Set<string>();
 
 /**
  * What to report for a try at `what`. Once a try may have landed, a later one
- * that fails says nothing about it, so the doubt stays until one succeeds.
+ * that fails says nothing about it: it keeps its own reason and says that the
+ * earlier one may have gone through, until one succeeds.
  */
 export function keepingDoubt<T>(what: readonly unknown[], result: WriteResult<T>): WriteResult<T> {
   const key = JSON.stringify(what);
@@ -313,12 +314,14 @@ export function keepingDoubt<T>(what: readonly unknown[], result: WriteResult<T>
     inDoubt.delete(key);
     return result;
   }
-  if (result.failure.outcome === 'unknown') {
-    inDoubt.set(key, result.failure);
+  const {failure} = result;
+  if (failure.outcome === 'unknown') {
+    inDoubt.add(key);
     return result;
   }
-  const earlier = inDoubt.get(key);
-  return earlier === undefined ? result : {ok: false, failure: earlier};
+  return inDoubt.has(key) && 'cause' in failure
+    ? {ok: false, failure: {...failure, outcome: 'earlier-unknown'}}
+    : result;
 }
 
 export function hasUnansweredPayment(): boolean {

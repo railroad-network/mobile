@@ -4,6 +4,7 @@ import {
   appSentence,
   BUSY_SENTENCE,
   EARLIER_MAY_GO_THROUGH,
+  EARLIER_TRY_SENTENCE,
   EARLIER_UNANSWERED_SENTENCE,
   earlierPaymentSentence,
   mayHaveSentence,
@@ -121,6 +122,12 @@ export function describeFailure(failure: Failure, action: Action): string {
         : `${why} ${mayHaveSentence(action)}`;
     }
     case 'earlier-unknown': {
+      if (action !== 'pay') {
+        return `${causeSentence(
+          failure.cause,
+          action,
+        )} ${EARLIER_TRY_SENTENCE}`;
+      }
       const why = knownWhy(failure.cause, action);
       if (why === undefined) {
         return EARLIER_UNANSWERED_SENTENCE;
@@ -145,7 +152,7 @@ export interface FailureDetails {
 }
 
 export function failureDetails(failure: Failure): FailureDetails | undefined {
-  if (!('cause' in failure) || failure.outcome === 'earlier-unknown') {
+  if (!('cause' in failure)) {
     return undefined;
   }
   const {cause} = failure;

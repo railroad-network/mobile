@@ -237,6 +237,9 @@ export const EARLIER_UNANSWERED_SENTENCE =
   'Your earlier payment may still go through. Your station didn’t confirm it, so this one was not sent.';
 export const EARLIER_MAY_GO_THROUGH =
   'Your earlier payment may still go through';
+/** Follows the reason a try failed, when one before it was never answered. */
+export const EARLIER_TRY_SENTENCE =
+  'Your earlier try may have gone through, so check for it first.';
 export const OTHER_STATION_SENTENCE =
   'That payment went to your other station and may still go through there. Press again only to send one through this station too.';
 export const STILL_SENDING_SENTENCE =
@@ -265,7 +268,7 @@ export function failureTitle(outcome: Outcome, action: Action): string {
   if (action === 'pay') {
     return PAYMENT_TITLES[outcome];
   }
-  if (outcome === 'unknown') {
+  if (outcome === 'unknown' || outcome === 'earlier-unknown') {
     return PAYMENT_TITLES.unknown;
   }
   switch (action) {

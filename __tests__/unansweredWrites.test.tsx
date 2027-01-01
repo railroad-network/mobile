@@ -8,6 +8,7 @@ import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
+import {describeFailure} from '../src/errors/describe';
 import {clearAttempts} from '../src/ledger/attempts';
 import {useSubmitVouch} from '../src/ledger/useLedger';
 import {
@@ -129,9 +130,27 @@ describe.each(writes)('%s', (_name, method, write) => {
     submit.mockRejectedValueOnce(lost());
     expect(await outcomeOf('one')).toBe('unknown');
     submit.mockRejectedValueOnce(offline());
-    expect(await outcomeOf('one')).toBe('unknown');
+    expect(await outcomeOf('one')).toBe('earlier-unknown');
     submit.mockRejectedValueOnce(refused());
-    expect(await outcomeOf('one')).toBe('unknown');
+    expect(await outcomeOf('one')).toBe('earlier-unknown');
+  });
+
+  test('gives the latest try’s own reason alongside the doubt', async () => {
+    submit.mockRejectedValueOnce(
+      Object.assign(
+        new StationClientError('unreachable', '', undefined, 'busy', 503),
+        {writeAttempted: true},
+      ),
+    );
+    await outcomeOf('one');
+    submit.mockRejectedValueOnce(offline());
+    let result: any;
+    await act(async () => {
+      result = await write('one');
+    });
+    expect(describeFailure(result.failure, 'vouch')).toBe(
+      'Couldn’t reach your station. Connect to it and try again. Your earlier try may have gone through, so check for it first.',
+    );
   });
 
   test('says nothing about a different one', async () => {

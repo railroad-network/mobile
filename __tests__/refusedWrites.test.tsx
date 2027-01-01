@@ -277,7 +277,9 @@ test('a second press that never leaves the phone does not call the first one uns
   await press(r, 'Sign & vouch');
 
   const shown = screenText(r);
-  expect(shown).toContain('may have gone through');
+  expect(shown).toContain('Couldn’t reach your station.');
+  expect(shown).toContain('Your earlier try may have gone through');
+  expect(shown).toContain('This may have gone through');
   expect(shown).not.toContain('Vouch not sent');
 });
 
