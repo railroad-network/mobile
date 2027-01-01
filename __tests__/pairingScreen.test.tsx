@@ -126,8 +126,7 @@ function render(origin: 'onboarding' | 'settings' = 'settings') {
   return tree;
 }
 
-/** Each drawn string on its own. */
-function textOfNodes(tree: ReactTestRenderer.ReactTestRenderer): string[] {
+function drawnStrings(tree: ReactTestRenderer.ReactTestRenderer): string[] {
   return tree.root
     .findAll(node => typeof node.type === 'string' && node.children.length > 0)
     .flatMap(node => node.children)
@@ -135,11 +134,7 @@ function textOfNodes(tree: ReactTestRenderer.ReactTestRenderer): string[] {
 }
 
 function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
-  return tree.root
-    .findAll(node => typeof node.type === 'string' && node.children.length > 0)
-    .flatMap(node => node.children)
-    .filter((child): child is string => typeof child === 'string')
-    .join(' ');
+  return drawnStrings(tree).join(' ');
 }
 
 function setText(
@@ -289,7 +284,7 @@ describe('Pairing screen', () => {
   it('never puts a station’s name inside the app’s own sentence', async () => {
     const tree = render();
     const named = () =>
-      textOfNodes(tree).filter(line => line.includes(station.name));
+      drawnStrings(tree).filter(line => line.includes(station.name));
     const quoted = ['“\u2068Railroad Station — Evening Ridge\u2069”'];
 
     expect(named()).toEqual(quoted);

@@ -51,7 +51,7 @@ import {appFailure, type Failure} from '../../errors/failure';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {useTheme, type Theme} from '../../theme';
 import type {MainTabScreenProps} from '../../navigation/types';
-import {Payee} from './Payee';
+import {PaymentParty} from './PaymentParty';
 
 /** Memo length cap (plain text). */
 const MEMO_MAX = 200;
@@ -296,7 +296,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
           <Amount centi={-amountCenti} size="xl" />
         </View>
         <Card style={{gap: theme.spacing.md}}>
-          <Payee label="To" address={recipient.trim()} />
+          <PaymentParty label="To" address={recipient.trim()} />
           <Row theme={theme} label="For">
             <Text variant="body" color={theme.colors.text}>
               {memo.trim().length > 0 ? memo.trim() : '—'}

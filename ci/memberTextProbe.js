@@ -1,6 +1,6 @@
 /**
- * The member-text helper in the app's own engine. It is built on Unicode
- * property patterns, which the unit tests only exercise on Node.
+ * The member-text helper as the bundle compiles it, run in the app's own engine.
+ * The unit tests run it only on Node.
  */
 import {cleanMemberText} from '../src/text/memberText';
 

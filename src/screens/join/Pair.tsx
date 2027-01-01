@@ -371,7 +371,6 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
   );
 }
 
-/** A station's address, and the name it gives itself. */
 function StationLine({label, name, address}: {label: string; name: string; address: string}) {
   const theme = useTheme();
   return (

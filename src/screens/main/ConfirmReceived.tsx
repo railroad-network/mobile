@@ -59,7 +59,7 @@ import {
   type VerifiedProposal,
 } from '../../wallet/verifiedRecord';
 import type {MainStackScreenProps} from '../../navigation/types';
-import {Payee} from './Payee';
+import {PaymentParty} from './PaymentParty';
 import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
 
 type Step =
@@ -289,7 +289,7 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
           </Text>
         </Row>
         {isRequest ? (
-          <Payee label="Pay to" address={v.sender} />
+          <PaymentParty label="Pay to" address={v.sender} />
         ) : (
           <Row theme={theme} label="From">
             <Text variant="mono" color={theme.colors.text}>

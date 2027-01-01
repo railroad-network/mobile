@@ -164,8 +164,7 @@ const button = (r: Renderer, name: string): Instance =>
       n.props.accessibilityRole === 'button' &&
       (n.props.accessibilityLabel === name || textOf(n).includes(name)),
   );
-/** What the address block shows, if it is drawn above the button named. */
-function addressShown(r: Renderer, action: string): string | undefined {
+function addressAboveButton(r: Renderer, action: string): string | undefined {
   const [first, second] = r.root.findAll(
     n =>
       typeof n.type === 'string' &&
@@ -368,7 +367,7 @@ test('the whole address of who is paid is shown above the one-tap payment', asyn
   mockThread.data = thread({state: 'closed', outcome: 'agreed', final_price_centi: 4300});
   const r = await render();
   expect(hasText(r, '\u2068Maria\u2069')).toBe(true);
-  expect(addressShown(r, 'Send 43.00 payment')).toBe(PROVIDER);
+  expect(addressAboveButton(r, 'Send 43.00 payment')).toBe(PROVIDER);
 });
 
 test('and above the signature that authorizes a recurring charge', async () => {
@@ -379,7 +378,7 @@ test('and above the signature that authorizes a recurring charge', async () => {
     listing_recurring: recurring,
   });
   const r = await render();
-  expect(addressShown(r, 'Set up recurring contract')).toBe(PROVIDER);
+  expect(addressAboveButton(r, 'Set up recurring contract')).toBe(PROVIDER);
 });
 
 test('the buyer settles an agreed inquiry with a one-tap payment', async () => {

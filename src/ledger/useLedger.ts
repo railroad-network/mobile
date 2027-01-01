@@ -1220,7 +1220,6 @@ export function useSubmitVouch(): (
         // Persist the local nickname only once the vouch is safely recorded, so
         // the browser can label this subject. A private display hint, kept on
         // this device (never part of the signed attestation).
-        // Blank is no name, not a removal: the vouch detail screen removes one.
         if (nickname && !dropped()) {
           await saveVouchNickname(subjectAddress, nickname).catch(() => {});
         }

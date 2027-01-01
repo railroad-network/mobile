@@ -1,5 +1,5 @@
 /**
- * Who is about to be paid, above the button that signs: the name the member
+ * The other party to a payment, above the button that signs: the name the member
  * saved for them, if there is one, and always the whole address.
  */
 import {StyleSheet, View} from 'react-native';
@@ -9,7 +9,7 @@ import {cleanMemberText, isolateMemberText} from '../../text/memberText';
 import {useTheme} from '../../theme';
 import {useVouchNicknames} from '../../wallet/useVouchNicknames';
 
-export function Payee({label, address}: {label: string; address: string}) {
+export function PaymentParty({label, address}: {label: string; address: string}) {
   const theme = useTheme();
   const saved = useVouchNicknames()[address] ?? '';
   return (

@@ -1,7 +1,7 @@
 /**
  * @format
  *
- * The one way a whole address is drawn, for two people to compare.
+ * The address block two people compare before money moves.
  */
 import React from 'react';
 import {StyleSheet} from 'react-native';

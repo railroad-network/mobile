@@ -104,7 +104,6 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
       setSubjectError('That’s your own address — you can’t vouch for yourself.');
       return;
     }
-    // A name typed for one person is not carried to the next.
     if (scanned.address !== subject) {
       setNickname('');
     }

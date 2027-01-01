@@ -145,8 +145,7 @@ function textOf(node: Instance): string {
 }
 const hasText = (r: Renderer, text: string): boolean =>
   r.root.findAll(n => (n.type as unknown as string) === 'Text' && textOf(n).includes(text)).length > 0;
-/** What the address block shows, if it is drawn above the button named. */
-function addressShown(r: Renderer, action: string): string | undefined {
+function addressAboveButton(r: Renderer, action: string): string | undefined {
   const [first, second] = r.root.findAll(
     n =>
       typeof n.type === 'string' &&
@@ -307,7 +306,7 @@ test('a request shows the whole address of who asks, above the button that pays'
   };
   const r = await renderScreen();
   expect(hasText(r, '\u2068Maria\u2069')).toBe(true);
-  expect(addressShown(r, 'Pay 15.00')).toBe(requester);
+  expect(addressAboveButton(r, 'Pay 15.00')).toBe(requester);
 });
 
 test('declining a payment request is the same local reject', async () => {

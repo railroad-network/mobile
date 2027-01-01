@@ -112,8 +112,7 @@ const button = (r: Renderer, name: string): Instance =>
       (n.props.accessibilityLabel === name || textOf(n).includes(name)),
   );
 
-/** What the address block shows, if it is drawn above the button named. */
-function addressShown(r: Renderer, action: string): string | undefined {
+function addressAboveButton(r: Renderer, action: string): string | undefined {
   const [first, second] = r.root.findAll(
     n =>
       typeof n.type === 'string' &&
@@ -189,7 +188,7 @@ test('the review shows the whole address above the button that signs', async () 
   const payee = 'rrn190u2l6jrruaq2qzr4h0uwv6x8xa7cvjxnl03vc4z7d3jtk8zutrqcl67ar';
   const r = await renderSend();
   await toReview(r, {address: payee});
-  expect(addressShown(r, 'Sign & propose')).toBe(payee);
+  expect(addressAboveButton(r, 'Sign & propose')).toBe(payee);
 });
 
 test('a saved name is shown with the whole address, never instead of it', async () => {
@@ -198,7 +197,7 @@ test('a saved name is shown with the whole address, never instead of it', async 
   const r = await renderSend();
   await toReview(r, {address: payee});
   expect(hasText(r, '\u2068Maria\u2069')).toBe(true);
-  expect(addressShown(r, 'Sign & propose')).toBe(payee);
+  expect(addressAboveButton(r, 'Sign & propose')).toBe(payee);
 });
 
 test('a malformed amount is rejected', async () => {
