@@ -208,3 +208,34 @@ describe('Notification settings screen', () => {
     expect(textOf(tree)).toContain('Unlock to change this');
   });
 });
+
+const BLOCKED = 'Your phone is blocking notifications';
+const openSettings = jest.fn(async () => {});
+
+function phoneAllows(allowed: boolean, prefs: Partial<NotificationPrefs> = {}) {
+  mockGetPrefs.mockResolvedValue({...PREFS, backgroundSyncEnabled: true, ...prefs});
+  mockGetNotifier.mockReturnValue({requestPermission, allowed: async () => allowed, openSettings});
+}
+
+test('says that the phone is blocking, with a way to its setting', async () => {
+  phoneAllows(false);
+  const tree = await render();
+  expect(textOf(tree)).toContain(BLOCKED);
+
+  await act(async () => {
+    tree.root
+      .find(n => n.props.accessibilityRole === 'button' && typeof n.props.onPress === 'function')
+      .props.onPress();
+  });
+  expect(openSettings).toHaveBeenCalled();
+});
+
+test.each([
+  ['the phone allows them', () => phoneAllows(true)],
+  ['notifications are off', () => phoneAllows(false, {notificationsEnabled: false})],
+  ['nothing syncs while the app is closed', () => phoneAllows(false, {backgroundSyncEnabled: false})],
+])('says nothing of blocking when %s', async (_, set) => {
+  set();
+  const tree = await render();
+  expect(textOf(tree)).not.toContain(BLOCKED);
+});

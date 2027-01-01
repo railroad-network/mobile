@@ -59,6 +59,11 @@ jest.mock('../src/notifications/notificationPrefs', () => ({
   getPrefs: () => (mockPrefs === null ? new Promise(() => {}) : Promise.resolve(mockPrefs)),
 }));
 
+let mockAllowed = true;
+jest.mock('../src/notifications/Notifications', () => ({
+  getNotifier: () => ({allowed: async () => mockAllowed}),
+}));
+
 const mockSetBiometric = jest.fn(async (_enabled: boolean) => {});
 jest.mock('../src/wallet/Wallet', () => ({
   isBiometricUnlockOn: () =>
@@ -242,4 +247,14 @@ test('background sync reads as paused while a station has to be chosen', async (
   mockActive.needsChoice = true;
   const r = await renderSettings();
   expect(hasText(r, 'On · background sync paused until you choose a station')).toBe(true);
+});
+
+test('the notifications row says when the phone is blocking them', async () => {
+  mockPrefs = {notificationsEnabled: true, backgroundSyncEnabled: true};
+  mockAllowed = false;
+  const r = await renderSettings();
+  expect(
+    r.root.findAll(n => (n.type as unknown as string) === 'Text' && n.children.includes('Blocked by your phone')),
+  ).not.toHaveLength(0);
+  mockAllowed = true;
 });

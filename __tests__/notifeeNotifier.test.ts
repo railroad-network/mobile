@@ -13,6 +13,7 @@ const native = {
   displayNotification: jest.fn(async () => {}),
   getNotificationSettings: jest.fn(async () => ({authorizationStatus: 1})),
   isChannelBlocked: jest.fn(async () => false),
+  openNotificationSettings: jest.fn(async () => {}),
   ANDROID_API_LEVEL: 34,
 };
 
@@ -48,4 +49,20 @@ test('on Android a blocked channel counts as not allowed', async () => {
   expect(await adapter.allowed()).toBe(true);
   native.isChannelBlocked.mockResolvedValueOnce(true);
   expect(await adapter.allowed()).toBe(false);
+});
+
+test('the phone’s notification setting opens on Android through the library', async () => {
+  await notifier('android').openSettings();
+  expect(native.openNotificationSettings).toHaveBeenCalled();
+});
+
+test('on iOS, where the library opens nothing, the app’s settings page opens', async () => {
+  const adapter = notifier('ios');
+  const {Linking} = require('react-native');
+  const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
+
+  await adapter.openSettings();
+
+  expect(open).toHaveBeenCalled();
+  expect(native.openNotificationSettings).not.toHaveBeenCalled();
 });
