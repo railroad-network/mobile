@@ -44,6 +44,7 @@ import {
   type StationStatuteSummary,
   type StationTransactionRow,
   type StationVouchCounts,
+  type StationVouchEffect,
   type StationVouchLists,
 } from '../network/StationClient';
 import {keepMissed, readCases, type CasesRead} from '../network/readCases';
@@ -1321,7 +1322,7 @@ export function useSubmitVouch(): (
   statement: string,
   stakeCenti: number,
   nickname?: string,
-) => Promise<WriteResult<{vouchId: string; community: string}>> {
+) => Promise<WriteResult<{vouchId: string; community: string; effect?: StationVouchEffect}>> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useCallback(
@@ -1368,6 +1369,7 @@ export function useSubmitVouch(): (
         ok: true,
         vouchId: result.answer?.vouchId || result.record.vouchId,
         community: result.record.community,
+        effect: result.answer?.effect,
       };
     },
     [client, wallet],

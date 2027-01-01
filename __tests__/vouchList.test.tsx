@@ -14,7 +14,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {ThemeProvider} from '../src/theme';
 import {VouchList} from '../src/screens/main/VouchList';
 import {shortAddress} from '../src/ledger/format';
-import type {StationVouchLists} from '../src/network/StationClient';
+import type {StationVouchEffect, StationVouchLists} from '../src/network/StationClient';
 
 // --- Mocks ------------------------------------------------------------------
 
@@ -197,12 +197,12 @@ test('a statement is quoted and cannot reorder the line it sits in', async () =>
   expect(hasText(r, '\u202E')).toBe(false);
 });
 
-const withEffect = (effect: string) => ({
+const withEffect = (effect: StationVouchEffect) => ({
   given: [{...LISTS.given[0], effect}],
   received: [{...LISTS.received[0], effect}],
 });
 
-test.each([
+test.each<[StationVouchEffect, string]>([
   ['counts', 'Counts'],
   ['waiting', 'Waiting to count'],
   ['not_enrolled', 'Doesn’t count'],
