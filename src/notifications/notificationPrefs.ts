@@ -49,6 +49,8 @@ export interface NotificationPrefs {
   backgroundSyncEnabled: boolean;
   /** Per-kind allow flags; a kind absent from the map falls back to its default. */
   kinds: KindPrefs;
+  /** The member has dismissed the note that the phone is blocking notifications. */
+  blockedNoticeSeen?: boolean;
 }
 
 /** Per-kind defaults: proposal + settlement + vouch on, the rest off. */
@@ -120,6 +122,7 @@ export async function getPrefs(store: SecureStore = getSecureStore()): Promise<N
           ? raw.backgroundSyncEnabled
           : DEFAULT_PREFS.backgroundSyncEnabled,
       kinds,
+      ...(raw.blockedNoticeSeen === true && {blockedNoticeSeen: true}),
     };
   } catch {
     return {...DEFAULT_PREFS, kinds: {}};
@@ -169,6 +172,12 @@ export function setKindEnabled(
   store: SecureStore = getSecureStore(),
 ): Promise<NotificationPrefs> {
   return change(prefs => ({kinds: {...prefs.kinds, [kind]: enabled}}), store);
+}
+
+export function setBlockedNoticeSeen(
+  store: SecureStore = getSecureStore(),
+): Promise<NotificationPrefs> {
+  return change(() => ({blockedNoticeSeen: true}), store);
 }
 
 /** Forgets all preferences (factory reset). */

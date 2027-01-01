@@ -47,6 +47,7 @@ import {
 } from '../../ledger';
 import {useActiveStation} from '../../network/useStation';
 import {ActivityText, activityLabel} from './ActivityText';
+import {BlockedNotice} from './BlockedNotice';
 import {casesCopy} from './caseCopy';
 import {CaseRows, CasesError, predatesCases} from './CaseList';
 import {ChooseStationBanner} from './ChooseStationBanner';
@@ -367,6 +368,8 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
             </Button>
           </View>
         </View>
+
+        <BlockedNotice paymentWaits={inboxItems.length > 0} />
 
         <WaitingForYou history={items} navigation={navigation} />
 

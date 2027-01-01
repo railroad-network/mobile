@@ -18,11 +18,13 @@ import {Platform, ScrollView, StyleSheet, Switch, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-import {Banner, Card, ScreenHeader, Text} from '../../components';
+import {Banner, Button, Card, ScreenHeader, Text} from '../../components';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
 import type {StationEventKind} from '../../network/StationClient';
 import {getNotifier} from '../../notifications/Notifications';
+import {notificationCopy} from '../../notifications/notificationCopy';
+import {useNotificationsBlocked} from '../../notifications/useNotificationsBlocked';
 import {
   DEFAULT_PREFS,
   NOTIFIABLE_KINDS,
@@ -58,6 +60,8 @@ export function NotificationSettings({navigation}: MainStackScreenProps<'Notific
   const [prefs, setPrefs] = useState<NotificationPrefs>(DEFAULT_PREFS);
   const [busy, setBusy] = useState(false);
   const [paired, setPaired] = useState<boolean | null>(null);
+
+  const blocked = useNotificationsBlocked(prefs);
 
   useFocusEffect(
     useCallback(() => {
@@ -136,6 +140,19 @@ export function NotificationSettings({navigation}: MainStackScreenProps<'Notific
         }
         onBack={() => navigation.goBack()}
       />
+
+      {blocked && (
+        <Banner
+          variant="warning"
+          title={notificationCopy.blockedTitle}
+          action={
+            <Button variant="primary" size="sm" onPress={() => getNotifier()?.openSettings()}>
+              {notificationCopy.openPhoneSettings}
+            </Button>
+          }>
+          {notificationCopy.blockedInSettings}
+        </Banner>
+      )}
 
       <Group theme={theme} label="Allow">
         <ToggleRow

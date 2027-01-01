@@ -85,7 +85,12 @@ beforeEach(() => {
   mockGetPrefs.mockResolvedValue(PREFS);
   mockSetMaster.mockImplementation(async (v: boolean) => ({...PREFS, notificationsEnabled: v}));
   mockSetKind.mockImplementation(async () => PREFS);
-  mockGetNotifier.mockReturnValue({requestPermission, ensureChannel: jest.fn(), display: jest.fn()});
+  mockGetNotifier.mockReturnValue({
+    requestPermission,
+    ensureChannel: jest.fn(),
+    display: jest.fn(),
+    allowed: async () => true,
+  });
   mockEnable.mockResolvedValue({...PREFS, backgroundSyncEnabled: true});
   mockDisable.mockResolvedValue(PREFS);
   mockSession.mockReturnValue({wallet: fakeWallet});

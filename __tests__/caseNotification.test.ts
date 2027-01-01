@@ -77,6 +77,7 @@ const notifier: Notifier = {
   withdraw: async id => {
     screen.delete(id);
   },
+  openSettings: async () => {},
 };
 
 function prefs(over: Partial<NotificationPrefs> = {}): void {
