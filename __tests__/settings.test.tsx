@@ -184,6 +184,7 @@ test('the switch shows what is stored after a change that was refused', async ()
     lockSwitch(r).props.onValueChange(true);
   });
   expect(lockSwitch(r).props.value).toBe(false);
+  expect(hasText(r, 'Your phone did not turn the lock on.')).toBe(true);
 });
 
 test('the theme options are selectable', async () => {

@@ -52,3 +52,16 @@ adb shell am start -n org.railroadnetwork.mobile/.MainActivity
 wait_for_probe
 check_probe
 grep -q 'RRN_NET_PROBE WITH A SCREEN LOCK' probe-device.log || fail 'the screen lock was not seen'
+
+# And a third time with the screen lock removed again, which destroys the keys of
+# whatever was stored behind it.
+kill "$unlocker"
+wait "$unlocker" || true
+unlocker=
+adb shell am force-stop org.railroadnetwork.mobile
+adb shell locksettings clear --old 1234
+adb logcat -c
+adb shell am start -n org.railroadnetwork.mobile/.MainActivity
+wait_for_probe
+check_probe
+grep -q 'RRN_NET_PROBE WITH THE SCREEN LOCK REMOVED' probe-device.log || fail 'the removed screen lock was not seen'

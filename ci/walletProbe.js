@@ -2,21 +2,28 @@
  * The app's own wallet storage against the device's real keystore and the real
  * Rust core. The emulator has no fingerprint, and no screen lock until the
  * script sets a PIN and keeps it recently entered, which authorizes gated
- * entries without a prompt.
+ * entries without a prompt. The script then removes the PIN, which destroys the
+ * keys of gated entries.
  */
+import {bytesToBase64} from '../src/crypto/base64';
 import {SecureStoreKeys} from '../src/crypto/constants';
 import {getRrnCryptoFfi} from '../src/crypto/ffi';
 import {registerNativeRrnCryptoFfi} from '../src/crypto/registerNativeFfi';
 import {getSecureStore} from '../src/crypto/SecureStore';
+import {loadHeldShards, saveHeldShard} from '../src/wallet/heldShards';
+import {OtherIdentityError, restoreWallet} from '../src/wallet/restore';
 import {
   changePassphrase,
   createWallet,
+  exportWalletBytes,
   factoryReset,
+  importWalletFromExport,
   isBiometricUnlockOn,
   loadWallet,
   saveWalletToBytes,
   setBiometricUnlock,
   Wallet,
+  WalletUnreadableError,
 } from '../src/wallet/Wallet';
 
 const PASS = 'correct horse battery';
@@ -58,6 +65,51 @@ async function movedOutOfTheOldSlot() {
   check(
     !(await getSecureStore().has(SecureStoreKeys.WALLET_FILE)),
     'the old file was left in place',
+  );
+}
+
+const FRIEND = 'rrn1friend';
+const EXPORT_FOR_NEXT_LAUNCH = 'probe.export';
+
+async function holdAPieceFor(holderAddress) {
+  await saveHeldShard({
+    originalAddress: FRIEND,
+    holderAddress,
+    threshold: 2,
+    total: 3,
+    payload: 'c2VhbGVk',
+    receivedAt: 1,
+  });
+}
+
+async function cannotBeOpened() {
+  const refusal = await loadWallet(PASS).then(
+    () => null,
+    error => error,
+  );
+  check(
+    refusal instanceof WalletUnreadableError && !refusal.promptNotPassed,
+    `the wallet should be beyond opening, got ${refusal?.cause?.message}`,
+  );
+}
+
+async function restore(wallet, requireBiometric) {
+  await restoreWallet(wallet, NEW_PASS, {
+    requireBiometric,
+    replaceOtherIdentity: false,
+  });
+}
+
+async function restoredWithThePiece(address, locked) {
+  await opens(NEW_PASS, address);
+  await lockIs(locked);
+  check(
+    Object.keys(await loadHeldShards()).includes(FRIEND),
+    'the held piece is gone',
+  );
+  check(
+    !(await getSecureStore().has(SecureStoreKeys.WALLET_FILE_STAGED)),
+    'the staged copy was left behind',
   );
 }
 
@@ -118,6 +170,39 @@ const WITHOUT_SCREEN_LOCK = [
       await opens(PASS, address);
     },
   ],
+  [
+    'a wallet that cannot be opened is restored, and held pieces stay',
+    async () => {
+      const address = await newWallet();
+      const exported = await exportWalletBytes(PASS);
+      await holdAPieceFor(address);
+      // As above: the refused write takes the only copy's key with it.
+      await refused(
+        getSecureStore().save(
+          SecureStoreKeys.WALLET_FILE_PLAIN,
+          new Uint8Array([2]),
+          {requireBiometric: true},
+        ),
+      );
+      await cannotBeOpened();
+
+      const stranger = Wallet.fromContents(
+        getRrnCryptoFfi().WalletContents.createNew(),
+      );
+      const refusal = await restore(stranger, false).then(
+        () => null,
+        error => error,
+      );
+      check(
+        refusal instanceof OtherIdentityError,
+        `another identity should be stopped, got ${refusal?.message}`,
+      );
+      await cannotBeOpened();
+
+      await restore(await importWalletFromExport(exported, PASS), false);
+      await restoredWithThePiece(address, false);
+    },
+  ],
 ];
 
 const WITH_SCREEN_LOCK = [
@@ -147,16 +232,71 @@ const WITH_SCREEN_LOCK = [
       await opens(NEW_PASS, address);
     },
   ],
+  [
+    'a locked wallet is replaced by a locked one',
+    async () => {
+      const address = await newWallet();
+      await holdAPieceFor(address);
+      await setBiometricUnlock(true);
+      await restore(await loadWallet(PASS), true);
+      await restoredWithThePiece(address, true);
+    },
+  ],
 ];
+
+const LEAVE_A_LOCKED_WALLET_FOR_THE_NEXT_LAUNCH = [
+  'a locked wallet and a held piece are left for the next launch',
+  async () => {
+    const address = await newWallet();
+    await holdAPieceFor(address);
+    await getSecureStore().save(
+      EXPORT_FOR_NEXT_LAUNCH,
+      await saveWalletToBytes(await loadWallet(PASS), PASS),
+    );
+    await setBiometricUnlock(true);
+    await lockIs(true);
+  },
+];
+
+const AFTER_THE_SCREEN_LOCK_IS_REMOVED = [
+  [
+    'a locked wallet is restored, and held pieces stay',
+    async () => {
+      await cannotBeOpened();
+      const exported = bytesToBase64(
+        await getSecureStore().load(EXPORT_FOR_NEXT_LAUNCH),
+      );
+      const wallet = await importWalletFromExport(exported, PASS);
+      await restore(wallet, false);
+      await restoredWithThePiece(wallet.address, false);
+    },
+  ],
+];
+
+/** Whether an earlier launch left a locked wallet behind. */
+export function lockedWalletStored() {
+  return getSecureStore().has(SecureStoreKeys.WALLET_FILE_GATED);
+}
 
 export async function runWalletProbe(say, screenLock) {
   registerNativeRrnCryptoFfi();
-  say(screenLock ? 'WITH A SCREEN LOCK' : 'WITHOUT A SCREEN LOCK');
-  for (const [name, run] of screenLock
-    ? WITH_SCREEN_LOCK
-    : WITHOUT_SCREEN_LOCK) {
+  const removed = !screenLock && (await lockedWalletStored());
+  // Cases about what an earlier launch stored must not start from nothing.
+  const [phone, cases, startFresh] = screenLock
+    ? [
+        'WITH A SCREEN LOCK',
+        [...WITH_SCREEN_LOCK, LEAVE_A_LOCKED_WALLET_FOR_THE_NEXT_LAUNCH],
+        true,
+      ]
+    : removed
+      ? ['WITH THE SCREEN LOCK REMOVED', AFTER_THE_SCREEN_LOCK_IS_REMOVED, false]
+      : ['WITHOUT A SCREEN LOCK', WITHOUT_SCREEN_LOCK, true];
+  say(phone);
+  for (const [name, run] of cases) {
     try {
-      await factoryReset();
+      if (startFresh) {
+        await factoryReset();
+      }
       await run();
       say(`PASS wallet: ${name}`);
     } catch (error) {

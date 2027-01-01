@@ -174,7 +174,11 @@ export type AppProblem =
   | 'station-too-old'
   | 'charter-changed'
   | 'charter-mismatch'
+  | 'wallet-gone'
   | 'unexpected';
+
+export const WALLET_GONE_SENTENCE =
+  'The wallet this came from is no longer on this phone.';
 
 export function appSentence(problem: AppProblem, action: Action): string {
   switch (problem) {
@@ -192,6 +196,8 @@ export function appSentence(problem: AppProblem, action: Action): string {
       return 'The charter changed on the station — read the new version before signing.';
     case 'charter-mismatch':
       return 'The charter on your device didn’t match the station’s. It may have changed — reopen this screen and try again.';
+    case 'wallet-gone':
+      return `${WALLET_GONE_SENTENCE} It was not sent.`;
     case 'no-answer':
     case 'unexpected':
       return `${COULD_NOT[action]} Something went wrong on this phone.`;

@@ -54,6 +54,7 @@ export function Settings() {
   const [heldCount, setHeldCount] = useState(0);
   const [paired, setPaired] = useState<PairedStation[]>([]);
   const [biometric, setBiometric] = useState(false);
+  const [lockRefusal, setLockRefusal] = useState<string | null>(null);
   const [nickname, setNickname] = useState('');
   const [savedNickname, setSavedNickname] = useState('');
   const [notifPrefs, setNotifPrefs] = useState<NotificationPrefs | null>(null);
@@ -109,7 +110,14 @@ export function Settings() {
     // Optimistic; then the switch shows what is stored, whether or not the
     // change happened.
     setBiometric(next);
-    await setBiometricUnlock(next).catch(() => {});
+    setLockRefusal(null);
+    await setBiometricUnlock(next).catch(() =>
+      setLockRefusal(
+        next
+          ? 'Your phone did not turn the lock on. Check that it has a screen lock and a fingerprint or face, and pass the check if asked.'
+          : 'Your phone did not turn the lock off. Pass the fingerprint or face check if asked.',
+      ),
+    );
     setBiometric(await isBiometricUnlockOn().catch(() => false));
   }
 
@@ -203,6 +211,15 @@ export function Settings() {
               accessibilityLabel="Require biometrics to unlock"
             />
           </View>
+          {lockRefusal !== null && (
+            <Text
+              variant="caption"
+              color={theme.colors.danger}
+              accessibilityLiveRegion="polite"
+              style={styles.toggleNote}>
+              {lockRefusal}
+            </Text>
+          )}
           <Text variant="caption" color={theme.colors.textSecondary} style={styles.toggleNote}>
             {SCREEN_LOCK_WARNING}
           </Text>

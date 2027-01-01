@@ -7,7 +7,7 @@ import {
   MAX_CHANNEL_REPLY_BYTES,
   postToStation,
 } from '../src/network/stationHttp';
-import {runWalletProbe} from './walletProbe';
+import {lockedWalletStored, runWalletProbe} from './walletProbe';
 
 const say = line => console.log(`RRN_NET_PROBE ${line}`);
 
@@ -55,10 +55,9 @@ const CASES = [
 ];
 
 async function run() {
-  // The script runs the app a second time once the emulator has a screen lock,
-  // for the storage cases that need one.
   const screenLock = await Keychain.isPasscodeAuthAvailable();
-  for (const [path, ...accepted] of screenLock ? [] : CASES) {
+  const networkCasesRan = screenLock || (await lockedWalletStored());
+  for (const [path, ...accepted] of networkCasesRan ? [] : CASES) {
     const reply = await postToStation({
       // The emulator's name for the machine it runs on.
       url: `http://10.0.2.2:47611${path}`,

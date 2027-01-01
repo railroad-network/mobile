@@ -13,9 +13,7 @@ import {ScrollView} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Banner, Button, Field, ScreenHeader, Text} from '../../components';
-import {clearDecisions} from '../../ledger';
-import {clearAttempts} from '../../ledger/attempts';
-import {clearOutbox} from '../../ledger/outbox';
+import {forgetWalletMemory} from '../../ledger/walletMemory';
 import {factoryReset} from '../../wallet/Wallet';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {useTheme} from '../../theme';
@@ -36,9 +34,7 @@ export function FactoryReset({route, navigation}: MainStackScreenProps<'FactoryR
     setBusy(true);
     try {
       await factoryReset();
-      clearOutbox();
-      clearDecisions();
-      clearAttempts();
+      forgetWalletMemory();
       // Flip the top-level navigator back to onboarding.
       await refresh();
     } catch {

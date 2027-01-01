@@ -31,6 +31,8 @@ export function createKeychainModel() {
     prompts: 0,
     screenLock: true,
     secureHardware: true,
+    /** Writes are accepted, and what they stored is never released. */
+    writesUnreadable: false,
     /** Services whose delete is refused before it touches anything. */
     resetRefused: new Set<string>(),
     killAt: Infinity,
@@ -43,6 +45,7 @@ export function createKeychainModel() {
       model.prompt = 'succeed';
       model.screenLock = true;
       model.secureHardware = true;
+      model.writesUnreadable = false;
       model.resetRefused.clear();
     },
     /** A later launch: nothing is dead, and the last authentication has lapsed. */
@@ -119,7 +122,12 @@ export function createKeychainModel() {
       const key = keyFor(options.service, storage === AES_GCM, options.securityLevel);
       authorize(key);
       durable(`write entry ${options.service}`, () =>
-        entries.set(options.service, {username, password, keyId: key.id, storage}),
+        entries.set(options.service, {
+          username,
+          password,
+          keyId: model.writesUnreadable ? -1 : key.id,
+          storage,
+        }),
       );
       return {service: options.service, storage};
     },

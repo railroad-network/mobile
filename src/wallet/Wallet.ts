@@ -38,7 +38,7 @@ import {
   walletFileExists,
 } from './walletFile';
 
-export {WalletUnreadableError} from './walletFile';
+export {WalletRefusedError, WalletUnreadableError} from './walletFile';
 
 /**
  * An opened, in-memory wallet. Wraps the FFI {@link WalletContents} handle; the

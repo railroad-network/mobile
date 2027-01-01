@@ -10,11 +10,15 @@ export function installSealingFfi(): void {
   const passphrases: string[] = [];
   const contents = (address: string) => ({
     address: () => address,
+    publicKey: () => ({toBytes: () => utf8ToBytes(address)}),
     createdAt: () => 0,
     metadata: () => ({}),
   });
   registerRrnCryptoFfi({
+    isValidAddress: (address: string) => address.startsWith('rrn1'),
     WalletContents: {createNew: () => contents(`rrn1identity${++identities}`)},
+    Keypair: {generate: () => ({publicKey: () => ({toBytes: () => new Uint8Array(32)})})},
+    PublicKey: {fromAddress: (address: string) => ({toBytes: () => utf8ToBytes(address)})},
     EncryptedWallet: {
       encrypt: (wallet: {address(): string}, passphrase: string) => {
         const seal = passphrases.push(passphrase) - 1;

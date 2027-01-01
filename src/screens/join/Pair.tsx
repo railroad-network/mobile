@@ -29,9 +29,10 @@ import {shortAddress} from '../../ledger';
 import {useTheme} from '../../theme';
 import type {JoinScreenProps, MainStackParamList} from '../../navigation/types';
 import {requestPairing, type PairingFailure} from '../../network/Pairing';
-import {refusalSentence} from '../../network/stationHttp';
+import {refusalSentence} from '../../errors/copy';
 import {addPairedStation, type PairedStation} from '../../network/pairedStation';
 import {useRefreshActiveStation, useSetActiveStation} from '../../network/useStation';
+import {phoneRefusalMessage} from '../../wallet/lockWarning';
 import {loadWallet, type Wallet} from '../../wallet/Wallet';
 import {useWalletSession} from '../../wallet/WalletSession';
 
@@ -112,12 +113,10 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
       setStationAddress(result.stationAddress);
       setPassphrase('');
       setStep('confirm');
-    } catch {
-      // A wrong passphrase or a cancelled biometric prompt both land here; we
-      // never say which, and never leak the exception text. Name which
-      // passphrase, since entering the station's here is a common mix-up.
+    } catch (e) {
       setError(
-        'That didn’t unlock your wallet. Enter your wallet passphrase — the one you unlock this app with, not the station’s.',
+        phoneRefusalMessage(e) ??
+          'That didn’t unlock your wallet. Enter your wallet passphrase — the one you unlock this app with, not the station’s.',
       );
     } finally {
       setBusy(false);

@@ -1,9 +1,10 @@
 /**
  * Payments and confirmations handed to the station whose answer has not come
  * back. The signed bytes are kept so that pressing again presents the same
- * record, which the station admits at most once.
+ * record, which the station admits at most once. Each is kept under the address
+ * that signed it, and lasts while that identity is the one on the phone.
  */
-import {paymentHeldBack, recordFailure, type Failure} from '../errors/failure';
+import {appFailure, paymentHeldBack, recordFailure, type Failure} from '../errors/failure';
 import {StationClientError, type StationClient} from '../network/StationClient';
 import {turnedAway} from '../network/stationHttp';
 import {createConfirmation} from '../wallet/confirmation';
@@ -26,6 +27,8 @@ interface SignedBytes {
 }
 
 interface Sent {
+  /** The address of the wallet that signed the record. */
+  signer: string;
   /** Set while the station may hold the record and has not said. */
   unanswered: boolean;
 }
@@ -51,9 +54,29 @@ export type PayResult =
 
 const unansweredByStation = new Map<string, Payment>();
 const unansweredByProposal = new Map<string, Confirmation>();
-/** Ids of payments the station turned out to hold, whichever screen found out. */
-const arrived = new Set<string>();
-const sendingByStation = new Map<string, {requestKey: string; result: Promise<PayResult>}>();
+/** Payments the station turned out to hold, whichever screen found out: id to signer. */
+const arrived = new Map<string, string>();
+const sendingByStation = new Map<
+  string,
+  {signer: string; requestKey: string; result: Promise<PayResult>}
+>();
+/** Who stayed at each {@link clearAttempts}, in order. */
+const clears: (string | undefined)[] = [];
+
+/** From now on, tells whether what `signer` signed has been dropped. */
+export function watchForDrop(signer: string): () => boolean {
+  const from = clears.length;
+  return () => clears.slice(from).some(staying => staying !== signer);
+}
+
+/**
+ * What a write answers when its wallet left the phone while it was under way:
+ * `not-sent` when it was stopped before it was submitted, and `unknown` once the
+ * station had been handed it.
+ */
+function signerGone(outcome: 'not-sent' | 'unknown'): {ok: false; failure: Failure} {
+  return {ok: false, failure: appFailure(outcome, 'wallet-gone')};
+}
 
 type Answer =
   | {kind: 'held'}
@@ -155,10 +178,19 @@ export function payOnce(
           unanswered: checking,
         });
   }
-  const result = settleAndSubmit(client, wallet, request, requestKey, onHeld).finally(() =>
-    sendingByStation.delete(key),
-  );
-  sendingByStation.set(key, {requestKey, result});
+  const result: Promise<PayResult> = settleAndSubmit(
+    client,
+    wallet,
+    request,
+    requestKey,
+    onHeld,
+  ).finally(() => {
+    // A dropped send may finish after the next wallet has started one here.
+    if (sendingByStation.get(key)?.result === result) {
+      sendingByStation.delete(key);
+    }
+  });
+  sendingByStation.set(key, {signer: wallet.address, requestKey, result});
   return result;
 }
 
@@ -170,6 +202,7 @@ async function settleAndSubmit(
   onHeld: (row: Transaction) => Promise<void>,
 ): Promise<PayResult> {
   const key = client.stationAddress;
+  const dropped = watchForDrop(wallet.address);
   const now = Math.floor(Date.now() / 1000);
   let payment = unansweredByStation.get(key);
   const samePayment = payment?.requestKey === requestKey && now < (payment.row.expiresAt ?? 0);
@@ -184,9 +217,12 @@ async function settleAndSubmit(
       }
       return {ok: false, failure: recordFailure('earlier-unknown', e)};
     }
+    if (dropped()) {
+      return signerGone('not-sent');
+    }
     unansweredByStation.delete(key);
     if (held) {
-      arrived.add(payment.row.id);
+      arrived.set(payment.row.id, payment.signer);
       await onHeld(payment.row);
       const {amountCenti: earlier, counterparty} = payment.row;
       return {
@@ -213,8 +249,12 @@ async function settleAndSubmit(
       {nonce, proposedAt: now, expiresAt: now + PROPOSAL_EXPIRY_SECS},
       listingIdHex,
     );
+    if (dropped()) {
+      return signerGone('not-sent');
+    }
     payment = {
       requestKey,
+      signer: wallet.address,
       unanswered: false,
       payloadBytes: proposal.payloadBytes,
       signature: proposal.signature,
@@ -240,6 +280,9 @@ async function settleAndSubmit(
     () => client.submitSignedRecord('submit_proposal', 'signed_proposal', payloadBytes, signature),
     () => holdsProposal(client, row.id),
   );
+  if (dropped()) {
+    return signerGone('unknown');
+  }
   if (answer.kind === 'no-answer') {
     return {
       ok: false,
@@ -251,7 +294,7 @@ async function settleAndSubmit(
   if (answer.kind === 'refused') {
     return {ok: false, failure: recordFailure('refused', answer.error)};
   }
-  arrived.add(row.id);
+  arrived.set(row.id, payment.signer);
   await onHeld(row);
   return {ok: true, id: row.id, repeat};
 }
@@ -261,6 +304,7 @@ export async function confirmOnce(
   wallet: Wallet,
   v: VerifiedProposal,
 ): Promise<WriteResult<{confirmedAt: number}>> {
+  const dropped = watchForDrop(wallet.address);
   let confirmation = unansweredByProposal.get(v.id);
   if (confirmation === undefined) {
     const confirmedAt = Math.floor(Date.now() / 1000);
@@ -271,7 +315,16 @@ export async function confirmOnce(
     // Read before signing, so a station out of reach is "not sent", not unanswered.
     await client.transactions(wallet.address, 1);
     const {payloadBytes, signature} = await createConfirmation(wallet, v.id, confirmedAt);
-    confirmation = {payloadBytes, signature, confirmedAt, unanswered: false};
+    if (dropped()) {
+      return signerGone('not-sent');
+    }
+    confirmation = {
+      payloadBytes,
+      signature,
+      confirmedAt,
+      signer: wallet.address,
+      unanswered: false,
+    };
     unansweredByProposal.set(v.id, confirmation);
   }
 
@@ -284,9 +337,14 @@ export async function confirmOnce(
   ).catch(e => {
     // Turned away. The station admits one confirmation per proposal, so the next
     // press can start over, with its read.
-    unansweredByProposal.delete(v.id);
+    if (!dropped()) {
+      unansweredByProposal.delete(v.id);
+    }
     throw e;
   });
+  if (dropped()) {
+    return signerGone('unknown');
+  }
   if (answer.kind === 'no-answer') {
     return {ok: false, failure: recordFailure('unknown', answer.error)};
   }
@@ -299,29 +357,37 @@ export async function confirmOnce(
 
 /**
  * Writes signed anew on every try, so that a second one that gets through is a
- * second record. Each is keyed by what it would make.
+ * second record. Each is keyed by what it would make, to who signed the try.
  */
-const inDoubt = new Set<string>();
+const inDoubt = new Map<string, string>();
 
 /**
- * What to report for a try at `what`. Once a try may have landed, a later one
- * that fails says nothing about it: it keeps its own reason and says that the
- * earlier one may have gone through, until one succeeds.
+ * Starts a try by `signer` at `what`, and returns what to report for how it
+ * went. Once a try may have landed, a later one that fails says nothing about
+ * it: it keeps its own reason and says that the earlier one may have gone
+ * through, until one succeeds. A try whose signer has since been dropped is
+ * reported as it went and changes nothing.
  */
-export function keepingDoubt<T>(what: readonly unknown[], result: WriteResult<T>): WriteResult<T> {
+export function keepingDoubt(signer: string, what: readonly unknown[]) {
   const key = JSON.stringify(what);
-  if (result.ok) {
-    inDoubt.delete(key);
-    return result;
-  }
-  const {failure} = result;
-  if (failure.outcome === 'unknown') {
-    inDoubt.add(key);
-    return result;
-  }
-  return inDoubt.has(key) && 'cause' in failure
-    ? {ok: false, failure: {...failure, outcome: 'earlier-unknown'}}
-    : result;
+  const dropped = watchForDrop(signer);
+  return <T>(result: WriteResult<T>): WriteResult<T> => {
+    if (dropped()) {
+      return result;
+    }
+    if (result.ok) {
+      inDoubt.delete(key);
+      return result;
+    }
+    const {failure} = result;
+    if (failure.outcome === 'unknown') {
+      inDoubt.set(key, signer);
+      return result;
+    }
+    return inDoubt.has(key) && 'cause' in failure
+      ? {ok: false, failure: {...failure, outcome: 'earlier-unknown'}}
+      : result;
+  };
 }
 
 export function hasUnansweredPayment(): boolean {
@@ -332,10 +398,24 @@ export function isConfirmationUnanswered(proposalId: string): boolean {
   return unansweredByProposal.has(proposalId);
 }
 
-export function clearAttempts(): void {
-  unansweredByStation.clear();
-  unansweredByProposal.clear();
-  arrived.clear();
-  sendingByStation.clear();
-  inDoubt.clear();
+/**
+ * Drops every attempt and doubt, in flight or unanswered, except those `staying`
+ * signed. A dropped one still in flight records nothing when it finishes.
+ */
+export function clearAttempts(staying?: string): void {
+  clears.push(staying);
+  for (const held of [unansweredByStation, unansweredByProposal, sendingByStation]) {
+    for (const [key, attempt] of held) {
+      if (attempt.signer !== staying) {
+        held.delete(key);
+      }
+    }
+  }
+  for (const signerById of [arrived, inDoubt]) {
+    for (const [id, signer] of signerById) {
+      if (signer !== staying) {
+        signerById.delete(id);
+      }
+    }
+  }
 }

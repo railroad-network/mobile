@@ -36,6 +36,10 @@ jest.mock('../src/wallet/WalletSession', () => ({
   useWalletSession: () => ({wallet: {address: 'rrn1self'}}),
 }));
 jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
+const mockSaveNickname = jest.fn(async () => {});
+jest.mock('../src/wallet/vouchNicknames', () => ({
+  saveVouchNickname: () => mockSaveNickname(),
+}));
 
 const mockSigned = {
   payloadBytes: new Uint8Array(),
@@ -160,6 +164,63 @@ describe.each(writes)('%s', (_name, method, write) => {
     expect(await outcomeOf('two')).toBe('not-sent');
   });
 
+  test('stays in doubt when the same identity is restored', async () => {
+    submit.mockRejectedValueOnce(lost());
+    await outcomeOf('one');
+    clearAttempts('rrn1self');
+    submit.mockRejectedValueOnce(offline());
+    expect(await outcomeOf('one')).toBe('earlier-unknown');
+  });
+
+  test('is forgotten when another identity takes the phone', async () => {
+    submit.mockRejectedValueOnce(lost());
+    await outcomeOf('one');
+    clearAttempts('rrn1other');
+    submit.mockRejectedValueOnce(offline());
+    expect(await outcomeOf('one')).toBe('not-sent');
+  });
+
+  /** Starts a try the station has not answered, and returns how to answer it. */
+  async function unanswered() {
+    let lose!: () => void;
+    let accept!: () => void;
+    submit.mockImplementationOnce(
+      () =>
+        new Promise((resolve, reject) => {
+          lose = () => reject(lost());
+          accept = () => resolve({vouchId: 'v', listingId: 'l', inquiryId: 'i'});
+        }),
+    );
+    let done!: Promise<unknown>;
+    await act(async () => {
+      done = write('one');
+    });
+    const answered = (answer: () => void) =>
+      act(async () => {
+        answer();
+        await done;
+      });
+    return {lose: () => answered(lose), accept: () => answered(accept)};
+  }
+
+  test('a reply lost after its wallet was dropped puts nothing in doubt', async () => {
+    const dropped = await unanswered();
+    clearAttempts('rrn1other');
+    await dropped.lose();
+    submit.mockRejectedValueOnce(offline());
+    expect(await outcomeOf('one')).toBe('not-sent');
+  });
+
+  test('a success after its wallet was dropped settles nothing', async () => {
+    const dropped = await unanswered();
+    clearAttempts('rrn1other');
+    submit.mockRejectedValueOnce(lost());
+    await outcomeOf('one');
+    await dropped.accept();
+    submit.mockRejectedValueOnce(offline());
+    expect(await outcomeOf('one')).toBe('earlier-unknown');
+  });
+
   test('is settled by a try that gets through', async () => {
     submit.mockRejectedValueOnce(lost());
     await outcomeOf('one');
@@ -167,4 +228,27 @@ describe.each(writes)('%s', (_name, method, write) => {
     submit.mockRejectedValueOnce(offline());
     expect(await outcomeOf('one')).toBe('not-sent');
   });
+});
+
+test('a vouch answered after its wallet was dropped stores no nickname', async () => {
+  clearAttempts();
+  let accept!: () => void;
+  mockClient.submitVouch.mockReset().mockImplementationOnce(
+    () =>
+      new Promise(resolve => {
+        accept = () => resolve({vouchId: 'v'});
+      }),
+  );
+  let done!: Promise<unknown>;
+  await act(async () => {
+    done = hooks.vouch('rrn1friend', 'I know them', 0, 'Sam');
+  });
+
+  clearAttempts('rrn1other');
+  await act(async () => {
+    accept();
+    await done;
+  });
+
+  expect(mockSaveNickname).not.toHaveBeenCalled();
 });

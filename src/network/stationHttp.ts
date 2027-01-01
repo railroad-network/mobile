@@ -9,8 +9,6 @@
  */
 import {bytesToUtf8} from '../crypto/utf8';
 
-export {refusalSentence} from '../errors/copy';
-
 export type StationRefusal =
   | 'clock-skew'
   | 'not-paired'

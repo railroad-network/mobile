@@ -75,7 +75,9 @@ describe('WalletSession', () => {
   });
 
   test('a phone that will not release the wallet is not a wrong passphrase', async () => {
-    mockedLoadWallet.mockRejectedValue(new WalletUnreadableError(new Error('code: 13')));
+    mockedLoadWallet.mockRejectedValue(
+      new WalletUnreadableError(new Error('Authentication tag verification failed')),
+    );
     const s = renderSession();
     await act(async () => {});
 
@@ -85,6 +87,21 @@ describe('WalletSession', () => {
     });
     expect(result).toBe('unreadable');
     expect(s.get().wallet).toBeNull();
+  });
+
+  test.each([
+    ['dismissed', 'code: 13, msg: Cancel'],
+    ['locked out', 'code: 7, msg: Too many attempts. Try again later.'],
+  ])('a prompt that was %s is one to try again', async (_, refusal) => {
+    mockedLoadWallet.mockRejectedValue(new WalletUnreadableError(new Error(refusal)));
+    const s = renderSession();
+    await act(async () => {});
+
+    let result = '';
+    await act(async () => {
+      result = await s.get().unlock('correct horse');
+    });
+    expect(result).toBe('prompt-not-passed');
   });
 
   test('a thrown load (tampered/wrong) is a failed unlock, not a crash', async () => {

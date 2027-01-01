@@ -35,6 +35,7 @@ import {
 } from '../../components';
 import {useTheme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
+import {phoneRefusalMessage} from '../../wallet/lockWarning';
 import {loadWallet} from '../../wallet/Wallet';
 import {
   loadHeldShards,
@@ -152,10 +153,10 @@ export function HelpRecover({navigation}: MainStackScreenProps<'HelpRecover'>) {
       );
       setResponseQr(encodeResponseQr(response));
       setMode('response');
-    } catch {
-      // A wrong passphrase, a cancelled biometric prompt, a tampered blob, or an
-      // address mismatch all surface as one message — we never say which.
-      setUnlockError('Could not contribute. Check your passphrase and try again.');
+    } catch (e) {
+      setUnlockError(
+        phoneRefusalMessage(e) ?? 'Could not contribute. Check your passphrase and try again.',
+      );
     } finally {
       setBusy(false);
     }
