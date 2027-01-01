@@ -106,8 +106,11 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   'marketplace.listing.title_too_long': 'The title is too long. Shorten it.',
   'marketplace.listing.description_too_long':
     'The description is too long. Shorten it.',
+  'marketplace.lifecycle.already_created':
+    'You’ve already published this listing.',
   'marketplace.lifecycle.already_closed': 'This listing is already closed.',
   'marketplace.inquiry.message_too_long': MESSAGE_TOO_LONG,
+  'marketplace.inquiry.already_opened': 'You’ve already sent this inquiry.',
   'marketplace.inquiry.already_closed': 'This conversation is already closed.',
   'marketplace.inquiry.agreed_not_buyers_offer':
     'The buyer’s offer has changed. Check it and try again.',
