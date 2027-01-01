@@ -226,4 +226,30 @@ describe('runBackgroundSync', () => {
     expect((await runBackgroundSync(deps)).skipped).toBe('no-active-station');
     expect(dialled).toEqual(['rrn1zzzz']);
   });
+
+  test('a station restored behind the cursor is asked from its own end', async () => {
+    const store = new MemStore();
+    withPrefs(store, {});
+    store.map.set(
+      SecureStoreKeys.STATION_CURSORS,
+      utf8ToBytes(JSON.stringify({[station.address]: 500})),
+    );
+    const {notifier, shown} = collectingNotifier();
+    const asked: number[] = [];
+    let tail = 4;
+    const client: SubscribeClient = {
+      subscribe: async (lastSeen: number) => {
+        asked.push(lastSeen);
+        const events = lastSeen < tail ? [event(tail, 'proposal_received')] : [];
+        return {lastSeenEventId: tail, events};
+      },
+    };
+
+    await runBackgroundSync(baseDeps(store, client, notifier));
+    tail = 5;
+    await runBackgroundSync(baseDeps(store, client, notifier));
+
+    expect(asked).toEqual([500, 4]);
+    expect(shown.map(n => n.id)).toEqual(['event-5']);
+  });
 });
