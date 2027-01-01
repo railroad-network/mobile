@@ -15,8 +15,9 @@ export const recoveryAdviceCopy = {
   back: 'Back to the question',
   afterRecovery: [
     'Pair this phone with your station. Your balance and history come back once you’re paired.',
-    'If your old phone or laptop turns up, erase the wallet on it: your station knows your key, not the device, so it would accept the old one again. On a phone that is Settings, then Factory reset. If you can’t unlock the app, erase the whole phone.',
-    'Recovery pieces you held for other people don’t come with you, and erasing the old phone destroys its copies. Ask those people to set up their recovery again.',
+    'If your old phone or laptop turns up, erase the wallet on it: your station knows your key, not the device, so it would accept the old one again.',
+    'Before you erase it, ask the people whose recovery pieces you hold there to set up their recovery again, and help anyone who is recovering now. Those pieces don’t come with you. From a laptop, also send anything it signed and never sent, or ask whoever runs your station.',
+    'On a phone, open this app’s Settings, then Factory reset. If you can’t unlock the app, uninstall it, or on an iPhone erase the whole phone. If you can’t unlock the phone, erase the whole phone. For a laptop, ask whoever runs your station.',
     'Keep this wallet on one device at a time. To pay while you’re offline, keep it on a laptop instead. Whoever runs your station can help you move it there.',
   ].join('\n\n'),
 };
