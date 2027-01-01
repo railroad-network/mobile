@@ -1,4 +1,6 @@
+import {useEffect} from 'react';
 import {StyleSheet, View} from 'react-native';
+import {useQueryClient} from '@tanstack/react-query';
 import {createNativeStackNavigator} from '@react-navigation/native-stack';
 import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
 
@@ -106,6 +108,40 @@ function OnboardingNavigator() {
           options={{gestureEnabled: false}}
         />
         <OnboardingStack.Screen name="Join" component={JoinNavigator} />
+      </OnboardingStack.Navigator>
+    </OnboardingProvider>
+  );
+}
+
+/**
+ * The onboarding recover screens, reached from the lock screen. They end by
+ * putting the restored wallet in place of the stored one.
+ */
+function RestoreNavigator() {
+  // Not every cached read is keyed by address, so none is carried over to
+  // whichever identity is restored.
+  const queryClient = useQueryClient();
+  useEffect(() => queryClient.clear(), [queryClient]);
+
+  return (
+    <OnboardingProvider replacing>
+      <OnboardingStack.Navigator screenOptions={{headerShown: false}}>
+        <OnboardingStack.Screen name="RecoverChoice" component={RecoverChoice} />
+        <OnboardingStack.Screen
+          name="RecoverFromCircle"
+          component={RecoverFromCircle}
+        />
+        <OnboardingStack.Screen
+          name="RecoverFromExport"
+          component={RecoverFromExport}
+        />
+        <OnboardingStack.Screen name="Passphrase" component={Passphrase} />
+        <OnboardingStack.Screen name="BiometricSetup" component={BiometricSetup} />
+        <OnboardingStack.Screen
+          name="GenerateWallet"
+          component={GenerateWallet}
+          options={{gestureEnabled: false}}
+        />
       </OnboardingStack.Navigator>
     </OnboardingProvider>
   );
@@ -226,7 +262,10 @@ export function RootNavigator() {
       {!walletExists ? (
         <RootStack.Screen name="Onboarding" component={OnboardingNavigator} />
       ) : wallet === null ? (
-        <RootStack.Screen name="Lock" component={Lock} />
+        <>
+          <RootStack.Screen name="Lock" component={Lock} />
+          <RootStack.Screen name="Restore" component={RestoreNavigator} />
+        </>
       ) : (
         <RootStack.Screen name="Main" component={MainNavigator} />
       )}

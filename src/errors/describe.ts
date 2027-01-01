@@ -18,6 +18,7 @@ import {
   TOO_LARGE_SENTENCE,
   UNREACHABLE_SENTENCE,
   untrustedReplySentence,
+  WALLET_GONE_SENTENCE,
   type Action,
   type ReasonCode,
 } from './copy';
@@ -91,6 +92,9 @@ const resendsTheSameRecord = (action: Action) =>
 function knownWhy(cause: Cause, action: Action): string | undefined {
   switch (cause.from) {
     case 'app':
+      if (cause.problem === 'wallet-gone') {
+        return WALLET_GONE_SENTENCE;
+      }
       return cause.problem === 'locked'
         ? appSentence('locked', action)
         : undefined;

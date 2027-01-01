@@ -64,7 +64,13 @@ Which of two secure-store slots holds the wallet records whether the biometric
 lock is on, and a change of lock writes the other slot and reads it back
 before it removes the old copy. Removing the phone's screen lock while the
 biometric lock is on still leaves that phone unable to open the wallet, and
-the app says so where the lock is turned on. Two gaps remain on iOS. Rewriting
+the app says so where the lock is turned on. Such a phone's lock screen then
+offers a restore from an export or the recovery circle, which needs no
+passphrase for the old wallet: it replaces the stored wallet only once the new
+one has been written and read back. It shows nothing stored, and stops where the
+records on the phone name a different identity, but anyone holding the phone can
+confirm past that and then see the nicknames and the list of held pieces that
+stay behind. Two gaps remain on iOS. Rewriting
 an entry deletes it before adding it, so during a passphrase change an app
 that is killed, or a write the phone then refuses, can lose the stored wallet.
 And iOS does not report whether a wallet stored by an earlier build was

@@ -182,5 +182,11 @@ export type RootStackParamList = {
   Onboarding: NavigatorScreenParams<OnboardingStackParamList>;
   /** Shown when a wallet exists but is locked this session (T1.3.4). */
   Lock: undefined;
+  /** The recover screens, over the lock screen, for a wallet that cannot be opened. */
+  Restore: undefined;
   Main: NavigatorScreenParams<MainStackParamList>;
 };
+
+/** Props for a screen in the root stack. */
+export type RootScreenProps<T extends keyof RootStackParamList> =
+  NativeStackScreenProps<RootStackParamList, T>;

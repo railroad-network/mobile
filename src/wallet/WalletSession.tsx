@@ -34,10 +34,11 @@ import {hasWallet, loadWallet, type Wallet} from './Wallet';
 import {WalletUnreadableError} from './walletFile';
 
 /**
- * How an unlock went. `unreadable`: no stored wallet was released to try the
- * passphrase on.
+ * How an unlock went. With the last two no stored wallet was released to try the
+ * passphrase on: `prompt-not-passed` when the phone's own check was not passed
+ * this time, `unreadable` for any other refusal.
  */
-export type UnlockResult = 'unlocked' | 'wrong-passphrase' | 'unreadable';
+export type UnlockResult = 'unlocked' | 'wrong-passphrase' | 'prompt-not-passed' | 'unreadable';
 
 export interface WalletSession {
   /**
@@ -95,7 +96,10 @@ export function WalletSessionProvider({children}: {children: ReactNode}) {
     } catch (error) {
       // A wrong passphrase (or tampered bytes) rejects from the FFI; surface it
       // as a failed unlock the screen can retry, not a crash.
-      return error instanceof WalletUnreadableError ? 'unreadable' : 'wrong-passphrase';
+      if (!(error instanceof WalletUnreadableError)) {
+        return 'wrong-passphrase';
+      }
+      return error.promptNotPassed ? 'prompt-not-passed' : 'unreadable';
     }
   }, []);
 

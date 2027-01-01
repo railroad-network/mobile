@@ -16,6 +16,7 @@ import {
   ScreenHeader,
   Text,
 } from '../../components';
+import {phoneRefusalMessage} from '../../wallet/lockWarning';
 import {changePassphrase} from '../../wallet/Wallet';
 import {MIN_PASSPHRASE_LENGTH} from '../onboarding/passphraseStrength';
 import {useTheme} from '../../theme';
@@ -53,10 +54,11 @@ export function ChangePassphrase({navigation}: MainStackScreenProps<'ChangePassp
     try {
       await changePassphrase(current, next);
       setDone(true);
-    } catch {
-      // Wrong current passphrase, a cancelled biometric prompt, or a store error
-      // all surface as one message.
-      setError('Could not change it. Check your current passphrase and try again.');
+    } catch (e) {
+      setError(
+        phoneRefusalMessage(e) ??
+          'Could not change it. Check your current passphrase and try again.',
+      );
     } finally {
       setBusy(false);
     }

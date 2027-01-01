@@ -16,6 +16,7 @@ import {View} from 'react-native';
 
 import {Button, Field, Text} from '../../components';
 import {useTheme} from '../../theme';
+import {phoneRefusalMessage} from '../../wallet/lockWarning';
 import {loadWallet} from '../../wallet/Wallet';
 import type {RecoveryScreenProps} from '../../navigation/types';
 import {useRecovery} from './RecoveryContext';
@@ -44,11 +45,8 @@ export function RecoveryUnlock({navigation}: RecoveryScreenProps<'RecoveryUnlock
       }
       setWallet(wallet);
       navigation.navigate('RecoveryIntro');
-    } catch {
-      // Wrong passphrase, a cancelled biometric prompt, or a tampered blob all
-      // surface as one message — we never say which, to avoid leaking whether
-      // the passphrase was the wrong part.
-      setError('Could not unlock. Check your passphrase and try again.');
+    } catch (e) {
+      setError(phoneRefusalMessage(e) ?? 'Could not unlock. Check your passphrase and try again.');
     } finally {
       setBusy(false);
     }

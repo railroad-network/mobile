@@ -12,6 +12,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
 import {ChangePassphrase} from '../src/screens/main/ChangePassphrase';
+import {WalletRefusedError, WalletUnreadableError} from '../src/wallet/walletFile';
 
 const mockChange = jest.fn();
 // The floor must be forwarded: the screen reads it through passphraseStrength,
@@ -103,4 +104,18 @@ test('a wrong current passphrase surfaces an error', async () => {
   await type(field(r, 'Confirm new passphrase'), 'new-passphrase-1');
   await press(button(r, 'Change passphrase'));
   expect(hasText(r, 'Could not change it')).toBe(true);
+});
+
+test.each([
+  ['release the wallet', new WalletUnreadableError(new Error('code: 13')), 'did not release the wallet'],
+  ['save the change', new WalletRefusedError('refused', new Error('full')), 'did not save the change'],
+])('a phone that did not %s is not blamed on the passphrase', async (_, refusal, said) => {
+  mockChange.mockRejectedValue(refusal);
+  const r = await render();
+  await type(field(r, 'Current passphrase'), 'old-pass');
+  await type(field(r, 'New passphrase'), 'new-passphrase-1');
+  await type(field(r, 'Confirm new passphrase'), 'new-passphrase-1');
+  await press(button(r, 'Change passphrase'));
+  expect(hasText(r, said)).toBe(true);
+  expect(hasText(r, 'Check your current passphrase')).toBe(false);
 });

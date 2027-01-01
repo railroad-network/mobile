@@ -15,6 +15,9 @@ export const SecureStoreKeys = {
   WALLET_FILE_PLAIN: 'rrn.wallet.plain',
   /** The wallet file while the biometric gate is on. */
   WALLET_FILE_GATED: 'rrn.wallet.gated',
+  /** A replacement wallet file, held while it takes the place of one in the same
+   * slot. Never opened from. */
+  WALLET_FILE_STAGED: 'rrn.wallet.staged',
   /** Reserved for raw wallet secret material stored outside the `.rrnwallet`
    * envelope. Unused today. */
   WALLET_SECRET: 'rrn.wallet.secret',
