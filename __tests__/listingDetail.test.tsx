@@ -173,7 +173,7 @@ test('shows the provider band and vouching context', async () => {
 test('shows the provider’s stated requirements', async () => {
   const r = await renderDetail();
   expect(hasText(r, 'at least 1.50')).toBe(true);
-  expect(hasText(r, 'A member of Cedar Valley')).toBe(true);
+  expect(hasText(r, 'A member of \u2068Cedar Valley\u2069')).toBe(true);
 });
 
 test('the Inquire CTA opens a composer and sends an inquiry into its thread', async () => {

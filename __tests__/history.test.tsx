@@ -9,6 +9,7 @@
  * Uses `react-test-renderer` directly (as the other screen tests do).
  */
 import React from 'react';
+import {AppState} from 'react-native';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 
@@ -20,6 +21,17 @@ const mockActivity: {data?: Transaction[]; isLoading: boolean} = {isLoading: fal
 jest.mock('../src/ledger', () => ({
   ...jest.requireActual('../src/ledger'),
   useActivity: () => mockActivity,
+}));
+
+// History has no NavigationContainer here; run the focus effect as a plain one.
+jest.mock('@react-navigation/native', () => {
+  const React2 = require('react');
+  return {useFocusEffect: (cb: () => void | (() => void)) => React2.useEffect(cb, [cb])};
+});
+
+let mockNicknames: Record<string, string> = {};
+jest.mock('../src/wallet/vouchNicknames', () => ({
+  loadVouchNicknames: () => Promise.resolve(mockNicknames),
 }));
 
 const LOCAL_NOON_MS = new Date(2026, 6, 15, 12).getTime();
@@ -98,6 +110,7 @@ afterEach(() => {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockNicknames = {};
   jest.spyOn(Date, 'now').mockReturnValue(LOCAL_NOON_MS);
   mockActivity.data = txns();
   mockActivity.isLoading = false;
@@ -159,10 +172,10 @@ function withRequests(): Transaction[] {
 test('rows word a payment request as a request', async () => {
   mockActivity.data = withRequests();
   const r = await renderHistory();
-  expect(hasText(r, 'request from seed_bank')).toBe(true);
-  expect(hasText(r, 'request to orchard')).toBe(true);
-  expect(hasText(r, 'to dr_sarah')).toBe(true);
-  expect(hasText(r, 'from valley_farm')).toBe(true);
+  expect(hasText(r, 'Request from seed_bank')).toBe(true);
+  expect(hasText(r, 'Request to orchard')).toBe(true);
+  expect(hasText(r, 'To dr_sarah')).toBe(true);
+  expect(hasText(r, 'From valley_farm')).toBe(true);
 });
 
 test('"Sent" and "Received" follow the money, not who proposed', async () => {
@@ -177,4 +190,58 @@ test('"Sent" and "Received" follow the money, not who proposed', async () => {
   expect(hasText(r, 'Apples owed')).toBe(true);
   expect(hasText(r, 'Grain delivery')).toBe(true);
   expect(hasText(r, 'Seed share request')).toBe(false);
+});
+
+const textNodes = (r: Renderer): string[] =>
+  r.root.findAll(n => (n.type as unknown as string) === 'Text').map(textOf);
+
+test('a row says who it is with and quotes the note underneath', async () => {
+  mockNicknames = {rrn1qvalley: 'Valley Farm'};
+  const r = await renderHistory();
+  const nodes = textNodes(r);
+  expect(nodes).toContain('To dr_sarah');
+  expect(nodes).toContain('“\u2068Consultation\u2069”');
+  expect(nodes).toContain('From \u2068Valley Farm\u2069');
+  expect(nodes.some(t => t.startsWith('valley_farm · '))).toBe(true);
+});
+
+describe('left open across midnight', () => {
+  const BEFORE = new Date(2026, 6, 15, 23, 59, 50).getTime();
+  const AFTER = new Date(2026, 6, 16, 0, 0, 20).getTime();
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+    jest.spyOn(Date, 'now').mockReturnValue(BEFORE);
+    mockActivity.data = [{...txns()[0], timestamp: BEFORE / 1000 - 60}];
+  });
+  afterEach(() => {
+    act(() => current?.unmount());
+    current = undefined;
+    jest.useRealTimers();
+  });
+
+  test('the day headers follow the clock with no new data', async () => {
+    const r = await renderHistory();
+    expect(textNodes(r)).toContain('TODAY');
+
+    jest.spyOn(Date, 'now').mockReturnValue(AFTER);
+    await act(async () => {
+      jest.advanceTimersByTime(60_000);
+    });
+    expect(textNodes(r)).toContain('YESTERDAY');
+    expect(textNodes(r)).not.toContain('TODAY');
+  });
+
+  test('coming back to the app catches up at once', async () => {
+    const listen = jest.spyOn(AppState, 'addEventListener');
+    const r = await renderHistory();
+
+    jest.spyOn(Date, 'now').mockReturnValue(AFTER);
+    await act(async () => {
+      for (const [, onChange] of listen.mock.calls) {
+        onChange('active');
+      }
+    });
+    expect(textNodes(r)).toContain('YESTERDAY');
+  });
 });

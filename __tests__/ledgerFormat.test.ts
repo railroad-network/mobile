@@ -252,28 +252,28 @@ describe('paymentRole + paymentCopy', () => {
 
   test('each role has its exact wording', () => {
     expect(paymentCopy('paying_you', 'ana', 500)).toEqual({
-      caption: 'from ana',
+      rowTitle: 'From ana',
       heading: 'ana is paying you',
       detailTitle: 'Received from ana',
       directionLabel: 'Incoming credit',
       magnitude: '5.00',
     });
     expect(paymentCopy('requesting_from_you', 'ana', -2000)).toEqual({
-      caption: 'request from ana',
+      rowTitle: 'Request from ana',
       heading: 'ana is asking you to pay',
       detailTitle: 'Requested by ana',
       directionLabel: 'Payment request — you pay',
       magnitude: '20.00',
     });
     expect(paymentCopy('you_paid', 'ana', -500)).toEqual({
-      caption: 'to ana',
+      rowTitle: 'To ana',
       heading: 'You paid ana',
       detailTitle: 'Sent to ana',
       directionLabel: 'Outgoing debit',
       magnitude: '5.00',
     });
     expect(paymentCopy('you_requested', 'ana', 500)).toEqual({
-      caption: 'request to ana',
+      rowTitle: 'Request to ana',
       heading: 'You asked ana to pay',
       detailTitle: 'Requested from ana',
       directionLabel: 'Payment request — they pay',

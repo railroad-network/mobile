@@ -162,6 +162,20 @@ export function refusalSentence(
   }
 }
 
+export const OFFLINE_SENTENCE =
+  'Showing your last synced balance. Connect to your station to send.';
+
+/** What the member just signed. Their note, if any, goes on a line of its own. */
+export function signedSentence(
+  isRequest: boolean,
+  magnitude: string,
+  counterparty: string,
+): string {
+  return isRequest
+    ? `You signed to pay ${magnitude} to ${counterparty}.`
+    : `You signed for a payment from ${counterparty}.`;
+}
+
 export const BUSY_SENTENCE = 'The station is busy or restarting.';
 
 export const untrustedReplySentence = (action: Action) =>

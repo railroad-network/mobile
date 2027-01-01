@@ -36,7 +36,7 @@ import {
   Text,
 } from '../../components';
 import {FailureNotice} from '../../components/FailureNotice';
-import {failureTitle} from '../../errors/copy';
+import {failureTitle, signedSentence} from '../../errors/copy';
 import {UNANSWERED_CONFIRMATION, type Failure} from '../../errors/failure';
 import {
   isConfirmationUnanswered,
@@ -50,6 +50,7 @@ import {
   useRecordDecision,
   useVerifiedProposal,
 } from '../../ledger';
+import {cleanMemberText, isolateMemberText} from '../../text/memberText';
 import {useTheme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {
@@ -165,10 +166,13 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
             {isRequest ? 'You agreed to pay' : 'You confirmed receipt'}
           </Heading>
           <Text variant="body" color={theme.colors.textSecondary} style={styles.centerText}>
-            {isRequest
-              ? `You signed to pay ${copy.magnitude} for “${step.v.memo ?? 'this request'}” to ${counterparty}.`
-              : `You signed for “${step.v.memo ?? 'this payment'}” from ${counterparty}.`}
+            {signedSentence(isRequest, copy.magnitude, counterparty)}
           </Text>
+          {cleanMemberText(step.v.memo ?? '') !== '' && (
+            <Text variant="body" color={theme.colors.textSecondary} style={styles.centerText}>
+              “{isolateMemberText(step.v.memo ?? '')}”
+            </Text>
+          )}
         </View>
         {tx.state === 'disputed' ? (
           <>

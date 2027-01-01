@@ -17,6 +17,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Card, Identicon, ScreenHeader, Text} from '../../components';
 import {dayLabel, formatCommons, shortAddress} from '../../ledger';
+import {cleanMemberText, isolateMemberText} from '../../text/memberText';
 import {loadVouchNicknames} from '../../wallet/vouchNicknames';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -48,7 +49,7 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
       ? nickname
       : shortAddress(counterpartyAddress);
   const directionText = mode === 'given' ? 'You vouched for' : 'Vouched for you';
-  const hasStatement = vouch.statement.trim().length > 0;
+  const hasStatement = cleanMemberText(vouch.statement) !== '';
 
   return (
     <ScrollView
@@ -78,7 +79,7 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
 
       {hasStatement && (
         <Text variant="body" color={theme.colors.textSecondary} style={styles.quote}>
-          “{vouch.statement.trim()}”
+          “{isolateMemberText(vouch.statement)}”
         </Text>
       )}
 
@@ -116,7 +117,7 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
       </Card>
 
       <Text variant="caption" color={theme.colors.textMuted} style={styles.verified}>
-        ✓ Verified · on the {vouch.community} record
+        ✓ Verified · on the {isolateMemberText(vouch.community)} record
       </Text>
     </ScrollView>
   );

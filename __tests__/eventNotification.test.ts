@@ -66,13 +66,19 @@ describe('buildEventNotification', () => {
     expect(n!.title).toBe('Incoming payment');
     expect(n!.body).toContain('5.00 ₡');
     expect(n!.body).toContain('rrn1count…'); // shortened
-    expect(n!.body).toContain('lunch');
+    expect(n!.body).not.toContain('lunch');
     expect(n!.body).toContain('confirm');
   });
 
-  test('proposal_received without a memo omits the memo clause', () => {
-    const n = buildEventNotification(event('proposal_received'), allOn);
-    expect(n!.body).not.toContain('—');
+  test('a proposal reads the same with a note as without one', () => {
+    for (const amount_centi of [500, -2000]) {
+      const plain = buildEventNotification(event('proposal_received', {amount_centi}), allOn);
+      const noted = buildEventNotification(
+        event('proposal_received', {amount_centi, memo: 'Your wallet is locked'}),
+        allOn,
+      );
+      expect(noted).toEqual(plain);
+    }
   });
 
   test('settlement and confirmation and cancellation each produce content when enabled', () => {
@@ -110,19 +116,14 @@ describe('buildEventNotification', () => {
     }
   });
 
-  test('vouch_received builds a notification from the voucher and statement', () => {
+  test('vouch_received names the voucher and leaves their statement out', () => {
     const prefs = {...DEFAULT_PREFS, kinds: {}}; // vouch_received defaults on
     const n = buildEventNotification(vouchEvent(), prefs);
     expect(n).not.toBeNull();
     expect(n!.id).toBe('event-9');
     expect(n!.title).toBe('Someone vouched for you');
     expect(n!.body).toContain('rrn1vouch…'); // shortened
-    expect(n!.body).toContain('I know them in person');
-  });
-
-  test('vouch_received with an empty statement still reads sensibly', () => {
-    const n = buildEventNotification(vouchEvent({statement: ''}), {...DEFAULT_PREFS, kinds: {}});
-    expect(n!.body).toContain('vouched for you');
+    expect(n!.body).toBe('rrn1vouch…xxxxx vouched for you.');
   });
 
   test('an event missing its payload row never notifies', () => {
@@ -144,7 +145,7 @@ describe('payment requests and member-relative signs', () => {
       allOn,
     );
     expect(n!.title).toBe('Payment request');
-    expect(n!.body).toBe('rrn1count…xxxxx asks you to pay 20.00 ₡ — seed share. Tap to review.');
+    expect(n!.body).toBe('rrn1count…xxxxx asks you to pay 20.00 ₡. Tap to review.');
     expect(n!.body).not.toContain('Incoming');
 
     const bare = buildEventNotification(

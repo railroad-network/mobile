@@ -4,6 +4,7 @@ import {Pressable, View} from 'react-native';
 import {DETAILS_LABELS, type Action} from '../errors/copy';
 import {describeFailure, failureDetails} from '../errors/describe';
 import type {Failure} from '../errors/failure';
+import {isolateMemberText} from '../text/memberText';
 import {useTheme} from '../theme';
 import {Text} from './Text';
 
@@ -49,7 +50,7 @@ export function FailureNotice({
                 </Text>
               )}
               <Text variant="mono" color={colors.textSecondary} selectable>
-                {DETAILS_LABELS.text}: {details.text}
+                {DETAILS_LABELS.text}: {isolateMemberText(details.text)}
               </Text>
             </View>
           )}
