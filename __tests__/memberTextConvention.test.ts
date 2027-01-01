@@ -22,7 +22,6 @@ const WAITING: Record<string, string[]> = {
   'screens/main/Contract.tsx': ['contract.listing_title'],
   'screens/main/Contracts.tsx': ['row.listing_title'],
   'screens/main/CreateListing.tsx': ['form.description', 'form.title'],
-  'screens/main/DisputeDetail.tsx': ['v.memo'],
   'screens/main/GovProposalDetail.tsx': ['v.body', 'v.title'],
   'screens/main/Governance.tsx': [
     'charter.community_id',

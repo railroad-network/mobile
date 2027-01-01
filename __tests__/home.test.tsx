@@ -45,6 +45,8 @@ jest.mock('../src/ledger', () => ({
   useInbox: () => mockInbox,
   useConnectivity: () => mockConnectivity,
   useRefreshLedger: () => mockRefresh,
+  useMyCases: () => ({data: {cards: [], more: 0}, error: null, isError: false}),
+  useRefreshCases: () => () => {},
 }));
 
 // Home has no NavigationContainer in these tests; run the focus effect as a

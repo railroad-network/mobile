@@ -175,6 +175,13 @@ export function dayLabel(unixSeconds: number, now: number = Date.now()): string 
   return d.getFullYear() === new Date(now).getFullYear() ? base : `${base}, ${d.getFullYear()}`;
 }
 
+export function deadlineLabel(unixSeconds: number): string {
+  const d = new Date(unixSeconds * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const day = `${WEEKDAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+  return `${day} at ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
 /**
  * A short, human relative time from a unix-seconds timestamp, e.g. `"just now"`,
  * `"20 min ago"`, `"2h ago"`, `"3d ago"`. Falls back to a `MM/DD/YYYY` date past

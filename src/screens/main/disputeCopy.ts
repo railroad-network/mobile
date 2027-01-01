@@ -57,6 +57,25 @@ export const TERMINAL_NOTE: Partial<Record<StationDisputeResolution, string>> = 
   escalation_lapsed: `The vote didn’t cancel the payment. ${STANDS_AND_SETTLES}`,
 };
 
+export const CLOSED_BADGE: typeof RESOLUTION_BADGE = {
+  ...RESOLUTION_BADGE,
+  rejected: {...STANDS, label: 'Payment stood'},
+  escalation_rejected: {...STANDS, label: 'Payment stood'},
+  escalation_lapsed: {...STANDS, label: 'Payment stood'},
+};
+
+const STOOD = 'The payment stood.';
+const WAS_CANCELLED = 'The payment was cancelled.';
+
+export const CLOSED_NOTE: Partial<Record<StationDisputeResolution, string>> = {
+  upheld: WAS_CANCELLED,
+  escalation_upheld: WAS_CANCELLED,
+  rejected: STOOD,
+  escalation_rejected: STOOD,
+  lapsed: `The jury didn’t reach a ruling in time. ${STOOD}`,
+  escalation_lapsed: `The vote didn’t cancel the payment. ${STOOD}`,
+};
+
 export const disputeCopy = {
   screenTitle: 'Dispute',
   reading: 'Reading the dispute from the station…',
@@ -78,6 +97,15 @@ export const disputeCopy = {
   youWrote: 'You wrote',
   payerWrote: 'The payer wrote',
   payeeWrote: 'The payee wrote',
+  notAnswered: (who: 'You have' | 'The payer has' | 'The payee has' | 'The other side has') =>
+    `${who} not answered.`,
+  didNotAnswer: (who: 'You' | 'The payer' | 'The payee' | 'The other side') =>
+    `${who} did not answer.`,
+  wordsUnchecked: {
+    heading: 'Not all the words could be checked',
+    detail:
+      'Some of what was written couldn’t be checked on this phone. Bear that in mind before you rule.',
+  },
   noReason: 'No reason given.',
   noWords: 'Nothing written.',
 
@@ -100,8 +128,13 @@ export const disputeCopy = {
   ruled: 'The jury has ruled',
   appeal:
     'You can ask the whole community to overturn the ruling before it takes effect.',
+  appealEndUnknown:
+    'You have two days from the ruling to appeal; your station doesn’t say when they end.',
+  appealCloses: 'Appeal closes in',
+  appealPassed: 'The time to appeal has passed.',
+  noAppealForYou: 'There is no appeal for you to make right now.',
   appealRules:
-    'You have two days from the ruling to appeal; your station doesn’t say when they end. Overturning takes more votes against the ruling than for it, at least three of them (two where fewer than five members can vote), and at least 30% of everyone who can vote. The vote runs five days. If it falls short, the ruling stands.',
+    'Overturning takes more votes against the ruling than for it, at least three of them (two where fewer than five members can vote), and at least 30% of everyone who can vote. The vote runs five days. If it falls short, the ruling stands. A dispute can go to the community only once.',
   appealButton: 'Appeal to the community',
   canStillAppeal: 'A party can still appeal to the community.',
   twoDaysToAppeal: 'They have two days from the ruling.',
@@ -117,13 +150,19 @@ export const disputeCopy = {
 
   verdictCast: {heading: 'Verdict cast', detail: 'Your ruling is recorded. It can’t be changed.'},
   called: 'You’ve been called to this jury',
+  byLot: 'You were chosen by lot to judge this contested payment.',
   rule: 'Choose one. Your ruling is final.',
+  operatorSees: 'The person who runs your station can see the votes.',
+  noMove: 'No Commons move.',
+  goesToPayee: (amount: string) => `${amount} Commons go to the payee.`,
   pickVerdict: 'Pick a verdict',
   cast: (choice: string) => `Cast “${choice}”`,
 
   filed: {heading: 'Response filed', detail: 'Your side is on the record for the jury to weigh.'},
   respond: 'Respond to this dispute',
   respondHint: 'Give the jury your side. You can file one response.',
+  respondHintForVoters: 'Give the community your side. You can file one response.',
+  filedForVoters: 'Your side is on the record for the voters to read.',
   responseLabel: 'Your response',
   responsePlaceholder: 'What happened, from your side…',
   fileResponse: 'File response',
@@ -157,6 +196,10 @@ export const disputeCopy = {
       ? 'If the vote closed now, the payment would be cancelled.'
       : 'If the vote closed now, the payment would stand.',
   voteCloses: 'Vote closes in',
+  youVoted: {
+    uphold: 'You voted to cancel the payment.',
+    reject: 'You voted to let the payment stand.',
+  },
   ballotCast: {heading: 'Ballot cast', detail: 'Your ballot is recorded. It can’t be changed.'},
   recused: {
     heading: 'You’re a party — recused',
@@ -169,11 +212,21 @@ export const disputeCopy = {
   voteLapsed: 'The vote didn’t cancel the payment',
   appealWon: 'Appeal won — the community overturned the jury',
   appealLost: 'Appeal lost — the jury’s ruling stands',
+  appealStood: 'Appeal lost — the jury’s ruling stood',
   votedToCancel: 'The community voted to cancel the payment',
   votedToStand: 'The community voted to let the payment stand',
   decided: 'The community has decided',
 
+  closed: 'This case is closed',
+  closedWhen: (when: string) => `Closed ${when}`,
+  closedStanding:
+    'Whoever accepted the payment may have lost some standing, unless they raised the dispute.',
+  votesWere: (cancel: number, stand: number, canVote: number) =>
+    `${cancel} to cancel · ${stand} to let it stand · ${canVote} could vote`,
+
   subject: 'What this dispute is about',
+  date: 'Date',
+  listing: 'Listing, from your station',
   checkingPayment: 'Checking the signed transaction…',
   amount: 'Amount',
   payer: 'Payer',

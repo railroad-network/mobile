@@ -96,6 +96,8 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   'dispute.window_closed': 'The time for this has passed.',
   'dispute.already_voted': 'You’ve already voted.',
   'dispute.not_escalatable': 'This dispute can’t be escalated right now.',
+  'dispute.too_few_voters':
+    'Too few members can vote yet to change anything. Ask again later, while the dispute is open.',
   'dispute.already_escalated':
     'This dispute has already gone to the community.',
   'dispute.voter_not_established':

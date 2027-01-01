@@ -14,7 +14,8 @@
  * - **Anyone else the station shows it to →** read-only.
  *
  * The words shown are those of the signed statements, once checked against the
- * signed payment (ADR-0044 §3). No juror but the member is ever named.
+ * signed payment (ADR-0044 §3). No juror but the member is ever named. While
+ * the read is failing nothing of an earlier one is on screen.
  */
 import {useEffect, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
@@ -26,7 +27,6 @@ import {
   Button,
   Card,
   Countdown,
-  Field,
   ScreenHeader,
   Text,
   type BannerVariant,
@@ -35,28 +35,26 @@ import {LoadErrorCard} from '../../components/LoadErrorCard';
 import type {UseQueryResult} from '@tanstack/react-query';
 
 import {
-  formatCommons,
   relativeTime,
   shortAddress,
   useCastEscalationBallot,
   useCastVerdict,
   useDispute,
   useIdentity,
+  useMyCases,
+  useRefreshCases,
   useOpenEscalation,
-  useRespondToDispute,
   useVerifiedProposal,
 } from '../../ledger';
-import {
-  openDisputeStatements,
-  type CheckedStatement,
-  type VerifiedProposal,
-} from '../../wallet/verifiedRecord';
-import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
+import type {VerifiedProposal} from '../../wallet/verifiedRecord';
+import {ruleByLine} from './caseCopy';
+import {predatesCases} from './CaseList';
+import {openSides, Statements} from './DisputeStatements';
+import {RespondForm} from './RespondForm';
+import {RulingForm} from './RulingForm';
 import {FailureNotice} from '../../components/FailureNotice';
-import {DISPUTE_TEXT_TOO_LONG, failureTitle} from '../../errors/copy';
+import {failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
-import {quoteMemberText} from '../../text/memberText';
-import {trimmedFitsBytes, MAX_DISPUTE_TEXT_BYTES} from '../../text/stationLimits';
 import {useTheme, type Theme} from '../../theme';
 import type {
   DisputeDetail as DisputeDetailData,
@@ -65,7 +63,8 @@ import type {
 } from '../../network/StationClient';
 import type {MainStackScreenProps} from '../../navigation/types';
 import {
-  CHOICE,
+  CLOSED_BADGE,
+  CLOSED_NOTE,
   DID_NOT_RULE,
   disputeCopy as copy,
   RESOLUTION_BADGE,
@@ -109,7 +108,7 @@ export function DisputeDetail({route, navigation}: MainStackScreenProps<'Dispute
         </Card>
       )}
 
-      {isError && data === undefined && !isLoading && (
+      {isError && !isLoading && (
         <LoadErrorCard
           error={error}
           recordNoun="dispute"
@@ -119,12 +118,16 @@ export function DisputeDetail({route, navigation}: MainStackScreenProps<'Dispute
       )}
 
       {data !== undefined && (
-        <DisputeBody
-          theme={theme}
-          dispute={data}
-          ownAddress={ownAddress}
-          onActed={() => refetch()}
-        />
+        // Hidden and not removed, so that a read that fails for a moment loses
+        // nothing typed, picked, or said about a try with no answer.
+        <View style={isError ? styles.hidden : {gap: theme.spacing.lg}}>
+          <DisputeBody
+            theme={theme}
+            dispute={data}
+            ownAddress={ownAddress}
+            onActed={() => refetch()}
+          />
+        </View>
       )}
     </ScrollView>
   );
@@ -141,6 +144,7 @@ function DisputeBody({
   ownAddress: string | undefined;
   onActed: () => void;
 }) {
+  const [draft, setDraft] = useState('');
   const isParty = ownAddress === dispute.sender || ownAddress === dispute.receiver;
   const isRaiser = ownAddress !== undefined && ownAddress === dispute.raiser;
   const isCounterparty = isParty && !isRaiser;
@@ -148,13 +152,35 @@ function DisputeBody({
     ownAddress !== undefined && dispute.responses.some(r => r.responder === ownAddress);
   const seat = dispute.panel.find(p => p.juror === ownAddress);
   const terminal = isTerminal(dispute.resolution);
-  // A called juror keeps the seat, but the station takes no ruling after the
-  // jury's limit (ADR-0043 §5), even while an appeal runs past it.
+  // A called juror keeps the seat, but a ruling is asked for only while the
+  // jury is out, and the station takes none after its limit (ADR-0043 §5).
   const pastLimit = usePassed(dispute.window_ends_at);
-  const mayRule = seat?.verdict === 'awaiting' && !terminal && !pastLimit;
+  const mayRule =
+    seat?.verdict === 'awaiting' && dispute.resolution === 'pending' && !pastLimit;
+  const appealPassed = usePassed(dispute.appeal_closes_at);
   const verified = useVerifiedProposal(dispute.tx_id);
+  const sides = openSides(dispute, verified.data);
+  const wordsUnchecked =
+    verified.data !== undefined && [sides.grievance, ...sides.responses].includes(undefined);
 
-  const res = RESOLUTION_BADGE[dispute.resolution];
+  const cases = useMyCases();
+  const known = cases.data?.cards.find(c => c.case_id === dispute.tx_id);
+  const card = cases.isError ? undefined : known;
+  // A ruling sends the parties no event, so the card can trail this screen.
+  const refreshCases = useRefreshCases();
+  useEffect(() => refreshCases(), [dispute.resolution, refreshCases]);
+  // The station asks for an appeal only once enough members could vote on it,
+  // though it would take one sooner and a dispute has only one (ADR-0048 §3).
+  // A station that lists no cases leaves the offer to this screen.
+  const appealAsked =
+    known === undefined
+      ? cases.data !== undefined || predatesCases(cases.error)
+      : known.your_move === 'appeal';
+  const appealNotAsked =
+    isParty && known?.stage === 'ruled' && known.your_move !== 'appeal';
+
+  const closedAt = dispute.closed_at;
+  const res = (closedAt === undefined ? RESOLUTION_BADGE : CLOSED_BADGE)[dispute.resolution];
 
   // A party may appeal a ruling in its appeal window, or ask the community at
   // once when fewer members than a majority needs can be called. Once it has
@@ -162,7 +188,11 @@ function DisputeBody({
   const tooFewToCall =
     dispute.resolution === 'pending' && dispute.eligible_pool_size < majority(dispute);
   const canAppeal =
-    isParty && dispute.escalation === undefined && dispute.resolution === 'awaiting_appeal';
+    isParty &&
+    dispute.escalation === undefined &&
+    dispute.resolution === 'awaiting_appeal' &&
+    !appealPassed &&
+    appealAsked;
   const canEscalate = isParty && dispute.escalation === undefined && tooFewToCall;
 
   return (
@@ -187,50 +217,124 @@ function DisputeBody({
             relativeTime(dispute.opened_at),
           )}
         </Text>
+        {closedAt !== undefined && (
+          <Text variant="caption" color={theme.colors.textMuted}>
+            {copy.closedWhen(relativeTime(closedAt))}
+          </Text>
+        )}
       </View>
 
-      <Statements theme={theme} dispute={dispute} verified={verified} ownAddress={ownAddress} />
+      <Statements
+        theme={theme}
+        dispute={dispute}
+        verified={verified}
+        sides={sides}
+        ownAddress={ownAddress}
+      />
 
       <Jury theme={theme} dispute={dispute} seat={seat} mayRule={mayRule} />
 
-      {/* The reply dates the jury's limit only. An appeal can run past it, and
-          a vote shows its own. */}
-      {dispute.resolution === 'pending' && dispute.escalation === undefined && (
-        <Card style={styles.metaRow}>
-          <Text variant="body" color={theme.colors.textSecondary}>
-            {copy.timeForRuling}
+      {closedAt !== undefined ? (
+        <ClosedOutcome theme={theme} dispute={dispute} />
+      ) : (
+        <>
+          {/* The reply dates the jury's limit only. An appeal can run past it,
+              and a vote shows its own. */}
+          {dispute.resolution === 'pending' && dispute.escalation === undefined && (
+            <Card style={styles.metaRow}>
+              <Text variant="body" color={theme.colors.textSecondary}>
+                {copy.timeForRuling}
+              </Text>
+              <Countdown
+                until={dispute.window_ends_at}
+                color={theme.colors.text}
+                expiredLabel={copy.closing}
+              />
+            </Card>
+          )}
+
+          {dispute.escalation !== undefined ? (
+            <>
+              <EscalationSection
+                theme={theme}
+                dispute={dispute}
+                verified={verified}
+                isParty={isParty}
+                onActed={onActed}
+              />
+              {/* With no ruling behind the vote, the other side's words are
+                  still wanted. */}
+              {dispute.escalation.reason === 'cannot_seat' &&
+                isCounterparty &&
+                !terminal &&
+                (hasResponded ? (
+                  <Banner variant="success" title={copy.filed.heading}>
+                    {copy.filedForVoters}
+                  </Banner>
+                ) : (
+                  <RespondForm
+                    forVoters
+                    theme={theme}
+                    txId={dispute.tx_id}
+                    draft={draft}
+                    onDraft={setDraft}
+                    onActed={onActed}
+                  />
+                ))}
+            </>
+          ) : (
+            <DisputeAction
+              theme={theme}
+              dispute={dispute}
+              verified={verified}
+              isCounterparty={isCounterparty}
+              hasResponded={hasResponded}
+              canRule={mayRule}
+              hasRuled={seat !== undefined && seat.verdict !== 'awaiting'}
+              dueLine={card === undefined ? undefined : ruleByLine(card)}
+              wordsUnchecked={wordsUnchecked}
+              canAppeal={canAppeal}
+              appealPassed={appealPassed}
+              appealNotAsked={appealNotAsked}
+              canEscalate={canEscalate}
+              terminal={terminal}
+              draft={draft}
+              onDraft={setDraft}
+              onActed={onActed}
+            />
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+function ClosedOutcome({theme, dispute}: {theme: Theme; dispute: DisputeDetailData}) {
+  const esc = dispute.escalation;
+  const headline = esc === undefined ? copy.closed : escalationResultBanner(dispute).title;
+  const note = CLOSED_NOTE[dispute.resolution];
+  const cancelled =
+    dispute.resolution === 'upheld' || dispute.resolution === 'escalation_upheld';
+  return (
+    <>
+      {esc !== undefined && (
+        <Card style={{gap: theme.spacing.sm}}>
+          <Text variant="label" color={theme.colors.text}>
+            {copy.communityVote}
           </Text>
-          <Countdown
-            until={dispute.window_ends_at}
-            color={theme.colors.text}
-            expiredLabel={copy.closing}
-          />
+          <Text variant="caption" color={theme.colors.textMuted}>
+            {copy.votesWere(esc.uphold, esc.reject, esc.eligible)}
+          </Text>
+          {esc.your_ballot !== undefined && (
+            <Text variant="body" color={theme.colors.text}>
+              {copy.youVoted[esc.your_ballot]}
+            </Text>
+          )}
         </Card>
       )}
-
-      {dispute.escalation !== undefined ? (
-        <EscalationSection
-          theme={theme}
-          dispute={dispute}
-          verified={verified}
-          isParty={isParty}
-          onActed={onActed}
-        />
-      ) : (
-        <DisputeAction
-          theme={theme}
-          dispute={dispute}
-          verified={verified}
-          isCounterparty={isCounterparty}
-          hasResponded={hasResponded}
-          canRule={mayRule}
-          hasRuled={seat !== undefined && seat.verdict !== 'awaiting'}
-          canAppeal={canAppeal}
-          canEscalate={canEscalate}
-          terminal={terminal}
-          onActed={onActed}
-        />
-      )}
+      <Banner variant="info" title={headline}>
+        {cancelled && keepsNewerRules(dispute) ? `${note} ${copy.closedStanding}` : note}
+      </Banner>
     </>
   );
 }
@@ -239,9 +343,12 @@ function DisputeBody({
  * Whether the unix second `instant` is over, rendering again when it becomes so.
  * A poll whose reply has not changed renders nothing.
  */
-function usePassed(instant: number): boolean {
+function usePassed(instant: number | undefined): boolean {
   const [, setRang] = useState(0);
   useEffect(() => {
+    if (instant === undefined) {
+      return;
+    }
     const wait = (instant + 1) * 1000 - Date.now();
     if (wait <= 0) {
       return;
@@ -249,92 +356,7 @@ function usePassed(instant: number): boolean {
     const timer = setTimeout(() => setRang(instant), wait);
     return () => clearTimeout(timer);
   }, [instant]);
-  return Date.now() / 1000 > instant;
-}
-
-/**
- * The grievance and the responses, each from its signed statement. There is one
- * entry for each the station lists, so one it sends unsigned is said to be
- * unchecked and not left out.
- */
-function Statements({
-  theme,
-  dispute,
-  verified,
-  ownAddress,
-}: {
-  theme: Theme;
-  dispute: DisputeDetailData;
-  verified: UseQueryResult<VerifiedProposal>;
-  ownAddress: string | undefined;
-}) {
-  const v = verified.data;
-  if (v === undefined && !verified.isError) {
-    return (
-      <Card>
-        <Text variant="body" color={theme.colors.textSecondary}>
-          {copy.checkingWords}
-        </Text>
-      </Card>
-    );
-  }
-  const signed = dispute.statements ?? [];
-  const opened = v === undefined ? [] : openDisputeStatements(signed, dispute.tx_id, v);
-  const [grievance, ...responses] = Array.from(
-    {length: Math.max(signed.length, 1 + dispute.responses.length)},
-    (_, i) => opened[i],
-  );
-  const payer = v === undefined ? undefined : paymentEnds(v)[0];
-
-  const words = (checked: CheckedStatement | undefined, empty: string) => {
-    if (checked === undefined) {
-      return (
-        <Text variant="body" color={theme.colors.textSecondary}>
-          {copy.notChecked}
-        </Text>
-      );
-    }
-    const wrote =
-      checked.author === ownAddress
-        ? copy.youWrote
-        : checked.author === payer
-          ? copy.payerWrote
-          : copy.payeeWrote;
-    return (
-      <>
-        <Text variant="caption" color={theme.colors.textMuted}>
-          {wrote} · {relativeTime(checked.signedAt)}
-        </Text>
-        <Text variant="body" color={theme.colors.text}>
-          {quoteMemberText(checked.statement) ?? empty}
-        </Text>
-      </>
-    );
-  };
-
-  return (
-    <>
-      <Card style={{gap: theme.spacing.xs}}>
-        <Text variant="label" color={theme.colors.text}>
-          {copy.grievance}
-        </Text>
-        {words(grievance, copy.noReason)}
-      </Card>
-
-      {responses.length > 0 && (
-        <Card style={{gap: theme.spacing.sm}}>
-          <Text variant="label" color={theme.colors.text}>
-            {copy.responses}
-          </Text>
-          {responses.map((response, i) => (
-            <View key={i} style={styles.responseRow}>
-              {words(response, copy.noWords)}
-            </View>
-          ))}
-        </Card>
-      )}
-    </>
-  );
+  return instant !== undefined && Date.now() / 1000 > instant;
 }
 
 /** Where the jury stands, and the member's own seat on it. */
@@ -409,9 +431,15 @@ function DisputeAction({
   hasResponded,
   canRule,
   hasRuled,
+  dueLine,
+  wordsUnchecked,
   canAppeal,
+  appealPassed,
+  appealNotAsked,
   canEscalate,
   terminal,
+  draft,
+  onDraft,
   onActed,
 }: {
   theme: Theme;
@@ -421,39 +449,26 @@ function DisputeAction({
   hasResponded: boolean;
   canRule: boolean;
   hasRuled: boolean;
+  dueLine: string | undefined;
+  wordsUnchecked: boolean;
   canAppeal: boolean;
+  appealPassed: boolean;
+  appealNotAsked: boolean;
   canEscalate: boolean;
   terminal: boolean;
+  draft: string;
+  onDraft: (text: string) => void;
   onActed: () => void;
 }) {
-  const respond = useRespondToDispute();
   const castVerdict = useCastVerdict();
   const openEscalation = useOpenEscalation();
 
-  const [statement, setStatement] = useState('');
-  const statementFits = trimmedFitsBytes(statement, MAX_DISPUTE_TEXT_BYTES);
-  const [acted, setActed] = useState<'none' | 'responded' | 'ruled' | 'escalated'>(
-    'none',
-  );
+  const [acted, setActed] = useState<'none' | 'ruled' | 'escalated'>('none');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{
     failure: Failure;
-    action: 'respond' | 'verdict' | 'escalate';
+    action: 'verdict' | 'escalate';
   } | null>(null);
-
-  async function doRespond() {
-    if (busy || statement.trim().length === 0 || !statementFits) return;
-    setBusy(true);
-    setFailed(null);
-    const result = await respond(dispute.tx_id, statement.trim());
-    setBusy(false);
-    if (result.ok) {
-      setActed('responded');
-      onActed();
-      return;
-    }
-    setFailed({failure: result.failure, action: 'respond'});
-  }
 
   const newRules = keepsNewerRules(dispute);
 
@@ -526,8 +541,9 @@ function DisputeAction({
             {copy.ruled}
           </Text>
           <Text variant="caption" color={theme.colors.textMuted}>
-            {newRules ? `${copy.appeal} ${copy.appealRules}` : copy.appeal}
+            {appealNote()}
           </Text>
+          <AppealCloses theme={theme} at={dispute.appeal_closes_at} />
           <Button
             variant="secondary"
             size="lg"
@@ -571,6 +587,15 @@ function DisputeAction({
 
   return main;
 
+  function appealNote() {
+    if (!newRules) {
+      return copy.appeal;
+    }
+    return dispute.appeal_closes_at === undefined
+      ? `${copy.appeal} ${copy.appealEndUnknown} ${copy.appealRules}`
+      : `${copy.appeal} ${copy.appealRules}`;
+  }
+
   function renderMain() {
     // Juror path.
     if (acted === 'ruled' || hasRuled) {
@@ -591,11 +616,22 @@ function DisputeAction({
             <Text variant="label" color={theme.colors.text}>
               {copy.called}
             </Text>
-            <Text variant="caption" color={theme.colors.textMuted}>
-              {newRules ? `${copy.rule} ${copy.votesHidden} ${copy.standing}` : copy.rule}
+            <Text variant="body" color={theme.colors.text}>
+              {dueLine === undefined ? copy.byLot : `${copy.byLot} ${dueLine}`}
             </Text>
+            <Text variant="caption" color={theme.colors.textMuted}>
+              {newRules
+                ? `${copy.rule} ${copy.votesHidden} ${copy.operatorSees}`
+                : `${copy.rule} ${copy.operatorSees}`}
+            </Text>
+            {wordsUnchecked && (
+              <Banner variant="warning" title={copy.wordsUnchecked.heading}>
+                {copy.wordsUnchecked.detail}
+              </Banner>
+            )}
             <RulingForm
               theme={theme}
+              newRules={newRules}
               verified={verified}
               busy={busy}
               pickLabel={copy.pickVerdict}
@@ -607,18 +643,26 @@ function DisputeAction({
     }
 
     if (dispute.resolution === 'awaiting_appeal') {
+      const dated = dispute.appeal_closes_at !== undefined;
       return (
         <>
           {banner}
           <Banner variant="info" title={copy.ruled}>
-            {newRules ? `${copy.canStillAppeal} ${copy.twoDaysToAppeal}` : copy.canStillAppeal}
+            {appealPassed
+              ? copy.appealPassed
+              : appealNotAsked
+                ? copy.noAppealForYou
+                : newRules && !dated
+                ? `${copy.canStillAppeal} ${copy.twoDaysToAppeal}`
+                : copy.canStillAppeal}
           </Banner>
+          {!appealPassed && <AppealCloses theme={theme} at={dispute.appeal_closes_at} />}
         </>
       );
     }
 
     // Counterparty response path.
-    if (acted === 'responded' || hasResponded) {
+    if (hasResponded) {
       return (
         <>
           {banner}
@@ -632,31 +676,13 @@ function DisputeAction({
       return (
         <>
           {banner}
-          <View style={{gap: theme.spacing.sm}}>
-            <Text variant="label" color={theme.colors.text}>
-              {copy.respond}
-            </Text>
-            <Text variant="caption" color={theme.colors.textMuted}>
-              {copy.respondHint}
-            </Text>
-            <Field
-              label={copy.responseLabel}
-              placeholder={copy.responsePlaceholder}
-              value={statement}
-              onChangeText={setStatement}
-              multiline
-              error={statementFits ? undefined : DISPUTE_TEXT_TOO_LONG}
-            />
-            <Button
-              variant="primary"
-              size="lg"
-              fullWidth
-              loading={busy}
-              disabled={statement.trim().length === 0 || !statementFits}
-              onPress={doRespond}>
-              {copy.fileResponse}
-            </Button>
-          </View>
+          <RespondForm
+            theme={theme}
+            txId={dispute.tx_id}
+            draft={draft}
+            onDraft={onDraft}
+            onActed={onActed}
+          />
         </>
       );
     }
@@ -676,6 +702,20 @@ function DisputeAction({
       </>
     );
   }
+}
+
+function AppealCloses({theme, at}: {theme: Theme; at: number | undefined}) {
+  if (at === undefined) {
+    return null;
+  }
+  return (
+    <View style={styles.metaRow}>
+      <Text variant="body" color={theme.colors.textSecondary}>
+        {copy.appealCloses}
+      </Text>
+      <Countdown until={at} color={theme.colors.text} expiredLabel={copy.closing} />
+    </View>
+  );
 }
 
 /**
@@ -783,6 +823,10 @@ function EscalationSection({
         <Banner variant="success" title={copy.ballotCast.heading}>
           {copy.ballotCast.detail}
         </Banner>
+      ) : esc.your_ballot !== undefined ? (
+        <Banner variant="success" title={copy.ballotCast.heading}>
+          {`${copy.youVoted[esc.your_ballot]} ${copy.ballotCast.detail}`}
+        </Banner>
       ) : isParty ? (
         <Banner variant="info" title={copy.recused.heading}>
           {copy.recused.detail}
@@ -793,10 +837,11 @@ function EscalationSection({
             {copy.ballot}
           </Text>
           <Text variant="caption" color={theme.colors.textMuted}>
-            {newRules ? `${copy.ballotHint} ${copy.standing}` : copy.ballotHint}
+            {copy.ballotHint}
           </Text>
           <RulingForm
             theme={theme}
+            newRules={newRules}
             verified={verified}
             busy={busy}
             pickLabel={copy.pickBallot}
@@ -806,107 +851,6 @@ function EscalationSection({
       )}
     </>
   );
-}
-
-/**
- * The payment, then the two choices, picked on one tap and cast on a second.
- * Nothing can be cast until the payment has been checked.
- */
-function RulingForm({
-  theme,
-  verified,
-  busy,
-  pickLabel,
-  onCast,
-}: {
-  theme: Theme;
-  verified: UseQueryResult<VerifiedProposal>;
-  busy: boolean;
-  pickLabel: string;
-  onCast: (v: VerifiedProposal, choice: Ruling) => void;
-}) {
-  const [choice, setChoice] = useState<Ruling | null>(null);
-  return (
-    <>
-      <DisputeSubject theme={theme} verified={verified} />
-      {!verified.isError && (
-        <>
-          {(['uphold', 'reject'] as const).map(option => (
-            <Button
-              key={option}
-              variant={choice === option ? 'primary' : 'secondary'}
-              size="md"
-              fullWidth
-              onPress={() => setChoice(option)}>
-              {CHOICE[option]}
-            </Button>
-          ))}
-          <Button
-            variant="primary"
-            size="lg"
-            fullWidth
-            loading={busy}
-            disabled={choice === null || verified.data === undefined}
-            onPress={() =>
-              verified.data !== undefined && choice !== null && onCast(verified.data, choice)
-            }>
-            {choice === null ? pickLabel : copy.cast(CHOICE[choice])}
-          </Button>
-        </>
-      )}
-    </>
-  );
-}
-
-function DisputeSubject({
-  theme,
-  verified,
-}: {
-  theme: Theme;
-  verified: UseQueryResult<VerifiedProposal>;
-}) {
-  if (verified.isError) {
-    return <UnverifiedRecordBanner error={verified.error} />;
-  }
-  const v = verified.data;
-  if (v === undefined) {
-    return (
-      <Card>
-        <Text variant="body" color={theme.colors.textSecondary}>
-          {copy.checkingPayment}
-        </Text>
-      </Card>
-    );
-  }
-  const [payer, payee] = paymentEnds(v);
-  const rows: [string, string][] = [
-    [copy.amount, formatCommons(Math.abs(v.amountCenti))],
-    [copy.payer, shortAddress(payer)],
-    [copy.payee, shortAddress(payee)],
-    [copy.forWhat, v.memo !== undefined && v.memo.length > 0 ? v.memo : '—'],
-  ];
-  return (
-    <Card style={{gap: theme.spacing.sm}}>
-      <Text variant="label" color={theme.colors.text}>
-        {copy.subject}
-      </Text>
-      {rows.map(([label, value]) => (
-        <View key={label} style={styles.metaRow}>
-          <Text variant="body" color={theme.colors.textSecondary}>
-            {label}
-          </Text>
-          <Text variant="body" color={theme.colors.text}>
-            {value}
-          </Text>
-        </View>
-      ))}
-    </Card>
-  );
-}
-
-/** Who pays and who is paid: a payment request runs from its receiver. */
-function paymentEnds(v: VerifiedProposal): [payer: string, payee: string] {
-  return v.amountCenti < 0 ? [v.receiver, v.sender] : [v.sender, v.receiver];
 }
 
 /** A sentence describing a terminal outcome, for the read-only banner. */
@@ -944,9 +888,10 @@ function escalationResultBanner(dispute: DisputeDetailData): {
   }
   const ruling = dispute.escalation?.reason === 'appeal' ? juryRuling(dispute) : null;
   if (ruling !== null) {
+    const lost = dispute.closed_at === undefined ? copy.appealLost : copy.appealStood;
     return ruling !== decision
       ? {variant: 'success', title: copy.appealWon}
-      : {variant: 'warning', title: copy.appealLost};
+      : {variant: 'warning', title: lost};
   }
   // No jury to overturn: name the outcome, and colour it the way the
   // transaction detail will read — voided vs. left to stand.
@@ -956,6 +901,7 @@ function escalationResultBanner(dispute: DisputeDetailData): {
 }
 
 const styles = StyleSheet.create({
+  hidden: {display: 'none'},
   badges: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center'},
   metaRow: {
     flexDirection: 'row',
@@ -963,5 +909,4 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  responseRow: {gap: 2},
 });

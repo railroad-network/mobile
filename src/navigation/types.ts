@@ -148,6 +148,7 @@ export type MainStackParamList = {
    * / rule).
    */
   DisputeDetail: {txId: string};
+  Cases: undefined;
   /** Every equivocation case the station knows (ADR-0025). */
   EquivocationCases: undefined;
   /**

@@ -5,6 +5,7 @@ import type {
   DisputeDetail,
   StationDisputeResolution,
 } from '../../network/StationClient';
+import type {VerifiedProposal} from '../../wallet/verifiedRecord';
 import type {Ruling} from './disputeCopy';
 
 /** True once the dispute has an outcome a resolve pass would enact as final. */
@@ -60,4 +61,9 @@ export function outcomeNow(
     return standing;
   }
   return standing === 'uphold' ? 'reject' : 'uphold';
+}
+
+/** Who pays and who is paid: a payment request runs from its receiver. */
+export function paymentEnds(v: VerifiedProposal): [payer: string, payee: string] {
+  return v.amountCenti < 0 ? [v.receiver, v.sender] : [v.sender, v.receiver];
 }

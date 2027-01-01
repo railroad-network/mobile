@@ -12,7 +12,7 @@
  * The activity list still folds in the local outbox and any local confirm/reject
  * decisions on top of the station's authoritative view — see {@link assembleActivity}.
  */
-import {useCallback, useSyncExternalStore} from 'react';
+import {useCallback, useRef, useSyncExternalStore} from 'react';
 import {useQuery, useQueryClient, type UseQueryResult} from '@tanstack/react-query';
 
 import type {ConnectivityLevel} from '../components';
@@ -33,6 +33,7 @@ import {
 } from '../network/useStation';
 import {
   StationClientError,
+  type MyCases,
   type DisputeDetail,
   type EquivocationCaseView,
   type StationCharter,
@@ -174,6 +175,15 @@ export const ledgerKeys = {
     ['ledger', 'equivocationCases', stationAddress] as const,
   equivocationCase: (stationAddress: string | null) =>
     ['ledger', 'equivocationCase', stationAddress] as const,
+};
+
+/**
+ * `my_cases` is kept apart from {@link ledgerKeys}: a station can be slow to
+ * answer it, and what waits for the ledger to be read again must not wait.
+ */
+export const caseKeys = {
+  root: ['cases'] as const,
+  list: (stationAddress: string | null) => ['cases', stationAddress] as const,
 };
 
 export function useIdentity(): UseQueryResult<Identity> {
@@ -424,10 +434,12 @@ function useSignedRecord<T>(
 }
 
 function isFinalRecordReadError(error: Error): boolean {
-  return (
-    error instanceof RecordUnverifiedError ||
-    (error instanceof StationClientError && error.kind === 'method-error')
-  );
+  return error instanceof RecordUnverifiedError || isMethodError(error);
+}
+
+/** Whether the station answered with a refusal, which asking again won't change. */
+function isMethodError(error: Error): boolean {
+  return error instanceof StationClientError && error.kind === 'method-error';
 }
 
 export function useVerifiedProposal(idHex: string): UseQueryResult<VerifiedProposal> {
@@ -610,6 +622,47 @@ export function useSignFoundingCharter(): (
   );
 }
 
+export function useMyCases(): {
+  data: MyCases | undefined;
+  error: Error | null;
+  isError: boolean;
+} {
+  const client = useStationClient();
+  const {wallet} = useWalletSession();
+  const station = client?.stationAddress ?? null;
+  const query = useQuery({
+    queryKey: [...caseKeys.list(station), wallet?.address],
+    enabled: client !== null && wallet !== null,
+    queryFn: (): Promise<MyCases> => client!.myCases(),
+    staleTime: 0,
+    retry: (failures, error) => !isMethodError(error) && failures < 3,
+  });
+  // Asking again clears the error of a read that never had an answer, which
+  // would then look like having no cases.
+  const unanswered = useRef<{station: string | null; error: Error}>(undefined);
+  const failure = query.error ?? query.failureReason;
+  if (query.data !== undefined) {
+    unanswered.current = undefined;
+  } else if (failure !== null) {
+    unanswered.current = {station, error: failure};
+  }
+  const kept =
+    query.data === undefined && unanswered.current?.station === station
+      ? unanswered.current.error
+      : null;
+  const error = query.error ?? kept;
+  return {data: query.data, error, isError: error !== null};
+}
+
+export function useRefreshCases(): () => void {
+  const queryClient = useQueryClient();
+  return useCallback(() => {
+    queryClient
+      .invalidateQueries({queryKey: caseKeys.root}, {cancelRefetch: false})
+      .catch(() => {});
+  }, [queryClient]);
+}
+
 /**
  * One dispute in full for the detail screen: the summary, both parties'
  * responses, the jury's tally and this member's own seat. Keyed by the disputed
@@ -617,8 +670,8 @@ export function useSignFoundingCharter(): (
  * when they return to it, and **polls** (every {@link DISPUTE_POLL_MS}) while it
  * is on screen so the panel and tally track the community acting in near-real
  * time. A dispute only exists while its transaction is frozen in `Disputed`, so
- * the query stays live until the station enacts the outcome (after which the read
- * errors, and the screen keeps what it last read).
+ * the query stays live until the station enacts the outcome. After that the two
+ * parties still read it, closed, and anyone else's read errors.
  */
 export function useDispute(txId: string): UseQueryResult<DisputeDetail> {
   const client = useStationClient();
@@ -820,7 +873,6 @@ export function useCastEscalationBallot(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      // The tally is counts only, so a refused repeat stays one.
       const result = await writeOnce({
         signer: wallet.address,
         station: client.stationAddress,
@@ -828,6 +880,8 @@ export function useCastEscalationBallot(): (
         choice: [uphold],
         sign: () => createSignedEscalationBallot(wallet, v.id, uphold, nowSecs()),
         submit: ballot => client.submitEscalationBallot(ballot.payloadBytes, ballot.signature),
+        heldDespiteRefusal: async () =>
+          (await client.dispute(v.id)).escalation?.your_ballot === (uphold ? 'uphold' : 'reject'),
       });
       if (!result.ok) {
         return result;

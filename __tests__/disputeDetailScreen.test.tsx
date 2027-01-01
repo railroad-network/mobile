@@ -12,6 +12,7 @@
  * juror is named, and a station of the older rules is not described by the newer.
  */
 import React from 'react';
+import {StyleSheet} from 'react-native';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 
@@ -20,7 +21,7 @@ import {DisputeDetail} from '../src/screens/main/DisputeDetail';
 import type {DisputeDetail as DisputeDetailData} from '../src/network/StationClient';
 import {RecordUnverifiedError, type VerifiedProposal} from '../src/wallet/verifiedRecord';
 import {asWriteError} from '../src/ledger/useLedger';
-import {StationClientError} from '../src/network/StationClient';
+import {StationClientError, type CaseCard} from '../src/network/StationClient';
 import {registerRrnCryptoFfi} from '../src/crypto/ffi';
 import {bytesToHex} from '../src/crypto/hex';
 
@@ -51,6 +52,12 @@ let mockVerified: {data?: VerifiedProposal; isError: boolean; error: unknown} = 
   isError: false,
   error: null,
 };
+let mockCases: {
+  data?: {cards: CaseCard[]; more: number};
+  error?: Error;
+  isError: boolean;
+};
+const mockRefreshCases = jest.fn();
 
 jest.mock('../src/ledger', () => ({
   ...jest.requireActual('../src/ledger'),
@@ -61,6 +68,12 @@ jest.mock('../src/ledger', () => ({
   useOpenEscalation: () => mockOpenEscalationFn,
   useCastEscalationBallot: () => mockCastBallotFn,
   useVerifiedProposal: () => mockVerified,
+  useMyCases: () => mockCases,
+  useRefreshCases: () => mockRefreshCases,
+}));
+
+jest.mock('../src/marketplace/useMarketplace', () => ({
+  useListingDetail: () => ({data: {title: 'Seasoned oak'}}),
 }));
 
 const metrics = {
@@ -175,9 +188,19 @@ async function renderDetail(): Promise<Renderer> {
 function textOf(node: Instance): string {
   return node.children.map(c => (typeof c === 'string' ? c : textOf(c))).join('');
 }
+/** Whether the node, or a view around it, is taken off the screen. */
+function hidden(node: Instance): boolean {
+  for (let n: Instance | null = node; n !== null; n = n.parent) {
+    if (StyleSheet.flatten(n.props.style)?.display === 'none') {
+      return true;
+    }
+  }
+  return false;
+}
 const hasText = (r: Renderer, text: string): boolean =>
-  r.root.findAll(n => (n.type as unknown as string) === 'Text' && textOf(n).includes(text))
-    .length > 0;
+  r.root.findAll(
+    n => (n.type as unknown as string) === 'Text' && textOf(n).includes(text) && !hidden(n),
+  ).length > 0;
 
 /** Finds a pressable by accessibility label and returns its (maybe-undefined) onPress. */
 function pressableByLabel(r: Renderer, label: string): {onPress?: () => void} {
@@ -217,6 +240,8 @@ beforeEach(() => {
   mockOpenEscalationFn.mockReset();
   mockCastBallotFn.mockReset();
   mockVerified = {data: verifiedRequest(), isError: false, error: null};
+  mockCases = {isError: false, data: {cards: [], more: 0}};
+  mockRefreshCases.mockReset();
 });
 
 /** An open escalation view, as the station's read surface returns it. */
@@ -761,8 +786,6 @@ test('a ruling stops being offered when the limit passes with the screen open', 
       sender: OTHER,
       receiver: JUROR2,
       raiser: OTHER,
-      resolution: 'awaiting_appeal',
-      tally: ruled(2, 0),
       window_ends_at: Math.floor(Date.now() / 1000) + 60,
       panel: [{juror: SELF, seated_at: 1, verdict: 'awaiting'}],
     });
@@ -779,4 +802,331 @@ test('a ruling stops being offered when the limit passes with the screen open', 
   } finally {
     jest.useRealTimers();
   }
+});
+
+const cardDue = (move_by: number, ends_at: number): CaseCard => ({
+  case_id: TX_ID,
+  kind: 'payment',
+  role: 'juror',
+  stage: 'jury',
+  your_move: 'rule',
+  move_by,
+  ends_at,
+  outcome: null,
+});
+
+const DUE = Math.floor(new Date(2027, 0, 1, 14, 30).getTime() / 1000);
+
+test('a juror is told they were drawn by lot, by when, and what each choice does', async () => {
+  mockDispute.data = jurorDetail();
+  mockVerified.data = verifiedRequest({receiver: JUROR2, listingId: 'cd'.repeat(32)});
+  mockCases = {isError: false, data: {cards: [cardDue(DUE, DUE + 86_400)], more: 0}};
+  const r = await renderDetail();
+
+  expect(hasText(r, 'You were chosen by lot to judge this contested payment.')).toBe(true);
+  expect(
+    hasText(r, 'Rule by Fri, Jan 1 at 14:30. After that someone else may be asked too.'),
+  ).toBe(true);
+  expect(hasText(r, '“\u2068Firewood delivery\u2069”')).toBe(true);
+  expect(hasText(r, '“\u2068Seasoned oak\u2069”')).toBe(true);
+  expect(hasText(r, 'No Commons move.')).toBe(true);
+  expect(hasText(r, '20.00 Commons go to the payee.')).toBe(true);
+  expect(hasText(r, 'Your ruling is final.')).toBe(true);
+  expect(hasText(r, 'Votes are hidden until the jury has ruled.')).toBe(true);
+  expect(hasText(r, 'The person who runs your station can see the votes.')).toBe(true);
+  expect(hasText(r, 'The payer has not answered.')).toBe(true);
+  expect(hasText(r, 'couldn’t be checked on this phone. Bear that in mind')).toBe(false);
+});
+
+test('once one more has been called, the date is the last one', async () => {
+  mockDispute.data = jurorDetail();
+  mockCases = {isError: false, data: {cards: [cardDue(DUE, DUE)], more: 0}};
+  const r = await renderDetail();
+  expect(
+    hasText(r, 'Rule by Fri, Jan 1 at 14:30. That is the last day a ruling can be given.'),
+  ).toBe(true);
+  expect(hasText(r, 'someone else may be asked')).toBe(false);
+});
+
+test('a juror is told before ruling that some words could not be checked', async () => {
+  mockDispute.data = {
+    ...jurorDetail(),
+    statements: [{body_hex: 'ff', signer_hex: '11', signature_hex: '22'}],
+  };
+  const r = await renderDetail();
+  expect(hasText(r, 'couldn’t be checked on this phone. Bear that in mind')).toBe(true);
+});
+
+test('a silent juror is not still to rule once an appeal vote is open', async () => {
+  mockDispute.data = detail({
+    sender: OTHER,
+    receiver: JUROR2,
+    resolution: 'escalation_pending',
+    tally: ruled(2, 0),
+    escalation: escalation({reason: 'appeal'}),
+    panel: [{juror: SELF, seated_at: 1, verdict: 'awaiting'}],
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'Did not rule')).toBe(true);
+  expect(hasText(r, 'Still to rule')).toBe(false);
+});
+
+test('a read that fails takes the old dispute off the screen', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockDispute.isError = true;
+  mockDispute.error = new StationClientError('method-error', 'no live dispute', -32602);
+  const r = await renderDetail();
+  expect(hasText(r, 'no open dispute for you')).toBe(true);
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+  expect(hasText(r, 'Ruled · appeal open')).toBe(false);
+});
+
+test('what was typed outlasts a read that fails and then works', async () => {
+  const r = await renderDetail();
+  await type(r, 'it was on the porch');
+  mockDispute.isError = true;
+  mockDispute.error = new StationClientError('unreachable', 'timeout');
+  await act(async () => r.update(element()));
+  expect(hasText(r, 'Respond to this dispute')).toBe(false);
+  mockDispute.isError = false;
+  await act(async () => r.update(element()));
+  const input = r.root.findAll(n => (n.type as unknown as string) === 'TextInput')[0];
+  expect(input.props.value).toBe('it was on the porch');
+});
+
+test('an appeal counts down to the instant the station gives', async () => {
+  const now = Math.floor(Date.now() / 1000);
+  mockDispute.data = detail({
+    resolution: 'awaiting_appeal',
+    tally: ruled(2, 0),
+    appeal_closes_at: now + 3 * 86_400 + 60,
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'Appeal closes in')).toBe(true);
+  expect(hasText(r, '3d')).toBe(true);
+  expect(hasText(r, 'doesn’t say when they end')).toBe(false);
+});
+
+test('no appeal is offered past that instant', async () => {
+  mockDispute.data = detail({
+    resolution: 'awaiting_appeal',
+    tally: ruled(2, 0),
+    appeal_closes_at: Math.floor(Date.now() / 1000) - 5,
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+  expect(hasText(r, 'The time to appeal has passed.')).toBe(true);
+});
+
+const closed = (overrides: Partial<DisputeDetailData> = {}) =>
+  detail({
+    closed_at: Math.floor(Date.now() / 1000) - 60,
+    eligible_pool_size: 1,
+    resolution: 'lapsed',
+    ...overrides,
+  });
+
+test('a closed case offers nothing and speaks in the past tense', async () => {
+  mockDispute.data = closed();
+  const r = await renderDetail();
+  expect(hasText(r, 'This case is closed')).toBe(true);
+  expect(hasText(r, 'The payment stood.')).toBe(true);
+  for (const absent of [
+    'Respond to this dispute',
+    'Ask the community',
+    'No jurors called yet.',
+    'Time left',
+    'will ',
+    'Payment stands',
+  ]) {
+    expect(hasText(r, absent)).toBe(false);
+  }
+});
+
+test('a closed, cancelled payment says so as done', async () => {
+  mockDispute.data = closed({resolution: 'upheld', tally: ruled(2, 0)});
+  const r = await renderDetail();
+  expect(hasText(r, 'The payment was cancelled.')).toBe(true);
+  expect(hasText(r, 'may have lost some standing')).toBe(true);
+  expect(hasText(r, 'will be cancelled')).toBe(false);
+});
+
+test('a closed case that went to a vote shows the count and no countdown', async () => {
+  mockDispute.data = closed({
+    resolution: 'escalation_rejected',
+    tally: ruled(2, 0),
+    escalation: escalation({uphold: 1, reject: 4, eligible: 6, your_ballot: 'reject'}),
+  });
+  const r = await renderDetail();
+  expect(hasText(r, '1 to cancel · 4 to let it stand · 6 could vote')).toBe(true);
+  expect(hasText(r, 'Appeal won')).toBe(true);
+  expect(hasText(r, 'You voted to let the payment stand.')).toBe(true);
+  expect(hasText(r, 'Vote closes in')).toBe(false);
+});
+
+test('a ballot already cast is shown, not offered again', async () => {
+  mockDispute.data = {...voterDetail(), escalation: escalation({your_ballot: 'uphold'})};
+  const r = await renderDetail();
+  expect(hasText(r, 'You voted to cancel the payment.')).toBe(true);
+  expect(pressableByLabel(r, 'Pick a ballot').onPress).toBeUndefined();
+  expect(hasText(r, 'Pick a ballot')).toBe(false);
+});
+
+test('too few voters is said in its own words', async () => {
+  mockOpenEscalationFn.mockResolvedValue(
+    answered('too few members could vote', 'dispute.too_few_voters'),
+  );
+  mockDispute.data = detail({eligible_pool_size: 1});
+  const r = await renderDetail();
+  await press(pressableByLabel(r, 'Ask the community').onPress);
+  expect(hasText(r, 'Too few members can vote yet to change anything.')).toBe(true);
+});
+
+const ruledCard = (your_move: CaseCard['your_move']): CaseCard => ({
+  case_id: TX_ID,
+  kind: 'payment',
+  role: 'payee',
+  stage: 'ruled',
+  your_move,
+  move_by: your_move === null ? null : DUE,
+  ends_at: DUE,
+  outcome: null,
+});
+
+test('an appeal is offered only where the station asks the member for one', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: false, data: {cards: [ruledCard(null)], more: 0}};
+  let r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+  expect(hasText(r, 'There is no appeal for you to make right now.')).toBe(true);
+  act(() => r.unmount());
+
+  mockCases = {isError: false, data: {cards: [ruledCard('appeal')], more: 0}};
+  r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(true);
+  expect(hasText(r, 'A dispute can go to the community only once.')).toBe(true);
+});
+
+test('a side asked to answer can, while a vote with no ruling behind it is open', async () => {
+  mockRespondFn.mockResolvedValue({ok: true});
+  mockDispute.data = detail({
+    resolution: 'escalation_pending',
+    escalation: escalation({reason: 'cannot_seat'}),
+  });
+  const r = await renderDetail();
+
+  await type(r, 'it was on the porch');
+  await press(pressableByLabel(r, 'File response').onPress);
+
+  expect(mockRespondFn).toHaveBeenCalledWith(TX_ID, 'it was on the porch');
+  expect(hasText(r, 'Response filed')).toBe(true);
+});
+
+test('what an unanswered ruling said outlasts a read that fails and then works', async () => {
+  mockCastVerdictFn.mockResolvedValue(
+    asWriteError(
+      Object.assign(new StationClientError('unreachable', 'timeout'), {writeAttempted: true}),
+    ),
+  );
+  mockDispute.data = jurorDetail();
+  const r = await renderDetail();
+  await press(pressableByLabel(r, 'Let the payment stand').onPress);
+  await press(pressableByLabel(r, 'Cast “Let the payment stand”').onPress);
+  expect(hasText(r, 'may have gone through')).toBe(true);
+
+  mockDispute.isError = true;
+  mockDispute.error = new StationClientError('unreachable', 'timeout');
+  await act(async () => r.update(element()));
+  expect(hasText(r, 'may have gone through')).toBe(false);
+  mockDispute.isError = false;
+  await act(async () => r.update(element()));
+  expect(hasText(r, 'may have gone through')).toBe(true);
+});
+
+test('a juror the jury ruled without is offered no ruling that could change nothing', async () => {
+  mockDispute.data = detail({
+    sender: OTHER,
+    receiver: JUROR2,
+    resolution: 'awaiting_appeal',
+    tally: ruled(2, 0),
+    panel: [{juror: SELF, seated_at: 1, verdict: 'awaiting'}],
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'Pick a verdict')).toBe(false);
+  expect(hasText(r, 'Commons go to the payee')).toBe(false);
+  expect(hasText(r, 'Did not rule')).toBe(true);
+});
+
+test('a closed case that lost its appeal says the ruling stood', async () => {
+  mockDispute.data = closed({
+    resolution: 'escalation_rejected',
+    tally: ruled(0, 2),
+    escalation: escalation({uphold: 1, reject: 4, eligible: 6}),
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'Appeal lost — the jury’s ruling stood')).toBe(true);
+});
+
+test('a card from before the ruling offers no appeal, and the cases are read again', async () => {
+  const behind = {...ruledCard(null), stage: 'jury' as const};
+  mockCases = {isError: false, data: {cards: [behind], more: 0}};
+  const r = await renderDetail();
+  mockRefreshCases.mockClear();
+
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  await act(async () => r.update(element()));
+
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+  expect(hasText(r, 'There is no appeal for you')).toBe(false);
+  expect(mockRefreshCases).toHaveBeenCalled();
+});
+
+test('no appeal is offered before the cases are first read', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: false};
+  const r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+});
+
+test('only a station that lists no cases leaves the appeal to the screen', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: true, error: new StationClientError('unreachable', 'timeout')};
+  let r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+  act(() => r.unmount());
+
+  mockCases = {isError: true, error: new StationClientError('method-error', 'no', -32601)};
+  r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(true);
+});
+
+test('a later failed read of the cases does not bring back an appeal not asked for', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: true, data: {cards: [ruledCard(null)], more: 0}};
+  const r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+});
+
+test('an answer asked for during a vote is for the community, not a jury', async () => {
+  const voting = {
+    resolution: 'escalation_pending' as const,
+    escalation: escalation({reason: 'cannot_seat'}),
+  };
+  mockDispute.data = detail(voting);
+  mockRespondFn.mockImplementation(async () => {
+    mockDispute.data = detail({
+      ...voting,
+      responses: [{responder: SELF, statement: 'it was on the porch', responded_at: 1}],
+    });
+    return {ok: true};
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'Give the community your side.')).toBe(true);
+
+  await type(r, 'it was on the porch');
+  await press(pressableByLabel(r, 'File response').onPress);
+  await act(async () => r.update(element()));
+
+  expect(hasText(r, 'on the record for the voters to read')).toBe(true);
+  expect(hasText(r, 'for the jury to weigh')).toBe(false);
 });
