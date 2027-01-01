@@ -311,7 +311,7 @@ const TITLES = [
 test.each([
   ['counts', 'This vouch counts', 'It counts toward their standing.'],
   ['waiting', 'This vouch doesn’t count yet', 'You don’t need to vouch again.'],
-  ['not_enrolled', 'This vouch isn’t counting', 'vouch for that person’s new address'],
+  ['not_enrolled', 'This vouch isn’t counting', 'Vouch for that person’s new address'],
   ['never', 'This vouch never counts', 'removing a member voids the vouches made before it'],
 ])('after vouching the member is told the effect: %s', async (effect, title, detail) => {
   mockSubmitVouch.mockResolvedValue({ok: true, vouchId: 'ab', community: 'c', effect});

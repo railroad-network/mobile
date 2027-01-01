@@ -16,13 +16,13 @@ const EFFECTS: Record<StationVouchEffect, EffectWords> = {
     short: 'Waiting to count',
     title: 'This vouch doesn’t count yet',
     detail:
-      'It starts by itself once you are vouched for and your standing reaches 2.0. If both are true already, it starts with your next settled payment or vouch. You don’t need to vouch again.',
+      'It starts by itself once your standing reaches 2.0. Unless you’re a founder, an established member has to vouch for you first. If you’re there already, it starts with your next settled payment or vouch. You don’t need to vouch again.',
   },
   not_enrolled: {
-    short: 'Doesn’t count',
-    title: 'This vouch doesn’t count',
+    short: 'Not counting',
+    title: 'This vouch isn’t counting',
     detail:
-      'One of you wasn’t enrolled when you vouched, or isn’t now. Ask whoever runs your station to enrol you both, then vouch again.',
+      'If one of you wasn’t enrolled when you vouched, it never will: ask whoever runs your station to enrol them, then vouch again. If a key has been retired since, don’t bring it back for this. Vouch for that person’s new address.',
   },
   never: {
     short: 'Never counts',
