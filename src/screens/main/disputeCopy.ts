@@ -21,6 +21,12 @@ export const SEAT_BADGE: Record<StationJurorVerdict, {label: string; variant: Ba
   awaiting: {label: 'Still to rule', variant: 'neutral'},
 };
 
+/** An awaited seat the station will no longer take a ruling from. */
+export const DID_NOT_RULE: {label: string; variant: BadgeVariant} = {
+  label: 'Did not rule',
+  variant: 'neutral',
+};
+
 const CANCELLED = {label: 'Payment cancelled', variant: 'danger'} as const;
 const STANDS = {label: 'Payment stands', variant: 'success'} as const;
 
@@ -28,7 +34,7 @@ export const RESOLUTION_BADGE: Record<
   StationDisputeResolution,
   {label: string; variant: BadgeVariant}
 > = {
-  pending: {label: 'With the jury', variant: 'warning'},
+  pending: {label: 'Awaiting a ruling', variant: 'warning'},
   awaiting_appeal: {label: 'Ruled · appeal open', variant: 'warning'},
   upheld: CANCELLED,
   rejected: STANDS,
@@ -122,7 +128,7 @@ export const disputeCopy = {
   responsePlaceholder: 'What happened, from your side…',
   fileResponse: 'File response',
 
-  withJury: 'Now with the jury',
+  waiting: 'Waiting for a ruling',
   bothSides: 'Both sides are on the record. A jury of three is weighing the dispute.',
   whenDrawn:
     'The jury is drawn once the other side answers, or two days after the dispute was raised. If two jurors don’t agree in time, the payment stands.',

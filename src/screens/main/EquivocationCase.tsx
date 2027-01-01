@@ -50,6 +50,7 @@ import {
   BASIS_LABEL,
   equivocationCopy as copy,
   evidenceKindLabel,
+  NOT_VOTED,
   RESOLUTION_BADGE,
   SEAT_BADGE,
 } from './equivocationDisplay';
@@ -270,6 +271,12 @@ function Panel({
 }) {
   // A station of the older rules sends the whole jury. No other juror is named.
   const seat = view.panel.find(s => s.juror === ownAddress);
+  const seatBadge =
+    seat === undefined
+      ? undefined
+      : seat.verdict === 'awaiting' && view.resolution !== 'pending'
+        ? NOT_VOTED
+        : SEAT_BADGE[seat.verdict];
   return (
     <>
       <Card style={{gap: theme.spacing.sm}}>
@@ -281,13 +288,13 @@ function Panel({
             ? copy.noJurors
             : copy.othersNotShown}
         </Text>
-        {seat !== undefined && (
+        {seatBadge !== undefined && (
           <View style={styles.metaRow}>
             <Text variant="body" color={theme.colors.text}>
               You
             </Text>
-            <Badge variant={SEAT_BADGE[seat.verdict].variant} size="sm">
-              {SEAT_BADGE[seat.verdict].label}
+            <Badge variant={seatBadge.variant} size="sm">
+              {seatBadge.label}
             </Badge>
           </View>
         )}

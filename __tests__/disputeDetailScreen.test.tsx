@@ -323,7 +323,7 @@ test('a duplicate verdict is surfaced in plain language', async () => {
 test('the raiser is read-only — no response, no verdict', async () => {
   mockDispute.data = detail({sender: SELF, receiver: OTHER, raiser: SELF});
   const r = await renderDetail();
-  expect(hasText(r, 'Now with the jury')).toBe(true);
+  expect(hasText(r, 'Waiting for a ruling')).toBe(true);
   expect(hasText(r, 'Respond to this dispute')).toBe(false);
   expect(hasText(r, 'You’ve been called to this jury')).toBe(false);
 });
@@ -617,7 +617,7 @@ test('asking the community says what it cannot do', async () => {
   expect(
     hasText(r, 'It can’t cancel the payment unless at least two vote to.'),
   ).toBe(true);
-  expect(hasText(r, 'Now with the jury')).toBe(false);
+  expect(hasText(r, 'Waiting for a ruling')).toBe(false);
 });
 
 test('a cancelled payment names who may lose standing', async () => {
@@ -728,4 +728,28 @@ test('a response past 2,048 bytes is stopped at the field', async () => {
 
   expect(hasText(r, 'Your text is too long. Shorten it and send it again.')).toBe(true);
   expect(pressableByLabel(r, 'File response').onPress).toBeUndefined();
+});
+
+test('a dispute just raised is not said to be with a jury nobody has drawn', async () => {
+  mockDispute.data = detail({sender: SELF, receiver: OTHER, raiser: SELF});
+  const r = await renderDetail();
+  expect(hasText(r, 'Waiting for a ruling')).toBe(true);
+  expect(hasText(r, 'Now with the jury')).toBe(false);
+  expect(hasText(r, 'With the jury')).toBe(false);
+});
+
+test('a juror past the jury’s limit is not offered a ruling', async () => {
+  mockDispute.data = detail({
+    sender: OTHER,
+    receiver: JUROR2,
+    raiser: OTHER,
+    resolution: 'awaiting_appeal',
+    tally: ruled(2, 0),
+    window_ends_at: Math.floor(Date.now() / 1000) - 60,
+    panel: [{juror: SELF, seated_at: 1, verdict: 'awaiting'}],
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'You’ve been called to this jury')).toBe(false);
+  expect(hasText(r, 'Did not rule')).toBe(true);
+  expect(hasText(r, 'Still to rule')).toBe(false);
 });

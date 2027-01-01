@@ -37,7 +37,8 @@ const BY_REASON: Record<string, string> = {
   'ledger.already_responded': 'You’ve already responded to this dispute.',
   'dispute.not_disputed':
     'There’s no open dispute here for you. It may be over, or your part in it may have ended.',
-  'dispute.not_seated': 'You haven’t been called to this case.',
+  'dispute.not_seated':
+    'You haven’t been called to this case, or its jury is already complete.',
   'dispute.already_voted': 'You’ve already voted.',
   'dispute.not_escalatable': 'This dispute can’t be escalated right now.',
   'dispute.already_escalated':

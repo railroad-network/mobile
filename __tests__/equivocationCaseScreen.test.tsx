@@ -300,7 +300,7 @@ test('the subject sees no ballot or re-seat button', async () => {
 test("the station's refusals read as plain language", async () => {
   const cases: [string | undefined, string][] = [
     ['dispute.already_voted', 'You’ve already voted.'],
-    ['dispute.not_seated', 'You haven’t been called to this case.'],
+    ['dispute.not_seated', 'You haven’t been called to this case, or its jury is already complete.'],
     ['dispute.window_closed', 'The time for this has passed.'],
     [undefined, 'Couldn’t cast your ballot. Your station refused it.'],
   ];
@@ -419,4 +419,26 @@ test('a replica says it only shows records', async () => {
   expect(hasText(r, 'This station only shows records, so it can’t show this.')).toBe(true);
   expect(hasText(r, PRIVATE)).toBe(false);
   expect(hasText(r, 'This couldn’t be checked')).toBe(false);
+});
+
+test('a seat nobody voted from is not still awaited once the round is over', async () => {
+  for (const resolution of ['confirmed', 'lapsed'] as const) {
+    mockView.data = view({
+      resolution,
+      panel: [{juror: SELF, seated_at: 1, verdict: 'awaiting'}],
+      votes_hidden: true,
+    });
+    const r = await render();
+    expect(hasText(r, 'Did not vote')).toBe(true);
+    expect(hasText(r, 'Awaiting')).toBe(false);
+    act(() => r.unmount());
+    current = undefined;
+  }
+});
+
+test('the private evidence names only the latest round’s jurors as readers', async () => {
+  mockView.data = view({panel: [], votes_hidden: true});
+  mockVerified = {isError: true, error: refused(), refetch: jest.fn()};
+  const r = await render();
+  expect(hasText(r, 'the jurors of its latest round')).toBe(true);
 });

@@ -66,6 +66,7 @@ import type {
 import type {MainStackScreenProps} from '../../navigation/types';
 import {
   CHOICE,
+  DID_NOT_RULE,
   disputeCopy as copy,
   RESOLUTION_BADGE,
   SEAT_BADGE,
@@ -139,6 +140,10 @@ function DisputeBody({
     ownAddress !== undefined && dispute.responses.some(r => r.responder === ownAddress);
   const seat = dispute.panel.find(p => p.juror === ownAddress);
   const terminal = isTerminal(dispute.resolution);
+  // A called juror keeps the seat, but the station takes no ruling after the
+  // jury's limit (ADR-0043 §5), even while an appeal runs past it.
+  const mayRule =
+    seat?.verdict === 'awaiting' && !terminal && Date.now() / 1000 <= dispute.window_ends_at;
   const verified = useVerifiedProposal(dispute.tx_id);
 
   const res = RESOLUTION_BADGE[dispute.resolution];
@@ -178,7 +183,7 @@ function DisputeBody({
 
       <Statements theme={theme} dispute={dispute} verified={verified} ownAddress={ownAddress} />
 
-      <Jury theme={theme} dispute={dispute} seat={seat} />
+      <Jury theme={theme} dispute={dispute} seat={seat} mayRule={mayRule} />
 
       {/* The reply dates the jury's limit only. An appeal can run past it, and
           a vote shows its own. */}
@@ -210,7 +215,7 @@ function DisputeBody({
           verified={verified}
           isCounterparty={isCounterparty}
           hasResponded={hasResponded}
-          canRule={seat !== undefined && seat.verdict === 'awaiting'}
+          canRule={mayRule}
           hasRuled={seat !== undefined && seat.verdict !== 'awaiting'}
           canAppeal={canAppeal}
           canEscalate={canEscalate}
@@ -312,12 +317,20 @@ function Jury({
   theme,
   dispute,
   seat,
+  mayRule,
 }: {
   theme: Theme;
   dispute: DisputeDetailData;
   seat: PanelSeatView | undefined;
+  mayRule: boolean;
 }) {
   const {tally, resolution} = dispute;
+  const seatBadge =
+    seat === undefined
+      ? undefined
+      : seat.verdict === 'awaiting' && !mayRule
+        ? DID_NOT_RULE
+        : SEAT_BADGE[seat.verdict];
 
   function summary(): string {
     if (dispute.escalation?.reason === 'cannot_seat') {
@@ -343,13 +356,13 @@ function Jury({
       <Text variant="body" color={theme.colors.textSecondary}>
         {summary()}
       </Text>
-      {seat !== undefined && (
+      {seatBadge !== undefined && (
         <View style={styles.metaRow}>
           <Text variant="body" color={theme.colors.text}>
             {copy.you}
           </Text>
-          <Badge variant={SEAT_BADGE[seat.verdict].variant} size="sm">
-            {SEAT_BADGE[seat.verdict].label}
+          <Badge variant={seatBadge.variant} size="sm">
+            {seatBadge.label}
           </Badge>
         </View>
       )}
@@ -632,7 +645,7 @@ function DisputeAction({
     return (
       <>
         {banner}
-        <Banner variant="info" title={copy.withJury}>
+        <Banner variant="info" title={copy.waiting}>
           {answered ? copy.bothSides : newRules ? copy.whenDrawn : copy.beingDrawn}
         </Banner>
       </>

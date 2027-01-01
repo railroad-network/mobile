@@ -84,7 +84,10 @@ function CaseRow({
 }) {
   const [pressed, setPressed] = useState(false);
   const resolution = RESOLUTION_BADGE[view.resolution];
-  const awaitingYou = view.panel.some(s => s.juror === ownAddress && s.verdict === 'awaiting');
+  // A silent juror keeps the seat after the round is over (ADR-0043).
+  const awaitingYou =
+    view.resolution === 'pending' &&
+    view.panel.some(s => s.juror === ownAddress && s.verdict === 'awaiting');
   return (
     <Pressable
       onPress={onPress}

@@ -91,7 +91,8 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   'ledger.too_many_certificates': 'general',
   'dispute.not_disputed':
     'There’s no open dispute here for you. It may be over, or your part in it may have ended.',
-  'dispute.not_seated': 'You haven’t been called to this case.',
+  'dispute.not_seated':
+    'You haven’t been called to this case, or its jury is already complete.',
   'dispute.window_closed': 'The time for this has passed.',
   'dispute.already_voted': 'You’ve already voted.',
   'dispute.not_escalatable': 'This dispute can’t be escalated right now.',

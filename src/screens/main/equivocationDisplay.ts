@@ -14,7 +14,7 @@ export const equivocationCopy = {
   private: {
     heading: 'The evidence is private',
     detail:
-      'Only the accused, the members who were to be paid and the jurors called to this case can read it, so your phone hasn’t checked it. Who it names and on what basis are your station’s word.',
+      'Only the accused, the members who were to be paid and the jurors of its latest round can read it, so your phone hasn’t checked it. Who it names and on what basis are your station’s word.',
   },
   accused: 'Accused member',
   basis: 'Basis',
@@ -45,6 +45,12 @@ export const SEAT_BADGE: Record<EquivocationSeatVerdict, {label: string; variant
   overturn: {label: 'Overturn', variant: 'success'},
   confirm: {label: 'Confirm', variant: 'danger'},
   awaiting: {label: 'Awaiting', variant: 'neutral'},
+};
+
+/** An awaited seat once its round is over. */
+export const NOT_VOTED: {label: string; variant: BadgeVariant} = {
+  label: 'Did not vote',
+  variant: 'neutral',
 };
 
 const EVIDENCE_KIND_LABEL: Record<string, string> = {
