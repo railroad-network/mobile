@@ -35,7 +35,10 @@ export function outboxCount(): number {
   return entries.length;
 }
 
-/** Empties the outbox (test hook; also used by a future factory reset). */
-export function clearOutbox(): void {
-  entries = [];
+/** Empties the outbox, or only what was sent through `stationAddress`. */
+export function clearOutbox(stationAddress?: string): void {
+  entries =
+    stationAddress === undefined
+      ? []
+      : entries.filter(e => e.stationAddress !== stationAddress);
 }

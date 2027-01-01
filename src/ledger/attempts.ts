@@ -65,8 +65,8 @@ export type PayResult =
 
 const unansweredByStation = new Map<string, Payment>();
 const unansweredByProposal = new Map<string, Confirmation>();
-/** Payments the station turned out to hold, whichever screen found out: id to signer. */
-const arrived = new Map<string, string>();
+/** Payments the station turned out to hold, whichever screen found out, by id. */
+const arrived = new Map<string, {signer: string; stationAddress: string}>();
 const sendingByStation = new Map<
   string,
   {signer: string; requestKey: string; result: Promise<PayResult>}
@@ -74,6 +74,7 @@ const sendingByStation = new Map<
 
 export interface UnseenPayment {
   signer: string;
+  stationAddress: string;
   row: Transaction;
 }
 
@@ -226,7 +227,7 @@ export function payOnce(
 async function settleAndSubmit(
   client: StationClient,
   wallet: Wallet,
-  {receiverAddress, amountCenti, memo, listingIdHex}: PaymentRequest,
+  {receiverAddress, amountCenti, memo, listingIdHex, checking}: PaymentRequest,
   requestKey: string,
   onHeld: (row: Transaction) => Promise<void>,
 ): Promise<PayResult> {
@@ -234,15 +235,30 @@ async function settleAndSubmit(
   const dropped = watchForDrop(wallet.address);
   const screenGone = watchForLock();
   const held = async ({signer, row}: Payment) => {
-    arrived.set(row.id, signer);
+    arrived.set(row.id, {signer, stationAddress: key});
     if (screenGone()) {
-      setUnseen([...unseen, {signer, row}]);
+      setUnseen([...unseen, {signer, stationAddress: key, row}]);
     }
     await onHeld(row);
   };
   const now = Math.floor(Date.now() / 1000);
   let payment = unansweredByStation.get(key);
   const samePayment = payment?.requestKey === requestKey && now < (payment.row.expiresAt ?? 0);
+
+  if (checking !== undefined && payment?.row.id !== checking.id) {
+    let holds: boolean;
+    try {
+      holds = await holdsProposal(client, checking.id);
+    } catch (e) {
+      return {ok: false, failure: recordFailure('earlier-unknown', e), unanswered: checking};
+    }
+    if (dropped()) {
+      return signerGone('not-sent');
+    }
+    if (holds) {
+      return {ok: true, id: checking.id, repeat: true};
+    }
+  }
 
   if (payment !== undefined && !samePayment) {
     let reached: boolean;
@@ -579,6 +595,7 @@ export function clearAttempts(staying?: string): void {
     sendingByStation,
     unanswered,
     writing,
+    arrived,
   ];
   for (const held of bySigner) {
     for (const [key, entry] of held) {
@@ -587,10 +604,33 @@ export function clearAttempts(staying?: string): void {
       }
     }
   }
-  for (const [id, signer] of arrived) {
-    if (signer !== staying) {
+  setUnseen(unseen.filter(payment => payment.signer === staying));
+}
+
+/**
+ * For a restored station, which may hold them no longer. Unanswered payments
+ * stay: the station may still take them, and signing another could pay twice.
+ */
+export function forgetArrived(stationAddress: string): void {
+  for (const [id, payment] of arrived) {
+    if (payment.stationAddress === stationAddress) {
       arrived.delete(id);
     }
   }
-  setUnseen(unseen.filter(payment => payment.signer === staying));
+}
+
+/**
+ * Withdraws each notice of arrival that its station no longer bears out. A notice
+ * tells the member not to send again, so one the station cannot be asked about
+ * stays.
+ */
+export async function recheckUnseenPayments(client: StationClient): Promise<void> {
+  for (const {stationAddress, row} of unseen) {
+    if (stationAddress !== client.stationAddress) {
+      continue;
+    }
+    if (!(await holdsProposal(client, row.id))) {
+      setUnseen(unseen.filter(payment => payment.row.id !== row.id));
+    }
+  }
 }

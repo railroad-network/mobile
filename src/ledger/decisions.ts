@@ -43,6 +43,15 @@ export function clearDecisions(): void {
   decisions.clear();
 }
 
+/** Forgets confirmations. A rejection never left the phone, so it stays. */
+export function clearConfirmedDecisions(): void {
+  for (const [id, decision] of decisions) {
+    if (decision.state === 'confirmed') {
+      decisions.delete(id);
+    }
+  }
+}
+
 /** Returns `txs` with any locally-recorded decisions folded in. */
 export function applyDecisions(txs: Transaction[]): Transaction[] {
   if (decisions.size === 0) {
