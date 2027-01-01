@@ -15,7 +15,12 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {Inquiry} from '../src/screens/main/Inquiry';
 import {ThemeProvider} from '../src/theme';
-import type {StationContractRow, StationInquiryThread} from '../src/network/StationClient';
+import type {
+  StationContractRow,
+  StationInquiryThread,
+  StationListingDetail,
+  StationReputationBand,
+} from '../src/network/StationClient';
 import {asWriteError} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
 
@@ -59,6 +64,8 @@ const mockCreateContract = jest.fn(
   }) => ({ok: true, contractId: 'c1'}) as const,
 );
 const mockMyContracts: {data: StationContractRow[]} = {data: []};
+let mockListing: {data?: Partial<StationListingDetail>; isError: boolean} = {isError: false};
+let mockBand: {data?: Partial<StationReputationBand>; isError: boolean} = {isError: false};
 jest.mock('../src/marketplace', () => ({
   ...jest.requireActual('../src/marketplace'),
   useInquiryThread: () => mockThread,
@@ -66,6 +73,8 @@ jest.mock('../src/marketplace', () => ({
   useCloseInquiry: () => mockClose,
   useCreateContract: () => mockCreateContract,
   useMyContracts: () => mockMyContracts,
+  useListingDetail: () => mockListing,
+  useReputationBand: () => mockBand,
 }));
 
 const BUYER = 'rrn1qbuyeraaaaaaaaaaaaaaaaaaaaaaaa';
@@ -207,6 +216,8 @@ beforeEach(() => {
   mockSession.wallet = {address: BUYER};
   mockActivity.data = [];
   mockMyContracts.data = [];
+  mockListing = {isError: false};
+  mockBand = {isError: false};
 });
 
 /** A weekly recurring block, as the station carries it on an agreed thread. */
@@ -598,4 +609,81 @@ test.each([
   const r = await render();
   expect(hasText(r, says)).toBe(true);
   expect(hasText(r, 'isn’t yours to see')).toBe(says === 'isn’t yours to see');
+});
+
+/** A fixed-price thread opened when the listing said 5.00. */
+const fixedAtFive = () =>
+  thread({listed_amount_centi: 500, negotiable: false, initial_offer_centi: undefined, messages: []});
+const listingSays = (amount_centi: number, over: Partial<StationListingDetail> = {}) => ({
+  isError: false,
+  data: {state: 'active' as const, amount_centi, ...over},
+});
+const ADVICE = 'Withdraw and ask again to get it.';
+
+test('a buyer is told that the listing now says less', async () => {
+  mockThread.data = fixedAtFive();
+  mockListing = listingSays(400);
+  const r = await render();
+  expect(hasText(r, `This listing now says 4.00. ${ADVICE}`)).toBe(true);
+});
+
+test.each([
+  ['says the same', listingSays(500)],
+  ['says more', listingSays(600)],
+  ['is closed', listingSays(400, {state: 'closed'})],
+  ['could not be read again', {...listingSays(400), isError: true}],
+])('nothing is said when the listing %s', async (_, listing) => {
+  mockThread.data = fixedAtFive();
+  mockListing = listing;
+  const r = await render();
+  expect(hasText(r, 'This listing now says')).toBe(false);
+});
+
+test('a buyer whose own offer is lower still is not told to ask again', async () => {
+  mockThread.data = thread({listed_amount_centi: 500, initial_offer_centi: 300, messages: []});
+  mockListing = listingSays(400);
+  const r = await render();
+  expect(hasText(r, 'This listing now says')).toBe(false);
+});
+
+test('a buyer who could not ask again is not told to withdraw', async () => {
+  mockThread.data = fixedAtFive();
+  mockListing = listingSays(400, {viewer_eligible: {eligible: false, unmet: 'too low'}});
+  const r = await render();
+  expect(hasText(r, 'This listing now says 4.00')).toBe(true);
+  expect(hasText(r, ADVICE)).toBe(false);
+});
+
+test('the provider is shown the buyer’s standing beside Accept', async () => {
+  mockSession.wallet = {address: PROVIDER};
+  mockThread.data = thread({messages: []});
+  mockBand = {isError: false, data: {band: 'Trusted'}};
+  const r = await render();
+  expect(hasText(r, 'The buyer’s standing now')).toBe(true);
+  expect(hasText(r, 'Trusted')).toBe(true);
+});
+
+test('a standing that cannot be read is said, and Accept stays', async () => {
+  mockSession.wallet = {address: PROVIDER};
+  mockThread.data = thread({messages: []});
+  mockBand = {isError: true, data: {band: 'Trusted'}};
+  const r = await render();
+  expect(hasText(r, 'Couldn’t read the buyer’s standing.')).toBe(true);
+  expect(hasText(r, 'Trusted')).toBe(false);
+  expect(findButton(r, 'Accept 40.00')).toBeDefined();
+});
+
+test.each([
+  [500, true],
+  [0, false],
+])('the set-up card names an early-exit fee of %i', async (fee, named) => {
+  mockThread.data = thread({
+    state: 'closed',
+    outcome: 'agreed',
+    final_price_centi: 4300,
+    listing_recurring: {...recurring, early_termination_penalty_centi: fee},
+  });
+  const r = await render();
+  expect(hasText(r, 'If you end it early, you pay the provider a 5.00 early-exit fee.')).toBe(named);
+  expect(hasText(r, 'early-exit fee')).toBe(named);
 });
