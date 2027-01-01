@@ -21,4 +21,17 @@ buildscript {
     }
 }
 
+// notifee asks for app.notifee:core at any version (`+`) and ships the one it
+// means inside its package. No other repository may answer for that group.
+allprojects {
+    repositories {
+        exclusiveContent {
+            forRepository {
+                maven { url = uri("$rootDir/../node_modules/@notifee/react-native/android/libs") }
+            }
+            filter { includeGroup("app.notifee") }
+        }
+    }
+}
+
 apply plugin: "com.facebook.react.rootproject"
