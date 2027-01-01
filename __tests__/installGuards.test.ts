@@ -2,11 +2,9 @@
  * @format
  * @jest-environment node
  */
-// What `.yarnrc.yml` refuses, shown by running the repository's own Yarn with
-// that file against a registry and a git host that live inside this test.
 /// <reference types="node" />
-import { execFile, execFileSync } from 'child_process';
-import { createHash } from 'crypto';
+import {execFile, execFileSync} from 'child_process';
+import {createHash} from 'crypto';
 import {
   existsSync,
   mkdirSync,
@@ -15,10 +13,10 @@ import {
   rmSync,
   writeFileSync,
 } from 'fs';
-import { createServer, type Server } from 'http';
-import type { AddressInfo } from 'net';
-import { tmpdir } from 'os';
-import { dirname, join } from 'path';
+import {createServer, type Server} from 'http';
+import type {AddressInfo} from 'net';
+import {tmpdir} from 'os';
+import {dirname, join} from 'path';
 
 const ROOT = join(__dirname, '..');
 const RC = readFileSync(join(ROOT, '.yarnrc.yml'), 'utf8');
@@ -35,9 +33,9 @@ type Release = {
 };
 
 const RELEASES: Release[] = [
-  { name: 'settled', version: '1.0.0' },
-  { name: 'settled', version: '1.1.0', published: MINUTES_AGO },
-  { name: 'impostor', version: '1.0.0' },
+  {name: 'settled', version: '1.0.0'},
+  {name: 'settled', version: '1.1.0', published: MINUTES_AGO},
+  {name: 'impostor', version: '1.0.0'},
   {
     name: 'scripted',
     version: '1.0.0',
@@ -54,25 +52,25 @@ let registry: string;
 const requests: string[] = [];
 const tarballs = new Map<string, Buffer>();
 
-function pack({ name, version, scripts }: Release): Buffer {
+function pack({name, version, scripts}: Release): Buffer {
   const dir = mkdtempSync(join(sandbox, 'pack-'));
   mkdirSync(join(dir, 'package'));
   writeFileSync(
     join(dir, 'package', 'package.json'),
-    JSON.stringify({ name, version, scripts }),
+    JSON.stringify({name, version, scripts}),
   );
-  execFileSync('tar', ['-czf', 'out.tgz', 'package'], { cwd: dir });
+  execFileSync('tar', ['-czf', 'out.tgz', 'package'], {cwd: dir});
   return readFileSync(join(dir, 'out.tgz'));
 }
 
-const tarballPath = ({ name, version }: Release) =>
+const tarballPath = ({name, version}: Release) =>
   `/${name}/-/${name}-${version}.tgz`;
 
 function packument(name: string) {
   const releases = RELEASES.filter(r => r.name === name);
   return {
     name,
-    'dist-tags': { latest: releases[releases.length - 1].version },
+    'dist-tags': {latest: releases[releases.length - 1].version},
     time: Object.fromEntries(
       releases.map(r => [r.version, r.published ?? LAST_YEAR]),
     ),
@@ -118,15 +116,14 @@ beforeAll(async () => {
 
 afterAll(() => {
   server.close();
-  rmSync(sandbox, { recursive: true, force: true });
+  rmSync(sandbox, {recursive: true, force: true});
 });
 
-/** A project that has this repository's `.yarnrc.yml` and no packages yet. */
 function project(dependencies: Record<string, string>): string {
   const dir = mkdtempSync(join(sandbox, 'project-'));
   writeFileSync(
     join(dir, 'package.json'),
-    JSON.stringify({ name: 'probe', private: true, dependencies }),
+    JSON.stringify({name: 'probe', private: true, dependencies}),
   );
   writeFileSync(
     join(dir, '.yarnrc.yml'),
@@ -143,24 +140,23 @@ function project(dependencies: Record<string, string>): string {
 }
 
 /**
- * Runs `yarn install` with only the environment given, so that the CI job
- * running this test does not lend its own Yarn or GitHub settings to it.
+ * Runs `yarn install` without this process's environment, so that the CI job
+ * running the test does not lend it Yarn or GitHub settings of its own.
  */
 function install(cwd: string, env: Record<string, string> = {}) {
-  return new Promise<{ ok: boolean; output: string }>(done => {
+  return new Promise<{ok: boolean; output: string}>(done => {
     execFile(
       process.execPath,
       [YARN, 'install'],
-      { cwd, env: { PATH: process.env.PATH, HOME: dirname(cwd), ...env } },
-      (error, stdout, stderr) => done({ ok: !error, output: stdout + stderr }),
+      {cwd, env: {PATH: process.env.PATH, HOME: dirname(cwd), ...env}},
+      (error, stdout, stderr) => done({ok: !error, output: stdout + stderr}),
     );
   });
 }
 
-/** What Yarn sees in the CI run of a pull request on a public repository. */
-function pullRequest(): Record<string, string> {
+function publicPullRequestEnv(): Record<string, string> {
   const event = join(sandbox, 'event.json');
-  writeFileSync(event, JSON.stringify({ repository: { private: false } }));
+  writeFileSync(event, JSON.stringify({repository: {private: false}}));
   return {
     CI: 'true',
     GITHUB_ACTIONS: 'true',
@@ -172,17 +168,17 @@ function pullRequest(): Record<string, string> {
 jest.setTimeout(60_000);
 
 test('an install script does not run', async () => {
-  const dir = project({ scripted: '1.0.0' });
+  const dir = project({scripted: '1.0.0'});
 
   const result = await install(dir);
 
-  expect(result).toMatchObject({ ok: true });
+  expect(result).toMatchObject({ok: true});
   expect(existsSync(join(dir, 'node_modules', 'scripted'))).toBe(true);
   expect(existsSync(join(dir, 'ran'))).toBe(false);
 });
 
 test('a version published minutes ago is not taken', async () => {
-  const dir = project({ settled: '1.1.0' });
+  const dir = project({settled: '1.1.0'});
 
   const result = await install(dir);
 
@@ -191,7 +187,7 @@ test('a version published minutes ago is not taken', async () => {
 });
 
 test('a range settles on the newest version that is old enough', async () => {
-  const dir = project({ settled: '^1.0.0' });
+  const dir = project({settled: '^1.0.0'});
 
   await install(dir);
 
@@ -201,7 +197,7 @@ test('a range settles on the newest version that is old enough', async () => {
 });
 
 test('a git dependency is refused before anything is fetched', async () => {
-  const dir = project({ fromgit: `git+${registry}/fromgit.git` });
+  const dir = project({fromgit: `git+${registry}/fromgit.git`});
 
   const result = await install(dir);
 
@@ -210,13 +206,13 @@ test('a git dependency is refused before anything is fetched', async () => {
 });
 
 test('a registry that serves other bytes for a locked version is refused', async () => {
-  const dir = project({ settled: '1.0.0' });
-  expect(await install(dir)).toMatchObject({ ok: true });
+  const dir = project({settled: '1.0.0'});
+  expect(await install(dir)).toMatchObject({ok: true});
   const path = '/settled/-/settled-1.0.0.tgz';
   const published = tarballs.get(path)!;
   tarballs.set(path, tarballs.get('/impostor/-/impostor-1.0.0.tgz')!);
-  rmSync(join(dir, '.yarn'), { recursive: true, force: true });
-  rmSync(join(dir, '.global'), { recursive: true, force: true });
+  rmSync(join(dir, '.yarn'), {recursive: true, force: true});
+  rmSync(join(dir, '.global'), {recursive: true, force: true});
 
   const result = await install(dir);
   tarballs.set(path, published);
@@ -226,8 +222,8 @@ test('a registry that serves other bytes for a locked version is refused', async
 });
 
 test('a pull request cannot point a lock entry at another package', async () => {
-  const dir = project({ settled: '1.0.0' });
-  expect(await install(dir)).toMatchObject({ ok: true });
+  const dir = project({settled: '1.0.0'});
+  expect(await install(dir)).toMatchObject({ok: true});
   const lock = join(dir, 'yarn.lock');
   writeFileSync(
     lock,
@@ -239,7 +235,7 @@ test('a pull request cannot point a lock entry at another package', async () => 
       .replace(/\n {2}checksum: .+/, ''),
   );
 
-  const result = await install(dir, pullRequest());
+  const result = await install(dir, publicPullRequestEnv());
 
   expect(result.output).toContain('hardened mode');
   expect(result.ok).toBe(false);
