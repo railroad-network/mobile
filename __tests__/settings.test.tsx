@@ -56,6 +56,7 @@ jest.mock('../src/network/useStation', () => ({
 
 let mockPrefs: {notificationsEnabled: boolean; backgroundSyncEnabled: boolean} | null;
 jest.mock('../src/notifications/notificationPrefs', () => ({
+  ...jest.requireActual('../src/notifications/notificationPrefs'),
   getPrefs: () => (mockPrefs === null ? new Promise(() => {}) : Promise.resolve(mockPrefs)),
 }));
 

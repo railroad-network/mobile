@@ -8,13 +8,12 @@ import {getNotifier} from '../../notifications/Notifications';
 import {notificationCopy as copy} from '../../notifications/notificationCopy';
 import {
   getPrefs,
-  setBlockedNoticeSeen,
+  setBlockedNoticeDismissed,
   type NotificationPrefs,
 } from '../../notifications/notificationPrefs';
 import {useNotificationsBlocked} from '../../notifications/useNotificationsBlocked';
 import {useTheme} from '../../theme';
 
-/** Said once, on a screen where a case or a payment waits. */
 export function BlockedNotice({paymentWaits}: {paymentWaits: boolean}) {
   const theme = useTheme();
   const [prefs, setPrefs] = useState<NotificationPrefs>();
@@ -34,7 +33,7 @@ export function BlockedNotice({paymentWaits}: {paymentWaits: boolean}) {
   const caseWaits =
     !cases.isError && cases.data?.cards.some(card => card.your_move !== null) === true;
 
-  if (!blocked || prefs?.blockedNoticeSeen || !(paymentWaits || caseWaits)) {
+  if (!blocked || prefs?.blockedNoticeDismissed || !(paymentWaits || caseWaits)) {
     return null;
   }
   return (
@@ -44,14 +43,14 @@ export function BlockedNotice({paymentWaits}: {paymentWaits: boolean}) {
         title={copy.blockedTitle}
         action={
           <View style={styles.actions}>
-            <Button variant="primary" size="sm" onPress={() => getNotifier()?.openSettings()}>
+            <Button variant="primary" size="sm" onPress={() => getNotifier()?.openPhoneSettings()}>
               {copy.openPhoneSettings}
             </Button>
             <Button
               variant="ghost"
               size="sm"
               onPress={() => {
-                setBlockedNoticeSeen()
+                setBlockedNoticeDismissed()
                   .then(setPrefs)
                   .catch(() => {});
               }}>

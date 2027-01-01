@@ -37,8 +37,7 @@ export interface Notifier {
   /** The words of the notification of this id, if it is still on screen. */
   shown(id: string): Promise<{title?: string; body?: string} | undefined>;
   withdraw(id: string): Promise<void>;
-  /** Opens the phone's own notification setting for the app. */
-  openSettings(): Promise<void>;
+  openPhoneSettings(): Promise<void>;
 }
 
 let notifier: Notifier | null = null;

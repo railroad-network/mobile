@@ -90,7 +90,7 @@ class NotifeeNotifier implements Notifier {
     await notifee.cancelNotification(id);
   }
 
-  async openSettings(): Promise<void> {
+  async openPhoneSettings(): Promise<void> {
     // The library opens nothing on iOS.
     if (Platform.OS === 'android') {
       await notifee.openNotificationSettings();

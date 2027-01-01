@@ -69,15 +69,16 @@ jest.mock('../src/wallet/recoveryConfig', () => ({
 }));
 
 let mockPrefs: Record<string, unknown>;
-const mockSetSeen = jest.fn(async () => ({...mockPrefs, blockedNoticeSeen: true}));
+const mockDismiss = jest.fn(async () => ({...mockPrefs, blockedNoticeDismissed: true}));
 jest.mock('../src/notifications/notificationPrefs', () => ({
+  ...jest.requireActual('../src/notifications/notificationPrefs'),
   getPrefs: async () => mockPrefs,
-  setBlockedNoticeSeen: () => mockSetSeen(),
+  setBlockedNoticeDismissed: () => mockDismiss(),
 }));
 let mockAllowed: boolean;
 const mockOpenSettings = jest.fn(async () => {});
 jest.mock('../src/notifications/Notifications', () => ({
-  getNotifier: () => ({allowed: async () => mockAllowed, openSettings: mockOpenSettings}),
+  getNotifier: () => ({allowed: async () => mockAllowed, openPhoneSettings: mockOpenSettings}),
 }));
 
 // The "pair a station" prompt reads the active station; default to one paired
@@ -483,7 +484,7 @@ test('says once, where a payment waits, that the phone cannot tell the member', 
   expect(mockOpenSettings).toHaveBeenCalled();
 
   await press(button(r, 'Got it'));
-  expect(mockSetSeen).toHaveBeenCalled();
+  expect(mockDismiss).toHaveBeenCalled();
   expect(hasText(r, NOTICE)).toBe(false);
 });
 
@@ -495,7 +496,7 @@ test.each([
   }],
   ['it was already said', () => {
     aPaymentWaits();
-    mockPrefs = {...mockPrefs, blockedNoticeSeen: true};
+    mockPrefs = {...mockPrefs, blockedNoticeDismissed: true};
   }],
   ['the member never asked for any', () => {
     aPaymentWaits();

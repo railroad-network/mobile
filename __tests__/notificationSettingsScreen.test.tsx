@@ -215,11 +215,11 @@ describe('Notification settings screen', () => {
 });
 
 const BLOCKED = 'Your phone is blocking notifications';
-const openSettings = jest.fn(async () => {});
+const openPhoneSettings = jest.fn(async () => {});
 
 function phoneAllows(allowed: boolean, prefs: Partial<NotificationPrefs> = {}) {
   mockGetPrefs.mockResolvedValue({...PREFS, backgroundSyncEnabled: true, ...prefs});
-  mockGetNotifier.mockReturnValue({requestPermission, allowed: async () => allowed, openSettings});
+  mockGetNotifier.mockReturnValue({requestPermission, allowed: async () => allowed, openPhoneSettings});
 }
 
 test('says that the phone is blocking, with a way to its setting', async () => {
@@ -233,7 +233,7 @@ test('says that the phone is blocking, with a way to its setting', async () => {
       .find(n => n.findAll(c => c.children.includes('Open phone settings')).length > 0)!
       .props.onPress();
   });
-  expect(openSettings).toHaveBeenCalled();
+  expect(openPhoneSettings).toHaveBeenCalled();
 });
 
 test.each([

@@ -52,7 +52,7 @@ test('on Android a blocked channel counts as not allowed', async () => {
 });
 
 test('the phone’s notification setting opens on Android through the library', async () => {
-  await notifier('android').openSettings();
+  await notifier('android').openPhoneSettings();
   expect(native.openNotificationSettings).toHaveBeenCalled();
 });
 
@@ -61,7 +61,7 @@ test('on iOS, where the library opens nothing, the app’s settings page opens',
   const {Linking} = require('react-native');
   const open = jest.spyOn(Linking, 'openSettings').mockResolvedValue(undefined);
 
-  await adapter.openSettings();
+  await adapter.openPhoneSettings();
 
   expect(open).toHaveBeenCalled();
   expect(native.openNotificationSettings).not.toHaveBeenCalled();

@@ -146,7 +146,7 @@ export function NotificationSettings({navigation}: MainStackScreenProps<'Notific
           variant="warning"
           title={notificationCopy.blockedTitle}
           action={
-            <Button variant="primary" size="sm" onPress={() => getNotifier()?.openSettings()}>
+            <Button variant="primary" size="sm" onPress={() => getNotifier()?.openPhoneSettings()}>
               {notificationCopy.openPhoneSettings}
             </Button>
           }>
