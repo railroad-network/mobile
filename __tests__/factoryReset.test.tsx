@@ -81,6 +81,16 @@ test('a nickname that draws as nothing does not open the gate by itself', async 
   expect(button(r, 'Erase this wallet').props.accessibilityState?.disabled).toBe(true);
 });
 
+// The route can carry no nickname at all while the identity is still loading.
+test.each(['', ' '])('nothing typed never opens the gate for %j', async nickname => {
+  const r = await render(nickname);
+  await press(button(r, 'Erase this wallet'));
+  await type(field(r, 'Nickname'), '  ');
+  await press(button(r, 'Erase this wallet'));
+  expect(button(r, 'Erase this wallet').props.accessibilityState?.disabled).toBe(true);
+  expect(mockReset).not.toHaveBeenCalled();
+});
+
 test('a nickname that draws as nothing can still be typed back', async () => {
   const r = await render('\u3164');
   await type(field(r, 'Nickname'), '\u3164');

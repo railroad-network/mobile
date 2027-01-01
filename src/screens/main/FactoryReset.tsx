@@ -30,8 +30,10 @@ export function FactoryReset({route, navigation}: MainStackScreenProps<'FactoryR
   const expected = cleanMemberText(nickname);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
+  const entry = typed.trim();
+  // The route carries an empty nickname while the identity is still loading.
   const confirmed =
-    typed.trim() === nickname || (expected !== '' && cleanMemberText(typed) === expected);
+    entry !== '' && (entry === nickname || (expected !== '' && cleanMemberText(entry) === expected));
 
   async function reset() {
     if (!confirmed || busy) return;
