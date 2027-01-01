@@ -278,7 +278,19 @@ test('a confirmation is refused when the proposal is not addressed to you or has
   expect(confirmRefusal(v, addressOf(PAYMENT.sender_pubkey), v.expiresAt)).toBe(
     'not-addressed-to-you',
   );
-  expect(confirmRefusal(v, receiver, v.expiresAt + 1)).toBe('expired');
+  // The station allows five minutes of clock difference.
+  expect(confirmRefusal(v, receiver, v.expiresAt + 300)).toBeUndefined();
+  expect(confirmRefusal(v, receiver, v.expiresAt + 301)).toBe('expired');
+});
+
+test('a certificate-backed payment past its own expiry is the station’s to decide', () => {
+  const v = openTransactionProposal(served(PAYMENT), BLAKE3_OF_CANONICAL.get(PAYMENT)!);
+  const receiver = addressOf(PAYMENT.receiver_pubkey);
+  const backed = {...v, certId: 'cc'.repeat(32)};
+  expect(confirmRefusal(backed, receiver, v.expiresAt + 7 * 24 * 3600)).toBeUndefined();
+  expect(confirmRefusal(backed, addressOf(PAYMENT.sender_pubkey), v.expiresAt)).toBe(
+    'not-addressed-to-you',
+  );
 });
 
 describe('an equivocation record', () => {

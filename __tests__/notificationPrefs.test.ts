@@ -76,6 +76,15 @@ describe('notificationPrefs', () => {
     expect((await getPrefs(store)).backgroundSyncEnabled).toBe(false);
   });
 
+  test.each([
+    ['a kind toggle', (store: MemStore) => setKindEnabled('cancellation', true, store)],
+    ['the master switch', (store: MemStore) => setNotificationsEnabled(false, store)],
+  ])('%s made while background sync is switched on keeps it on', async (_label, change) => {
+    const store = new MemStore();
+    await Promise.all([setBackgroundSyncEnabled(true, store), change(store)]);
+    expect((await getPrefs(store)).backgroundSyncEnabled).toBe(true);
+  });
+
   test('a corrupt record reads as defaults', async () => {
     const store = new MemStore();
     await store.save(SecureStoreKeys.NOTIFICATION_PREFS, utf8ToBytes('{not json'));

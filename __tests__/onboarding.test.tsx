@@ -466,8 +466,8 @@ describe('GenerateWallet', () => {
     );
     await settle();
 
-    expect(hasText(r, 'Something went wrong')).toBe(true);
-    expect(hasText(r, 'keystore unavailable')).toBe(true);
+    expect(hasText(r, 'Couldn’t create your wallet. Something went wrong on this phone.')).toBe(true);
+    expect(hasText(r, 'keystore unavailable')).toBe(false);
     expect(button(r, 'Try again')).toBeTruthy();
     // The Back guard is released so the member can leave the error.
     expect(preventingRemove()).toBe(false);
@@ -585,7 +585,8 @@ describe('GenerateWallet', () => {
     await press(button(r, 'Open it'));
 
     expect(mockRefresh).not.toHaveBeenCalled();
-    expect(hasText(r, 'keystore unavailable')).toBe(true);
+    expect(hasText(r, 'Couldn’t open the wallet on this phone.')).toBe(true);
+    expect(hasText(r, 'keystore unavailable')).toBe(false);
     expect(button(r, 'Try again')).toBeTruthy();
     expect(mockCreateWallet).not.toHaveBeenCalled();
   });

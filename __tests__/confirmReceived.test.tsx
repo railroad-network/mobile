@@ -248,6 +248,27 @@ test('an expired proposal cannot be confirmed', async () => {
   expect(buttons(r, 'All good — I received this')).toHaveLength(0);
 });
 
+test('a certificate-backed payment past its own expiry can still be confirmed', async () => {
+  const nowSecs = Math.floor(Date.now() / 1000);
+  mockVerified.data = verifiedProposal({expiresAt: nowSecs - 3600, certId: 'cc'.repeat(32)});
+  // The station's row carries the certificate's boundary.
+  mockActivity.data = [proposal({expiresAt: nowSecs + 7200})];
+  const r = await renderScreen();
+  expect(hasText(r, 'This proposal expired')).toBe(false);
+  expect(hasText(r, '00:00:00')).toBe(false);
+  expect(hasText(r, '01:59') || hasText(r, '02:00:00')).toBe(true);
+  expect(buttons(r, 'All good — I received this')).not.toHaveLength(0);
+});
+
+test('a certificate-backed payment past the station’s deadline is shown as expired', async () => {
+  const nowSecs = Math.floor(Date.now() / 1000);
+  mockVerified.data = verifiedProposal({expiresAt: nowSecs - 90_000, certId: 'cc'.repeat(32)});
+  mockActivity.data = [proposal({expiresAt: nowSecs - 60})];
+  const r = await renderScreen();
+  expect(hasText(r, 'This proposal expired')).toBe(true);
+  expect(buttons(r, 'All good — I received this')).toHaveLength(0);
+});
+
 test('a confirm that cannot reach the station surfaces a failure and stays on the detail', async () => {
   mockConfirmProposal.mockResolvedValue(unreachable());
   const r = await renderScreen();

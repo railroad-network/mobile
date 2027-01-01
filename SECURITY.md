@@ -81,8 +81,7 @@ Background sync is off by default. Turning it on keeps a second copy of the
 signing key in the secure store that opens with neither the passphrase nor the
 biometric lock, and the app says so beside the switch. iOS releases that copy
 only while the phone is unlocked. Android has no such limit here, so there it
-opens while the phone is locked too, although the threat model still describes
-it as usable only while the device is unlocked. The copy is removed when
+opens while the phone is locked too. The copy is removed when
 background sync is turned off, on factory reset, when the last station is
 unpaired, when a restore puts another identity on the phone, and by a
 background wake that finds the switch off or no station. A factory reset deletes

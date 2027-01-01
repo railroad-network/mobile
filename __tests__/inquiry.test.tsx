@@ -575,3 +575,27 @@ test('the example counter-offer on a four-figure price can be typed back', async
   await press(button(r, 'Send'));
   expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({counterOfferCenti: 123400}));
 });
+
+test('a message past 4 KB is stopped at the field', async () => {
+  const r = await render();
+  await type(input(r, 'Message'), 'é'.repeat(2048));
+  expect(hasText(r, 'too long')).toBe(false);
+
+  await type(input(r, 'Message'), 'é'.repeat(2049));
+  expect(hasText(r, 'Your message is too long. Shorten it.')).toBe(true);
+  expect(button(r, 'Send').props.accessibilityState?.disabled).toBe(true);
+});
+
+test.each([
+  ['an unknown inquiry', new StationClientError('method-error', 'no', -32602), 'isn’t yours to see'],
+  ['a station fault', new StationClientError('method-error', 'no', -32603), 'Your station had a problem'],
+  ['a reply it cannot check', new StationClientError('unverified', 'no'), 'reply couldn’t be checked'],
+  ['no connection', new StationClientError('unreachable', 'no'), 'Can’t reach your station'],
+])('a thread that fails to load for %s says so', async (_label, error, says) => {
+  mockThread.data = undefined;
+  mockThread.isError = true;
+  mockThread.error = error;
+  const r = await render();
+  expect(hasText(r, says)).toBe(true);
+  expect(hasText(r, 'isn’t yours to see')).toBe(says === 'isn’t yours to see');
+});

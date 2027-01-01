@@ -98,7 +98,7 @@ test('a proposal not addressed to this member is refused before signing', async 
 
 test('an expired proposal is refused before signing', async () => {
   const now = Math.floor(Date.now() / 1000);
-  const result = await renderConfirm()(proposal({expiresAt: now - 1}));
+  const result = await renderConfirm()(proposal({expiresAt: now - 301}));
   expect(result).toMatchObject({
     ok: false,
     failure: {outcome: 'not-sent', cause: {from: 'record', problem: 'expired'}},

@@ -303,6 +303,14 @@ export const STATION_REASONS = {
     },
     {
       "methods": [
+        "submit_listing"
+      ],
+      "params": {},
+      "reason": "marketplace.lifecycle.already_created",
+      "sentence": "You’ve already published this listing."
+    },
+    {
+      "methods": [
         "submit_listing_update",
         "submit_listing_close"
       ],
@@ -321,6 +329,14 @@ export const STATION_REASONS = {
       },
       "reason": "marketplace.inquiry.message_too_long",
       "sentence": "Your message is too long. Shorten it."
+    },
+    {
+      "methods": [
+        "submit_inquiry"
+      ],
+      "params": {},
+      "reason": "marketplace.inquiry.already_opened",
+      "sentence": "You’ve already sent this inquiry."
     },
     {
       "methods": [

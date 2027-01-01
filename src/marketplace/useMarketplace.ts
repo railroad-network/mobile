@@ -46,7 +46,6 @@ import {
 } from '../wallet/contract';
 import {NotSentError, appFailure, type Failure} from '../errors/failure';
 import {writeOnce} from '../ledger/attempts';
-import {asWriteError} from '../ledger/useLedger';
 import {
   type StationContractDetail,
   type StationContractRow,
@@ -227,6 +226,24 @@ export function useCreateListing(): (
   );
 }
 
+function readsAs(listing: StationListingDetail, patch: ListingPatch): boolean {
+  const {pricing, description, availability, expires} = patch;
+  return (
+    (pricing === undefined ||
+      (listing.amount_centi === pricing.amountCenti &&
+        listing.pricing_model === pricing.model &&
+        listing.negotiable === pricing.negotiable)) &&
+    // The station stores text as the encoder sent it, in normal form C.
+    (description === undefined || listing.description === description.normalize('NFC')) &&
+    (availability === undefined ||
+      (listing.availability.status === availability.status &&
+        listing.availability.capacity === availability.capacity &&
+        listing.availability.next_slot === availability.nextSlot)) &&
+    (expires === 'unchanged' ||
+      listing.expires_at === (expires === 'clear' ? null : expires))
+  );
+}
+
 /**
  * Returns a function that edits one of the member's own listings: it signs a
  * `ListingUpdated` patch on-device, transmits it, and refreshes so the change
@@ -245,14 +262,26 @@ export function useEditListing(): (
       if (client === null || wallet === null) {
         return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
-      try {
-        const signed = await createSignedListingUpdate(wallet, listingId, patch);
-        const result = await client.submitListingUpdate(signed.payloadBytes, signed.signature);
-        await queryClient.invalidateQueries({queryKey: marketplaceKeys.root});
-        return {ok: true, listingId: result.listingId.length > 0 ? result.listingId : listingId};
-      } catch (e) {
-        return asWriteError(e);
+      const result = await writeOnce({
+        signer: wallet.address,
+        station: client.stationAddress,
+        target: ['edit-listing', listingId],
+        choice: [patch],
+        sign: () => createSignedListingUpdate(wallet, listingId, patch),
+        submit: async signed => {
+          // The station appends an edit each time it is sent one, so an edit
+          // the listing already reads as is not sent.
+          if (readsAs(await client.marketplaceListing(listingId), patch)) {
+            return {listingId};
+          }
+          return client.submitListingUpdate(signed.payloadBytes, signed.signature);
+        },
+      });
+      if (!result.ok) {
+        return result;
       }
+      await queryClient.invalidateQueries({queryKey: marketplaceKeys.root});
+      return {ok: true, listingId: result.answer?.listingId || listingId};
     },
     [client, wallet, queryClient],
   );

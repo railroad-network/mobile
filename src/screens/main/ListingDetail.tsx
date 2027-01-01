@@ -34,7 +34,6 @@ import {
   Banner,
   Button,
   Card,
-  CommonMark,
   Field,
   Heading,
   Identicon,
@@ -56,9 +55,12 @@ import {
   useListingDetail,
   useOpenInquiry,
 } from '../../marketplace';
-import {StationClientError, type StationListingDetail} from '../../network/StationClient';
+import type {StationListingDetail} from '../../network/StationClient';
 import {FailureNotice} from '../../components/FailureNotice';
+import {LoadErrorCard} from '../../components/LoadErrorCard';
+import {MESSAGE_TOO_LONG} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
+import {trimmedFitsBytes, MAX_INQUIRY_MESSAGE_BYTES} from '../../text/stationLimits';
 import {useTheme, type Theme} from '../../theme';
 import {isolateMemberText} from '../../text/memberText';
 import {useWalletSession} from '../../wallet/WalletSession';
@@ -95,7 +97,17 @@ export function ListingDetail({navigation, route}: MainStackScreenProps<'Listing
         </Card>
       )}
 
-      {isError && <DetailError theme={theme} error={error} />}
+      {isError && (
+        <LoadErrorCard
+          error={error}
+          recordNoun="listing"
+          missing={{
+            title: 'This listing isn’t on your station',
+            detail: 'It may have been removed, or it lives on a community your station hasn’t seen. Go back and browse what’s on offer.',
+          }}
+          offline="The listing is served by your station from the shared record, so it needs a connection to read. Go back and try again."
+        />
+      )}
 
       {data !== undefined && (
         <DetailBody theme={theme} listing={data} navigation={navigation} />
@@ -217,6 +229,7 @@ function InquireAction({
   const offerError = 'error' in offerParsed ? offerParsed.error : undefined;
   const offerInvalid = offerError !== undefined;
   const offerCenti = 'error' in offerParsed ? null : offerParsed.centi;
+  const messageFits = trimmedFitsBytes(message, MAX_INQUIRY_MESSAGE_BYTES);
 
   const onSend = async () => {
     setSending(true);
@@ -267,6 +280,7 @@ function InquireAction({
         onChangeText={setMessage}
         multiline
         editable={!sending}
+        error={messageFits ? undefined : MESSAGE_TOO_LONG}
       />
       <Field
         label="Your offer (optional)"
@@ -282,7 +296,11 @@ function InquireAction({
         }
         error={offerError}
       />
-      <Button fullWidth onPress={onSend} disabled={sending || offerInvalid} loading={sending}>
+      <Button
+        fullWidth
+        onPress={onSend}
+        disabled={sending || offerInvalid || !messageFits}
+        loading={sending}>
         Send inquiry
       </Button>
       <Button
@@ -583,26 +601,6 @@ function RequirementsCard({theme, listing}: {theme: Theme; listing: StationListi
   );
 }
 
-/** Loading failure: a missing listing reads differently from an unreachable station. */
-function DetailError({theme, error}: {theme: Theme; error: Error | null}) {
-  const notFound = error instanceof StationClientError && error.kind === 'method-error';
-  return (
-    <Card style={{gap: theme.spacing.xs}}>
-      <View style={styles.errorHead}>
-        <CommonMark size={18} color={theme.colors.textMuted} />
-        <Text variant="label" color={theme.colors.text}>
-          {notFound ? 'This listing isn’t on your station' : 'Can’t reach your station'}
-        </Text>
-      </View>
-      <Text variant="body" color={theme.colors.textSecondary}>
-        {notFound
-          ? 'It may have been removed, or it lives on a community your station hasn’t seen. Go back and browse what’s on offer.'
-          : 'The listing is served by your station from the shared record, so it needs a connection to read. Go back and try again.'}
-      </Text>
-    </Card>
-  );
-}
-
 /** "3 members have vouched for them" / "No one has vouched for them yet". */
 function vouchingContext(listing: StationListingDetail): string {
   const n = listing.provider_vouches_received;
@@ -651,7 +649,6 @@ const styles = StyleSheet.create({
   providerText: {flex: 1, minWidth: 0, gap: 2},
   ownerMarker: {flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 12, borderWidth: 1},
   ownerMarkerText: {flex: 1, minWidth: 0, gap: 2},
-  errorHead: {flexDirection: 'row', alignItems: 'center', gap: 8},
   recurringHead: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8},
   footer: {textAlign: 'center'},
 });

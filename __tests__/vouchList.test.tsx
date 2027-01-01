@@ -13,6 +13,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
 import {VouchList} from '../src/screens/main/VouchList';
+import {shortAddress} from '../src/ledger/format';
 import type {StationVouchLists} from '../src/network/StationClient';
 
 // --- Mocks ------------------------------------------------------------------
@@ -121,6 +122,19 @@ test('the made tab labels the subject with the local nickname and its statement'
   const r = await renderList('given');
   expect(hasText(r, 'Maria')).toBe(true);
   expect(hasText(r, 'trusted neighbor')).toBe(true);
+});
+
+test('a saved name is shown beside the address, not in place of it', async () => {
+  const r = await renderList('given');
+  expect(hasText(r, 'Maria')).toBe(true);
+  expect(hasText(r, shortAddress('rrn1subjectaaaaaaaaaaaaaaaa'))).toBe(true);
+  expect(
+    r.root.findAll(
+      n =>
+        n.props.accessibilityLabel ===
+        `Vouch with \u2068Maria\u2069, ${shortAddress('rrn1subjectaaaaaaaaaaaaaaaa')}`,
+    ),
+  ).not.toHaveLength(0);
 });
 
 test('the received tab shows the other set, not the made rows', async () => {

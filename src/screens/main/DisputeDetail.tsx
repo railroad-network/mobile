@@ -55,17 +55,15 @@ import {
 import type {VerifiedProposal} from '../../wallet/verifiedRecord';
 import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
 import {FailureNotice} from '../../components/FailureNotice';
-import {failureTitle} from '../../errors/copy';
+import {DISPUTE_TEXT_TOO_LONG, failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
+import {trimmedFitsBytes, MAX_DISPUTE_TEXT_BYTES} from '../../text/stationLimits';
 import {useTheme, type Theme} from '../../theme';
 import type {
   DisputeDetail as DisputeDetailData,
   StationDisputeResolution,
 } from '../../network/StationClient';
 import type {MainStackScreenProps} from '../../navigation/types';
-
-/** The longest a response statement may be, matching the station's byte bound. */
-const MAX_STATEMENT = 2048;
 
 export function DisputeDetail({route, navigation}: MainStackScreenProps<'DisputeDetail'>) {
   const theme = useTheme();
@@ -315,6 +313,7 @@ function DisputeAction({
   const openEscalation = useOpenEscalation();
 
   const [statement, setStatement] = useState('');
+  const statementFits = trimmedFitsBytes(statement, MAX_DISPUTE_TEXT_BYTES);
   const [ruling, setRuling] = useState<'uphold' | 'reject' | null>(null);
   const [acted, setActed] = useState<'none' | 'responded' | 'ruled' | 'escalated'>(
     'none',
@@ -326,7 +325,7 @@ function DisputeAction({
   } | null>(null);
 
   async function doRespond() {
-    if (busy || statement.trim().length === 0) return;
+    if (busy || statement.trim().length === 0 || !statementFits) return;
     setBusy(true);
     setFailed(null);
     const result = await respond(dispute.tx_id, statement.trim());
@@ -546,14 +545,14 @@ function DisputeAction({
               value={statement}
               onChangeText={setStatement}
               multiline
-              maxLength={MAX_STATEMENT}
+              error={statementFits ? undefined : DISPUTE_TEXT_TOO_LONG}
             />
             <Button
               variant="primary"
               size="lg"
               fullWidth
               loading={busy}
-              disabled={statement.trim().length === 0}
+              disabled={statement.trim().length === 0 || !statementFits}
               onPress={doRespond}>
               File response
             </Button>

@@ -5,6 +5,12 @@ import type {Outcome} from './failure';
 import type {STATION_REASONS} from './stationReasons';
 
 export const COULD_NOT = {
+  load: 'Couldn’t load this.',
+  'split-key': 'Couldn’t split your key.',
+  'create-wallet': 'Couldn’t create your wallet.',
+  'restore-wallet': 'Couldn’t restore your wallet.',
+  'open-wallet': 'Couldn’t open the wallet on this phone.',
+  search: 'Couldn’t search the network.',
   pay: 'Couldn’t send.',
   confirm: 'Couldn’t confirm.',
   vouch: 'Couldn’t vouch.',
@@ -44,6 +50,11 @@ function commons(params: Params, name: string): string | undefined {
     : undefined;
 }
 
+export const MESSAGE_TOO_LONG = 'Your message is too long. Shorten it.';
+export const DISPUTE_TEXT_TOO_LONG =
+  'Your text is too long. Shorten it and send it again.';
+export const SEARCH_TOO_LONG = 'Your search is too long. Use fewer words.';
+
 export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   'station.internal': 'Your station had a problem. Tell whoever runs it.',
   'station.read_only':
@@ -73,8 +84,7 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   'ledger.not_disputed': 'This dispute is no longer open.',
   'ledger.dispute_window_closed':
     'The time to dispute this payment has passed.',
-  'ledger.dispute_reason_too_long':
-    'Your text is too long. Shorten it and send it again.',
+  'ledger.dispute_reason_too_long': DISPUTE_TEXT_TOO_LONG,
   'ledger.already_responded': 'You’ve already responded to this dispute.',
   'ledger.invalid_certificate_cap': 'general',
   'ledger.too_many_certificates': 'general',
@@ -92,14 +102,15 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
     'You can’t ask for a new jury on your own case.',
   'dispute.requester_not_established':
     'Only established members can ask for a new jury.',
-  'marketplace.search_text_too_long':
-    'Your search is too long. Use fewer words.',
+  'marketplace.search_text_too_long': SEARCH_TOO_LONG,
   'marketplace.listing.title_too_long': 'The title is too long. Shorten it.',
   'marketplace.listing.description_too_long':
     'The description is too long. Shorten it.',
+  'marketplace.lifecycle.already_created':
+    'You’ve already published this listing.',
   'marketplace.lifecycle.already_closed': 'This listing is already closed.',
-  'marketplace.inquiry.message_too_long':
-    'Your message is too long. Shorten it.',
+  'marketplace.inquiry.message_too_long': MESSAGE_TOO_LONG,
+  'marketplace.inquiry.already_opened': 'You’ve already sent this inquiry.',
   'marketplace.inquiry.already_closed': 'This conversation is already closed.',
   'marketplace.inquiry.agreed_not_buyers_offer':
     'The buyer’s offer has changed. Check it and try again.',

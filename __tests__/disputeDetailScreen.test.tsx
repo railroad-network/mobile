@@ -495,3 +495,11 @@ test('while the record is being checked, a ruling cannot be cast', async () => {
   await press(pressableByLabel(r, 'Uphold').onPress);
   expect(pressableByLabel(r, 'Cast “Uphold”').onPress).toBeUndefined();
 });
+
+test('a response past 2,048 bytes is stopped at the field', async () => {
+  const r = await renderDetail();
+  await type(r, 'é'.repeat(1025));
+
+  expect(hasText(r, 'Your text is too long. Shorten it and send it again.')).toBe(true);
+  expect(pressableByLabel(r, 'File response').onPress).toBeUndefined();
+});

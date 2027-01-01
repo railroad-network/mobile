@@ -21,6 +21,7 @@ import {
   updatePairedStationHost,
   type PairedStation,
 } from '../src/network/pairedStation';
+import {factoryReset} from '../src/wallet/Wallet';
 
 class MemStore implements SecureStore {
   readonly map = new Map<string, Uint8Array>();
@@ -255,5 +256,35 @@ describe('active station', () => {
 
     expect(await getActiveStationAddress(store)).toBeNull();
     expect(await activeOf(store)).toEqual({kind: 'needsChoice'});
+  });
+});
+
+const runPendingWork = () => new Promise(resolve => setImmediate(resolve));
+
+describe.each([
+  ['an unpair', (store: MemStore) => removePairedStation('rrn1alice', store)],
+  ['a factory reset', (store: MemStore) => factoryReset(store)],
+])('a host update still in flight during %s', (_label, forget) => {
+  test('does not put the station back', async () => {
+    const store = new MemStore();
+    await addPairedStation(alice, store);
+    const load = store.load.bind(store);
+    let release!: () => void;
+    const held = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    jest.spyOn(store, 'load').mockImplementationOnce(async key => {
+      const bytes = await load(key);
+      await held;
+      return bytes;
+    });
+
+    const update = updatePairedStationHost('rrn1alice', '10.0.0.5', 7600, store);
+    const forgotten = forget(store);
+    await runPendingWork();
+    release();
+    await Promise.all([update, forgotten]);
+
+    expect(await loadPairedStations(store)).toEqual([]);
   });
 });

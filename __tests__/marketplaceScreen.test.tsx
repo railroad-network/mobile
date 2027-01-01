@@ -261,3 +261,17 @@ test('an unreachable station says so rather than showing an empty catalogue', as
   const r = await renderMarketplace();
   expect(hasText(r, 'Can’t reach your station')).toBe(true);
 });
+
+test.each([
+  ['256 bytes', 'é'.repeat(128), 'é'.repeat(129)],
+  ['32 words', 'a '.repeat(32).trim(), 'a-'.repeat(33)],
+])('a search past %s is stopped at the field and not sent', async (_label, fits, over) => {
+  const r = await renderMarketplace();
+  const input = () => r.root.find(n => n.props.accessibilityLabel === 'Search the marketplace');
+  await act(async () => input().props.onChangeText?.(fits));
+  expect(hasText(r, 'too long')).toBe(false);
+
+  await act(async () => input().props.onChangeText?.(over));
+  expect(hasText(r, 'Your search is too long. Use fewer words.')).toBe(true);
+  expect(mockLastFilters?.text).toBe(fits);
+});

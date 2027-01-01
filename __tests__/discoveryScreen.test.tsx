@@ -236,7 +236,10 @@ describe('Discovery screen', () => {
 
     act(() => fake.onError?.('the mDNS daemon is not running'));
 
-    expect(textOf(tree)).toContain('the mDNS daemon is not running');
+    expect(textOf(tree)).toContain(
+      'Couldn’t search the network. Something went wrong on this phone.',
+    );
+    expect(textOf(tree)).not.toContain('the mDNS daemon is not running');
     expect(textOf(tree)).toContain('Try again');
   });
 

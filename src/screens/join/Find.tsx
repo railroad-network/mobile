@@ -30,6 +30,8 @@ import {
   StationAvatar,
   Text,
 } from '../../components';
+import {FailureNotice} from '../../components/FailureNotice';
+import {unrecordedFailure} from '../../errors/failure';
 import {useTheme} from '../../theme';
 import type {JoinScreenProps} from '../../navigation/types';
 import {
@@ -102,7 +104,7 @@ export function Find({navigation, route}: JoinScreenProps<'Find'>) {
       {state.status === 'error' ? (
         <View style={{gap: theme.spacing.sm}}>
           <InlineNotice variant="warning" title="Couldn’t search the network">
-            {state.error ?? 'Something went wrong looking for stations.'}
+            <FailureNotice failure={unrecordedFailure(new Error(state.error ?? ''))} action="search" />
           </InlineNotice>
           <Button variant="secondary" size="md" fullWidth onPress={restart}>
             Try again

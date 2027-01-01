@@ -71,6 +71,7 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
   const [scanning, setScanning] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pending, setPending] = useState<PieceAwaitingAnswer | null>(null);
+  const [confirmingForget, setConfirmingForget] = useState<string | null>(null);
 
   // This wallet's own public key, against which every shard's claimed holder is
   // checked. `null` (no unlocked wallet) refuses every scan.
@@ -255,6 +256,7 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
   }
 
   async function forget(originalAddress: string) {
+    setConfirmingForget(null);
     await deleteHeldShard(originalAddress);
     reload();
   }
@@ -389,33 +391,64 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
             Holding {shards.length} {shards.length === 1 ? 'shard' : 'shards'}
           </Heading>
           {shards.map(shard => (
-            <Card key={shard.originalAddress} style={styles.row}>
-              <View style={styles.rowText}>
-                <Text
-                  variant="label"
-                  color={theme.colors.text}
-                  numberOfLines={1}
-                  ellipsizeMode="middle">
-                  {shard.originalAddress}
-                </Text>
-                <Text variant="caption" color={theme.colors.textSecondary}>
-                  {shard.threshold}-of-{shard.total} recovery
-                </Text>
-                {sealedElsewhere.has(shard.originalAddress) && (
-                  <Text variant="caption" color={theme.colors.warning}>
-                    Sealed to a different identity — this device can’t use it.
+            <Card key={shard.originalAddress} style={{gap: theme.spacing.sm}}>
+              <View style={styles.row}>
+                <View style={styles.rowText}>
+                  <Text
+                    variant="label"
+                    color={theme.colors.text}
+                    numberOfLines={1}
+                    ellipsizeMode="middle">
+                    {shard.originalAddress}
                   </Text>
+                  <Text variant="caption" color={theme.colors.textSecondary}>
+                    {shard.threshold}-of-{shard.total} recovery
+                  </Text>
+                  {sealedElsewhere.has(shard.originalAddress) && (
+                    <Text variant="caption" color={theme.colors.warning}>
+                      Sealed to a different identity — this device can’t use it.
+                    </Text>
+                  )}
+                </View>
+                {confirmingForget !== shard.originalAddress && (
+                  <Pressable
+                    onPress={() => setConfirmingForget(shard.originalAddress)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Forget shard for ${shard.originalAddress}`}
+                    hitSlop={10}>
+                    <Text variant="label" color={theme.colors.danger}>
+                      Forget
+                    </Text>
+                  </Pressable>
                 )}
               </View>
-              <Pressable
-                onPress={() => forget(shard.originalAddress)}
-                accessibilityRole="button"
-                accessibilityLabel={`Forget shard for ${shard.originalAddress}`}
-                hitSlop={10}>
-                <Text variant="label" color={theme.colors.danger}>
-                  Forget
-                </Text>
-              </Pressable>
+              {confirmingForget === shard.originalAddress && (
+                <>
+                  <Text variant="label" color={theme.colors.text}>
+                    Forget the piece for {ownerName(shard.originalAddress)}?
+                  </Text>
+                  <Text variant="body" color={theme.colors.textSecondary}>
+                    They need {shard.threshold} of their {shard.total} pieces
+                    to get their wallet back, and forgetting this one leaves them
+                    one fewer. This phone can’t bring it back: they would have to
+                    give it to you again.
+                  </Text>
+                  <Button
+                    variant="danger"
+                    size="md"
+                    fullWidth
+                    onPress={() => forget(shard.originalAddress)}>
+                    Forget this piece
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    fullWidth
+                    onPress={() => setConfirmingForget(null)}>
+                    Keep it
+                  </Button>
+                </>
+              )}
             </Card>
           ))}
         </View>

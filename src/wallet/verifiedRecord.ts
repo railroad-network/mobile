@@ -139,6 +139,9 @@ export function openEquivocationRecord(
   return record.inner as VerifiedEquivocation;
 }
 
+/** The clock difference the station allows before it calls a payment expired. */
+const STATION_CLOCK_SKEW_SECS = 300;
+
 export function confirmRefusal(
   v: VerifiedProposal,
   ownAddress: string,
@@ -147,7 +150,9 @@ export function confirmRefusal(
   if (v.receiver !== ownAddress) {
     return 'not-addressed-to-you';
   }
-  if (now > v.expiresAt) {
+  // A certificate-backed payment lives by its certificate's window and a delivery
+  // grace (ADR-0040 §6), neither of which is in the signed proposal.
+  if (v.certId === undefined && now > v.expiresAt + STATION_CLOCK_SKEW_SECS) {
     return 'expired';
   }
   return undefined;

@@ -23,6 +23,8 @@ import {ActivityIndicator, AppState, StyleSheet, View} from 'react-native';
 import {usePreventRemove} from '@react-navigation/native';
 
 import {Button, Heading, Text} from '../../components';
+import {FailureNotice} from '../../components/FailureNotice';
+import {failureFrom, type Failure} from '../../errors/failure';
 import {shortAddress} from '../../ledger';
 import {forgetWalletMemory} from '../../ledger/walletMemory';
 import {useTheme} from '../../theme';
@@ -86,15 +88,17 @@ function delay(ms: number): Promise<void> {
  * the first starts the flow over, the second opens the wallet already stored.
  * `other-identity` goes on only if the member says to replace the wallet anyway.
  */
-type Failure =
+type Stop =
   | {kind: 'no-passphrase'}
   | {kind: 'exists'}
   | {kind: 'other-identity'; restoring: string}
-  | {kind: 'error'; message: string};
+  | {kind: 'error'; action: 'create-wallet' | 'restore-wallet' | 'open-wallet'; failure: Failure}
+  | {kind: 'no-wallet'};
 
 const NO_PASSPHRASE_MESSAGE =
   'Your passphrase is no longer in memory. Go back and choose it again.';
 const EXISTS_MESSAGE = 'A wallet already exists on this device.';
+const NO_WALLET_MESSAGE = 'No wallet was found on this device.';
 
 export function GenerateWallet({
   navigation,
@@ -113,7 +117,7 @@ export function GenerateWallet({
   // A recovered/imported identity is a truthy handle; treat both null and a
   // partial context (undefined) as the ordinary create path.
   const restoring = Boolean(recoveredWallet);
-  const [error, setError] = useState<Failure | null>(null);
+  const [error, setError] = useState<Stop | null>(null);
   // Flips once the wallet is sealed and stored; releases the Back guard below so
   // the reset to WalletReady can go through.
   const [finished, setFinished] = useState(false);
@@ -231,12 +235,10 @@ export function GenerateWallet({
           setError({kind: 'other-identity', restoring: recoveredWallet.address});
           return;
         }
-        const fallback = restoring
-          ? 'Could not restore your wallet.'
-          : 'Could not create your wallet.';
         setError({
           kind: 'error',
-          message: e instanceof Error ? e.message : fallback,
+          action: restoring ? 'restore-wallet' : 'create-wallet',
+          failure: failureFrom(e),
         });
       }
     })();
@@ -271,15 +273,11 @@ export function GenerateWallet({
   async function openExisting() {
     try {
       if (!(await hasWallet())) {
-        setError({kind: 'error', message: 'No wallet was found on this device.'});
+        setError({kind: 'no-wallet'});
         return;
       }
     } catch (e) {
-      setError({
-        kind: 'error',
-        message:
-          e instanceof Error ? e.message : 'Could not open the wallet on this device.',
-      });
+      setError({kind: 'error', action: 'open-wallet', failure: failureFrom(e)});
       return;
     }
     await refresh();
@@ -334,7 +332,7 @@ export function GenerateWallet({
         ? NO_PASSPHRASE_MESSAGE
         : error.kind === 'exists'
           ? EXISTS_MESSAGE
-          : error.message;
+          : NO_WALLET_MESSAGE;
     // An existing wallet is opened, not retried over: refreshing the session
     // routes the root navigator to the lock screen for it.
     const footer =
@@ -354,7 +352,11 @@ export function GenerateWallet({
     return (
       <OnboardingScaffold
         center
-        onBack={error.kind === 'error' ? () => navigation.goBack() : undefined}
+        onBack={
+          error.kind === 'error' || error.kind === 'no-wallet'
+            ? () => navigation.goBack()
+            : undefined
+        }
         footer={footer}>
         <View style={styles.center}>
           <Heading
@@ -365,12 +367,16 @@ export function GenerateWallet({
               ? 'This device already has a wallet'
               : 'Something went wrong'}
           </Heading>
-          <Text
-            variant="body"
-            color={theme.colors.textSecondary}
-            style={styles.centerText}>
-            {message}
-          </Text>
+          {error.kind === 'error' ? (
+            <FailureNotice failure={error.failure} action={error.action} />
+          ) : (
+            <Text
+              variant="body"
+              color={theme.colors.textSecondary}
+              style={styles.centerText}>
+              {message}
+            </Text>
+          )}
         </View>
       </OnboardingScaffold>
     );

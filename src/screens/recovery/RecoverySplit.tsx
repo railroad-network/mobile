@@ -9,6 +9,8 @@ import {useEffect, useRef, useState} from 'react';
 import {ActivityIndicator, StyleSheet, View} from 'react-native';
 
 import {Button, Heading, Text} from '../../components';
+import {FailureNotice} from '../../components/FailureNotice';
+import {failureFrom, type Failure} from '../../errors/failure';
 import {useTheme} from '../../theme';
 import type {RecoveryScreenProps} from '../../navigation/types';
 import {useRecovery} from './RecoveryContext';
@@ -19,7 +21,7 @@ export function RecoverySplit({navigation}: RecoveryScreenProps<'RecoverySplit'>
   const theme = useTheme();
   const {wallet, holders, threshold, recoveryPackage, setRecoveryPackage} =
     useRecovery();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Failure | null>(null);
   // One-shot guard: the split is deterministic to re-run, but there's no reason
   // to redo the crypto on a strict-mode re-invoke. Mirrors GenerateWallet.
   const startedRef = useRef(false);
@@ -41,7 +43,7 @@ export function RecoverySplit({navigation}: RecoveryScreenProps<'RecoverySplit'>
         );
         setRecoveryPackage(pkg);
       } catch (e) {
-        setError(e instanceof Error ? e.message : 'Could not split your key.');
+        setError(failureFrom(e));
       }
     })();
     // `attempt` re-arms on retry; the other inputs are fixed for this flow.
@@ -73,9 +75,7 @@ export function RecoverySplit({navigation}: RecoveryScreenProps<'RecoverySplit'>
             style={[styles.centerText, {marginBottom: theme.spacing.sm}]}>
             Couldn't split your key
           </Heading>
-          <Text variant="body" color={theme.colors.textSecondary} style={styles.centerText}>
-            {error}
-          </Text>
+          <FailureNotice failure={error} action="split-key" />
         </View>
       </RecoveryScaffold>
     );

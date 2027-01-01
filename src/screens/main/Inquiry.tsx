@@ -25,7 +25,6 @@ import {
   Banner,
   Button,
   Card,
-  CommonMark,
   Field,
   Heading,
   Text,
@@ -53,13 +52,12 @@ import {
   type InquiryCloseOutcome,
   type ListingWriteResult,
 } from '../../marketplace';
-import {
-  StationClientError,
-  type StationFrequency,
-  type StationInquiryThread,
-} from '../../network/StationClient';
+import type {StationFrequency, StationInquiryThread} from '../../network/StationClient';
 import {FailureNotice} from '../../components/FailureNotice';
+import {LoadErrorCard} from '../../components/LoadErrorCard';
+import {MESSAGE_TOO_LONG} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
+import {trimmedFitsBytes, MAX_INQUIRY_MESSAGE_BYTES} from '../../text/stationLimits';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -96,7 +94,17 @@ export function Inquiry({navigation, route}: MainStackScreenProps<'Inquiry'>) {
         </Card>
       )}
 
-      {isError && <ThreadError theme={theme} error={error} />}
+      {isError && (
+        <LoadErrorCard
+          error={error}
+          recordNoun="inquiry"
+          missing={{
+            title: 'This inquiry isn’t yours to see',
+            detail: 'It may have been removed, or it belongs to two other members. Go back to your inquiries.',
+          }}
+          offline="The conversation is served by your station from the shared record, so it needs a connection. Go back and try again."
+        />
+      )}
 
       {data !== undefined && (
         <ThreadBody theme={theme} thread={data} navigation={navigation} />
@@ -569,8 +577,10 @@ function Composer({
   const offerError = 'error' in offerParsed ? offerParsed.error : undefined;
   const offerInvalid = offerError !== undefined;
   const offerCenti = 'error' in offerParsed ? null : offerParsed.centi;
+  const bodyFits = trimmedFitsBytes(body, MAX_INQUIRY_MESSAGE_BYTES);
   // The station refuses a message with neither words nor an offer.
-  const canSend = !busy && !offerInvalid && (body.trim().length > 0 || offerCenti !== null);
+  const canSend =
+    !busy && !offerInvalid && bodyFits && (body.trim().length > 0 || offerCenti !== null);
 
   // Only the provider grants an inquiry, and only the buyer's standing offer:
   // accepting is offered to the provider exactly when the buyer's offer is the
@@ -635,6 +645,7 @@ function Composer({
         onChangeText={setBody}
         multiline
         editable={!busy}
+        error={bodyFits ? undefined : MESSAGE_TOO_LONG}
       />
       <Field
         label="Counter-offer (optional)"
@@ -790,26 +801,6 @@ function OutcomeBanner({thread}: {thread: StationInquiryThread}) {
   }
 }
 
-/** Loading failure: a thread you’re not part of reads the same as a missing one. */
-function ThreadError({theme, error}: {theme: Theme; error: Error | null}) {
-  const notFound = error instanceof StationClientError && error.kind === 'method-error';
-  return (
-    <Card style={{gap: theme.spacing.xs}}>
-      <View style={styles.errorHead}>
-        <CommonMark size={18} color={theme.colors.textMuted} />
-        <Text variant="label" color={theme.colors.text}>
-          {notFound ? 'This inquiry isn’t yours to see' : 'Can’t reach your station'}
-        </Text>
-      </View>
-      <Text variant="body" color={theme.colors.textSecondary}>
-        {notFound
-          ? 'It may have been removed, or it belongs to two other members. Go back to your inquiries.'
-          : 'The conversation is served by your station from the shared record, so it needs a connection. Go back and try again.'}
-      </Text>
-    </Card>
-  );
-}
-
 const styles = StyleSheet.create({
   header: {gap: 4},
   offerRow: {flexDirection: 'row', alignItems: 'center', gap: 8},
@@ -836,5 +827,4 @@ const styles = StyleSheet.create({
   bubbleOffer: {flexDirection: 'row', alignItems: 'center', gap: 8},
   actionsRow: {flexDirection: 'row', gap: 10},
   actionButton: {flex: 1},
-  errorHead: {flexDirection: 'row', alignItems: 'center', gap: 8},
 });

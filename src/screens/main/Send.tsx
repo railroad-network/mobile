@@ -34,9 +34,9 @@ import {
   ScreenHeader,
   Text,
 } from '../../components';
-import {isValidAddress} from '../../crypto/address';
 import {
   formatSignedCommons,
+  parseAddressQr,
   parseCommons,
   shortAddress,
   useBalance,
@@ -124,13 +124,11 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   // --- Step transitions -----------------------------------------------------
 
   function confirmRecipient() {
-    const entered = recipient.trim();
-    if (!isValidAddress(entered)) {
+    const addr = parseAddressQr(recipient)?.address;
+    if (addr === undefined) {
       setRecipientError('That doesn’t look like a valid rrn1… address.');
       return;
     }
-    // An address is also valid all in capitals. Everything else spells it in lower case.
-    const addr = entered.toLowerCase();
     if (identity?.address !== undefined && addr === identity.address) {
       setRecipientError('That’s your own address — you can’t pay yourself.');
       return;

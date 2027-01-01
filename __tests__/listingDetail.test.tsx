@@ -258,9 +258,18 @@ test('a Commons freebie reads as Free', async () => {
 test('a missing listing reads differently from an unreachable station', async () => {
   detail.data = undefined;
   detail.isError = true;
-  detail.error = new StationClientError('method-error', 'no such listing on this station');
+  detail.error = new StationClientError('method-error', 'no such listing on this station', -32602);
   const r = await renderDetail();
   expect(hasText(r, 'isn’t on your station')).toBe(true);
+});
+
+test('a station fault is not called a missing listing', async () => {
+  detail.data = undefined;
+  detail.isError = true;
+  detail.error = new StationClientError('method-error', 'database is locked', -32603);
+  const r = await renderDetail();
+  expect(hasText(r, 'Your station had a problem. Tell whoever runs it.')).toBe(true);
+  expect(hasText(r, 'isn’t on your station')).toBe(false);
 });
 
 test('an offline station is named as offline, not as a missing listing', async () => {
@@ -322,4 +331,16 @@ test('the example offer on a four-figure price can be typed back', async () => {
   await typeOffer(r, offer.props.placeholder.replace('e.g. ', ''));
   await press(button(r, 'Send inquiry'));
   expect(mockOpenInquiry).toHaveBeenCalledWith({listingId: 'abc123', message: '', offerCenti: 123400});
+});
+
+test('an opening message past 4 KB is stopped at the field', async () => {
+  const r = await renderDetail();
+  await press(button(r, 'Inquire'));
+  const message = r.root.find(
+    n => n.props.accessibilityLabel === 'Your message' && n.props.onChangeText !== undefined,
+  );
+  await act(async () => message.props.onChangeText('é'.repeat(2049)));
+
+  expect(hasText(r, 'Your message is too long. Shorten it.')).toBe(true);
+  expect(button(r, 'Send inquiry').props.accessibilityState?.disabled).toBe(true);
 });
