@@ -311,7 +311,7 @@ const TITLES = [
 test.each([
   ['counts', 'This vouch counts', 'It counts toward their standing.'],
   ['waiting', 'This vouch doesn’t count yet', 'You don’t need to vouch again.'],
-  ['not_enrolled', 'This vouch isn’t counting', 'Vouch for that person’s new address'],
+  ['not_enrolled', 'This vouch isn’t counting', 'If either key has been retired, don’t bring it back for this.'],
   ['never', 'This vouch never counts', 'removing a member voids the vouches made before it'],
 ])('after vouching the member is told the effect: %s', async (effect, title, detail) => {
   mockSubmitVouch.mockResolvedValue({ok: true, vouchId: 'ab', community: 'c', effect});
@@ -338,5 +338,5 @@ test('a founder, whom nobody need vouch for, is not sent looking for a vouch', a
   await toReview(r);
   await press(button(r, 'Sign & vouch'));
 
-  expect(hasText(r, 'Unless you’re a founder, an established member has to vouch for you first.')).toBe(true);
+  expect(hasText(r, 'Unless you’re a founder whose key has never been retired, an established member has to vouch for you first.')).toBe(true);
 });
