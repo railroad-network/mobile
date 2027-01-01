@@ -32,8 +32,6 @@ import type {WriteResult} from './useLedger';
 /** How long, in seconds, a freshly-sent proposal stays valid before auto-cancel. */
 const PROPOSAL_EXPIRY_SECS = 24 * 3600;
 
-/** The station's error code for a record id it has nothing to serve for. */
-
 interface SignedBytes {
   payloadBytes: Uint8Array;
   signature: Uint8Array;

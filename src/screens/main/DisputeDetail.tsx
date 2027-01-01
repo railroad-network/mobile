@@ -57,7 +57,7 @@ import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
 import {FailureNotice} from '../../components/FailureNotice';
 import {DISPUTE_TEXT_TOO_LONG, failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
-import {fitsBytes, MAX_DISPUTE_TEXT_BYTES} from '../../text/stationLimits';
+import {trimmedFitsBytes, MAX_DISPUTE_TEXT_BYTES} from '../../text/stationLimits';
 import {useTheme, type Theme} from '../../theme';
 import type {
   DisputeDetail as DisputeDetailData,
@@ -313,7 +313,7 @@ function DisputeAction({
   const openEscalation = useOpenEscalation();
 
   const [statement, setStatement] = useState('');
-  const statementFits = fitsBytes(statement, MAX_DISPUTE_TEXT_BYTES);
+  const statementFits = trimmedFitsBytes(statement, MAX_DISPUTE_TEXT_BYTES);
   const [ruling, setRuling] = useState<'uphold' | 'reject' | null>(null);
   const [acted, setActed] = useState<'none' | 'responded' | 'ruled' | 'escalated'>(
     'none',

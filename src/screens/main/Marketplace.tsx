@@ -60,12 +60,11 @@ export function Marketplace({navigation}: MainStackScreenProps<'Marketplace'>) {
 
   const [surface, setSurface] = useState<StationSurface>('goods');
   const [rawSearch, setRawSearch] = useState('');
-  // The last text the station would take: a longer one is never sent.
-  const [fitting, setFitting] = useState('');
+  const [lastFittingSearch, setLastFittingSearch] = useState('');
   const onSearch = (text: string) => {
     setRawSearch(text);
     if (searchFits(text)) {
-      setFitting(text);
+      setLastFittingSearch(text);
     }
   };
   const [categoryKey, setCategoryKey] = useState('any');
@@ -74,7 +73,7 @@ export function Marketplace({navigation}: MainStackScreenProps<'Marketplace'>) {
 
   // The query fires on the settled text, not each keystroke, so a fast typist
   // does not queue a ranked search per character.
-  const search = useDebouncedValue(fitting, SEARCH_DEBOUNCE_MS);
+  const search = useDebouncedValue(lastFittingSearch, SEARCH_DEBOUNCE_MS);
 
   const filters: MarketplaceFilters = useMemo(
     () => ({

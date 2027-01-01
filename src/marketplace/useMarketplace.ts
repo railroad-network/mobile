@@ -226,7 +226,6 @@ export function useCreateListing(): (
   );
 }
 
-/** Whether `listing` already says everything `patch` would change. */
 function readsAs(listing: StationListingDetail, patch: ListingPatch): boolean {
   const {pricing, description, availability, expires} = patch;
   return (

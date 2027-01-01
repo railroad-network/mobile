@@ -71,8 +71,7 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
   const [scanning, setScanning] = useState(false);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pending, setPending] = useState<PieceAwaitingAnswer | null>(null);
-  // Whose piece the member has asked to forget and not yet confirmed.
-  const [forgetting, setForgetting] = useState<string | null>(null);
+  const [confirmingForget, setConfirmingForget] = useState<string | null>(null);
 
   // This wallet's own public key, against which every shard's claimed holder is
   // checked. `null` (no unlocked wallet) refuses every scan.
@@ -257,7 +256,7 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
   }
 
   async function forget(originalAddress: string) {
-    setForgetting(null);
+    setConfirmingForget(null);
     await deleteHeldShard(originalAddress);
     reload();
   }
@@ -411,9 +410,9 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
                     </Text>
                   )}
                 </View>
-                {forgetting !== shard.originalAddress && (
+                {confirmingForget !== shard.originalAddress && (
                   <Pressable
-                    onPress={() => setForgetting(shard.originalAddress)}
+                    onPress={() => setConfirmingForget(shard.originalAddress)}
                     accessibilityRole="button"
                     accessibilityLabel={`Forget shard for ${shard.originalAddress}`}
                     hitSlop={10}>
@@ -423,7 +422,7 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
                   </Pressable>
                 )}
               </View>
-              {forgetting === shard.originalAddress && (
+              {confirmingForget === shard.originalAddress && (
                 <>
                   <Text variant="label" color={theme.colors.text}>
                     Forget the piece for {ownerName(shard.originalAddress)}?
@@ -445,7 +444,7 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
                     variant="secondary"
                     size="md"
                     fullWidth
-                    onPress={() => setForgetting(null)}>
+                    onPress={() => setConfirmingForget(null)}>
                     Keep it
                   </Button>
                 </>

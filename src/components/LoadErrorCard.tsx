@@ -1,11 +1,6 @@
-/**
- * Why a screen's one record did not load. "Not here" is said only when the
- * station answered that it has nothing under that id; anything else is said as
- * what it was.
- */
 import {StyleSheet, View} from 'react-native';
 
-import {isUnknownId, readFailure} from '../errors/failure';
+import {isUnknownId, unrecordedFailure} from '../errors/failure';
 import {StationClientError} from '../network/StationClient';
 import {useTheme} from '../theme';
 import {Card} from './Card';
@@ -15,13 +10,12 @@ import {Text} from './Text';
 
 export function LoadErrorCard({
   error,
-  what,
+  recordNoun,
   missing,
   offline,
 }: {
   error: Error | null;
-  /** The thing being loaded, as the title names it. */
-  what: string;
+  recordNoun: string;
   missing: {title: string; detail: string};
   offline: string;
 }) {
@@ -35,7 +29,7 @@ export function LoadErrorCard({
     ? missing.title
     : unreachable
       ? 'Can’t reach your station'
-      : `Couldn’t load this ${what}`;
+      : `Couldn’t load this ${recordNoun}`;
   return (
     <Card style={{gap: theme.spacing.xs}}>
       <View style={styles.head}>
@@ -49,7 +43,7 @@ export function LoadErrorCard({
           {notFound ? missing.detail : offline}
         </Text>
       ) : (
-        <FailureNotice failure={readFailure(error)} action="load" />
+        <FailureNotice failure={unrecordedFailure(error)} action="load" />
       )}
     </Card>
   );

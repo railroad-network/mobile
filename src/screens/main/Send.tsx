@@ -124,7 +124,6 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   // --- Step transitions -----------------------------------------------------
 
   function confirmRecipient() {
-    // Takes what an address QR may hold, and spells the address in lower case.
     const addr = parseAddressQr(recipient)?.address;
     if (addr === undefined) {
       setRecipientError('That doesn’t look like a valid rrn1… address.');

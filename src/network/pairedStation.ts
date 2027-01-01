@@ -46,8 +46,6 @@ export type ActiveStationChoice =
   | {kind: 'needsChoice'}
   | {kind: 'none'};
 
-// A reply still being handled updates the host while the member may be unpairing,
-// so the writers of the list take turns.
 const inTurn = serialQueue();
 
 /**
@@ -208,7 +206,6 @@ export async function removePairedStation(
   });
 }
 
-/** Forgets every pairing, for a factory reset. */
 export function forgetPairedStations(
   store: SecureStore = getSecureStore(),
 ): Promise<void> {

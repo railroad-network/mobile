@@ -112,8 +112,7 @@ function failureOf(outcome: CausedOutcome, error: unknown) {
   };
 }
 
-/** A failed read, for a screen to draw. Not recorded: it is built on every render. */
-export function readFailure(error: unknown): Failure {
+export function unrecordedFailure(error: unknown): Failure {
   return failureOf('not-sent', error);
 }
 
@@ -169,7 +168,6 @@ export function stationAtFault(error: StationClientError): boolean {
   return error.code === INTERNAL_ERROR || error.reason === 'station.internal';
 }
 
-/** Whether the station answered a read by saying it has nothing under that id. */
 export function isUnknownId(error: unknown): boolean {
   return (
     error instanceof StationClientError &&

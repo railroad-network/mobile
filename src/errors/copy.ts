@@ -50,7 +50,6 @@ function commons(params: Params, name: string): string | undefined {
     : undefined;
 }
 
-// The app also says these at the field, before anything is sent.
 export const MESSAGE_TOO_LONG = 'Your message is too long. Shorten it.';
 export const DISPUTE_TEXT_TOO_LONG =
   'Your text is too long. Shorten it and send it again.';

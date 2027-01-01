@@ -173,7 +173,6 @@ test('a dispute reason past 2,048 bytes is stopped at the field', async () => {
   const field = r.root.find(
     n => n.props.accessibilityLabel === 'What’s wrong?' && n.props.onChangeText !== undefined,
   );
-  // Two bytes each, so 1,025 characters are over 2,048 bytes.
   await act(async () => field.props.onChangeText('é'.repeat(1025)));
 
   expect(hasText(r, 'Your text is too long. Shorten it and send it again.')).toBe(true);

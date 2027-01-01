@@ -14,8 +14,7 @@ const DROPPED_WORD_BYTES = 40;
 
 const byteLength = (text: string) => utf8ToBytes(text).length;
 
-/** Whether `text`, trimmed as it is sent, is at most `max` bytes. */
-export function fitsBytes(text: string, max: number): boolean {
+export function trimmedFitsBytes(text: string, max: number): boolean {
   return byteLength(text.trim()) <= max;
 }
 
@@ -23,5 +22,5 @@ export function searchFits(text: string): boolean {
   const words = (text.match(/[\p{Alphabetic}\p{N}]+/gu) ?? []).filter(
     word => byteLength(word) < DROPPED_WORD_BYTES,
   );
-  return fitsBytes(text, MAX_SEARCH_BYTES) && words.length <= MAX_SEARCH_WORDS;
+  return trimmedFitsBytes(text, MAX_SEARCH_BYTES) && words.length <= MAX_SEARCH_WORDS;
 }

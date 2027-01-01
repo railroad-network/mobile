@@ -339,7 +339,6 @@ test('an opening message past 4 KB is stopped at the field', async () => {
   const message = r.root.find(
     n => n.props.accessibilityLabel === 'Your message' && n.props.onChangeText !== undefined,
   );
-  // Two bytes each, so 2,049 characters are over 4,096 bytes.
   await act(async () => message.props.onChangeText('é'.repeat(2049)));
 
   expect(hasText(r, 'Your message is too long. Shorten it.')).toBe(true);

@@ -75,7 +75,7 @@ export function Contract({navigation, route}: MainStackScreenProps<'Contract'>) 
       {isError && (
         <LoadErrorCard
           error={error}
-          what="contract"
+          recordNoun="contract"
           missing={{
             title: 'This contract isn’t yours to see',
             detail: 'It may have been removed, or it belongs to two other members. Go back to your contracts.',

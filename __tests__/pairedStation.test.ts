@@ -259,6 +259,8 @@ describe('active station', () => {
   });
 });
 
+const runPendingWork = () => new Promise(resolve => setImmediate(resolve));
+
 describe.each([
   ['an unpair', (store: MemStore) => removePairedStation('rrn1alice', store)],
   ['a factory reset', (store: MemStore) => factoryReset(store)],
@@ -279,8 +281,7 @@ describe.each([
 
     const update = updatePairedStationHost('rrn1alice', '10.0.0.5', 7600, store);
     const forgotten = forget(store);
-    // Let the forgetting get as far as it can before the update goes on.
-    await new Promise(resolve => setImmediate(resolve));
+    await runPendingWork();
     release();
     await Promise.all([update, forgotten]);
 

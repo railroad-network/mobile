@@ -57,7 +57,7 @@ import {FailureNotice} from '../../components/FailureNotice';
 import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {MESSAGE_TOO_LONG} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
-import {fitsBytes, MAX_INQUIRY_MESSAGE_BYTES} from '../../text/stationLimits';
+import {trimmedFitsBytes, MAX_INQUIRY_MESSAGE_BYTES} from '../../text/stationLimits';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -97,7 +97,7 @@ export function Inquiry({navigation, route}: MainStackScreenProps<'Inquiry'>) {
       {isError && (
         <LoadErrorCard
           error={error}
-          what="inquiry"
+          recordNoun="inquiry"
           missing={{
             title: 'This inquiry isn’t yours to see',
             detail: 'It may have been removed, or it belongs to two other members. Go back to your inquiries.',
@@ -577,7 +577,7 @@ function Composer({
   const offerError = 'error' in offerParsed ? offerParsed.error : undefined;
   const offerInvalid = offerError !== undefined;
   const offerCenti = 'error' in offerParsed ? null : offerParsed.centi;
-  const bodyFits = fitsBytes(body, MAX_INQUIRY_MESSAGE_BYTES);
+  const bodyFits = trimmedFitsBytes(body, MAX_INQUIRY_MESSAGE_BYTES);
   // The station refuses a message with neither words nor an offer.
   const canSend =
     !busy && !offerInvalid && bodyFits && (body.trim().length > 0 || offerCenti !== null);

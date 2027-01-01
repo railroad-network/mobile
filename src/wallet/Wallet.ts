@@ -406,8 +406,6 @@ export async function factoryReset(
   for (const key of signingCopy) {
     await store.delete(key);
   }
-  // In turn with the pairing writers, so that one still running can't write the
-  // list back.
   await forgetPairedStations(store);
   await Promise.all(
     Object.values(SecureStoreKeys)

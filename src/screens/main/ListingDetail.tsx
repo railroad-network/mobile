@@ -60,7 +60,7 @@ import {FailureNotice} from '../../components/FailureNotice';
 import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {MESSAGE_TOO_LONG} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
-import {fitsBytes, MAX_INQUIRY_MESSAGE_BYTES} from '../../text/stationLimits';
+import {trimmedFitsBytes, MAX_INQUIRY_MESSAGE_BYTES} from '../../text/stationLimits';
 import {useTheme, type Theme} from '../../theme';
 import {isolateMemberText} from '../../text/memberText';
 import {useWalletSession} from '../../wallet/WalletSession';
@@ -100,7 +100,7 @@ export function ListingDetail({navigation, route}: MainStackScreenProps<'Listing
       {isError && (
         <LoadErrorCard
           error={error}
-          what="listing"
+          recordNoun="listing"
           missing={{
             title: 'This listing isn’t on your station',
             detail: 'It may have been removed, or it lives on a community your station hasn’t seen. Go back and browse what’s on offer.',
@@ -229,7 +229,7 @@ function InquireAction({
   const offerError = 'error' in offerParsed ? offerParsed.error : undefined;
   const offerInvalid = offerError !== undefined;
   const offerCenti = 'error' in offerParsed ? null : offerParsed.centi;
-  const messageFits = fitsBytes(message, MAX_INQUIRY_MESSAGE_BYTES);
+  const messageFits = trimmedFitsBytes(message, MAX_INQUIRY_MESSAGE_BYTES);
 
   const onSend = async () => {
     setSending(true);

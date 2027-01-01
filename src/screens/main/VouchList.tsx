@@ -5,10 +5,6 @@
  * station's log via {@link useVouches}; a search box filters the fetched set by
  * name / address / statement, and the list pages in 20 at a time.
  *
- * A "made" row shows the local nickname you gave the person at vouch time (a
- * private, device-only label from {@link wallet/vouchNicknames}) with their
- * shortened address; a "received" row shows the voucher's shortened address,
- * since you never labelled them.
  * Tapping a row opens its full detail with a verification line.
  */
 import {useCallback, useEffect, useMemo, useState} from 'react';
@@ -42,9 +38,6 @@ export function VouchList({route, navigation}: MainStackScreenProps<'VouchList'>
     [tab, data],
   );
 
-  // The counterparty depends on direction: for a vouch you made, that's the
-  // subject (with your nickname for them); for one you received, the voucher,
-  // whom you never labelled.
   const partyOf = useCallback(
     (row: StationVouchListRow): {address: string; name: string | undefined} => {
       if (tab === 'received') {
@@ -182,7 +175,6 @@ function VouchRow({
         <Text variant="label" color={theme.colors.text} numberOfLines={1} style={styles.rowLabel}>
           {title}
         </Text>
-        {/* A saved name never stands in for the address; it is shown beside it. */}
         {name !== undefined && (
           <Text variant="caption" color={theme.colors.textSecondary} numberOfLines={1}>
             {short}

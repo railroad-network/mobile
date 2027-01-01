@@ -40,7 +40,7 @@ import {
 import {FailureNotice} from '../../components/FailureNotice';
 import {DISPUTE_TEXT_TOO_LONG, failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
-import {fitsBytes, MAX_DISPUTE_TEXT_BYTES} from '../../text/stationLimits';
+import {trimmedFitsBytes, MAX_DISPUTE_TEXT_BYTES} from '../../text/stationLimits';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
 
@@ -99,7 +99,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
   const raiseDispute = useRaiseDispute();
   const [disputing, setDisputing] = useState(false);
   const [reason, setReason] = useState('');
-  const reasonFits = fitsBytes(reason, MAX_DISPUTE_TEXT_BYTES);
+  const reasonFits = trimmedFitsBytes(reason, MAX_DISPUTE_TEXT_BYTES);
   const [raising, setRaising] = useState(false);
   const [disputeFailure, setDisputeFailure] = useState<Failure | null>(null);
 

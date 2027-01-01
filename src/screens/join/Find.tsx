@@ -31,7 +31,7 @@ import {
   Text,
 } from '../../components';
 import {FailureNotice} from '../../components/FailureNotice';
-import {readFailure} from '../../errors/failure';
+import {unrecordedFailure} from '../../errors/failure';
 import {useTheme} from '../../theme';
 import type {JoinScreenProps} from '../../navigation/types';
 import {
@@ -104,7 +104,7 @@ export function Find({navigation, route}: JoinScreenProps<'Find'>) {
       {state.status === 'error' ? (
         <View style={{gap: theme.spacing.sm}}>
           <InlineNotice variant="warning" title="Couldn’t search the network">
-            <FailureNotice failure={readFailure(new Error(state.error ?? ''))} action="search" />
+            <FailureNotice failure={unrecordedFailure(new Error(state.error ?? ''))} action="search" />
           </InlineNotice>
           <Button variant="secondary" size="md" fullWidth onPress={restart}>
             Try again

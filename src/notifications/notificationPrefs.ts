@@ -132,8 +132,6 @@ async function persist(prefs: NotificationPrefs, store: SecureStore): Promise<vo
   });
 }
 
-// Every change rewrites the whole record, so changes take turns: one that read
-// it early would undo the others.
 const inTurn = serialQueue();
 
 function change(

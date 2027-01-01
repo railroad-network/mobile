@@ -467,7 +467,6 @@ describe('GenerateWallet', () => {
     await settle();
 
     expect(hasText(r, 'Couldn’t create your wallet. Something went wrong on this phone.')).toBe(true);
-    // The raw text is one tap away, not on the screen.
     expect(hasText(r, 'keystore unavailable')).toBe(false);
     expect(button(r, 'Try again')).toBeTruthy();
     // The Back guard is released so the member can leave the error.
