@@ -23,8 +23,6 @@ import {
 import {decodeResponseQr, encodeRequestQr} from './recoveryCeremony';
 import {Wallet} from './Wallet';
 
-/** The most responses one ceremony holds. Past it the core takes no more, and
- * only a fresh ceremony can go on. */
 export function maxResponses(): number {
   return getRrnCryptoFfi().maxRecoveryResponses();
 }
@@ -40,7 +38,6 @@ export type AddResponseResult =
   /** It decoded as a response, but for a *different* ceremony — it cannot be
    * opened with this session's ephemeral key. */
   | {kind: 'wrong-ceremony'}
-  /** The ceremony holds {@link maxResponses} already. */
   | {kind: 'full'};
 
 /** The outcome of {@link RecoverySession.reconstruct}. */

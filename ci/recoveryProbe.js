@@ -45,8 +45,7 @@ async function answerFromUnrelatedSplits(session, owner, holders) {
 
 const TICK_MS = 5;
 
-/** Runs `work`, watching whether a timer keeps firing on this thread. */
-async function timed(work) {
+async function whileWatchingTimer(work) {
   const started = Date.now();
   let last = started;
   let ticks = 0;
@@ -116,7 +115,7 @@ const CASES = [
       await answerFromUnrelatedSplits(session, owner, holders);
       check(session.responses === maxResponses(), 'not every piece was held');
 
-      const {result, took, ticks, longestGap} = await timed(() =>
+      const {result, took, ticks, longestGap} = await whileWatchingTimer(() =>
         session.reconstruct(),
       );
       say(

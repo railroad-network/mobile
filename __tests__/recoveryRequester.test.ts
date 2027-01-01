@@ -27,7 +27,7 @@ const FULL_MARKER = 0xfe;
 
 interface FakeState {
   count: number;
-  rebuild: boolean; // whether the check should succeed
+  rebuild: boolean; // whether reconstruct() should succeed
   unused?: number[];
   fault?: boolean;
 }

@@ -231,7 +231,6 @@ export class RecordOpenError extends Error {
   }
 }
 
-/** The recovery refusals the app acts on. Anything else thrown is a fault. */
 export class RecoveryRefusal extends Error {
   constructor(readonly reason: 'need-more' | 'full') {
     super(`the core refused to recover: ${reason}`);

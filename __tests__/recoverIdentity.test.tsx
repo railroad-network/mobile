@@ -195,7 +195,7 @@ async function type(node: Instance, value: string): Promise<void> {
   });
 }
 
-async function scanOnly(value: string): Promise<void> {
+async function scan(value: string): Promise<void> {
   await act(async () => {
     mockOnScan?.(value);
   });
@@ -210,7 +210,6 @@ const recovered = (wallet: object, leftOut = false): ReconstructResult => ({
   leftOut,
 });
 
-/** A check the test finishes when it chooses. */
 function heldCheck() {
   let finish!: (result: ReconstructResult) => void;
   const promise = new Promise<ReconstructResult>(resolve => {
@@ -315,7 +314,7 @@ describe('RecoverFromCircle', () => {
     mockSession.addResponseQr.mockReturnValue({kind: 'wrong-ceremony'});
     const r = await startCeremony();
     await press(button(r, "Scan a holder's response"));
-    await scanOnly('rrnrecover-resp:OTHER');
+    await scan('rrnrecover-resp:OTHER');
 
     expect(hasText(r, 'different recovery')).toBe(true);
     expect(mockSession.reconstruct).not.toHaveBeenCalled();
@@ -339,7 +338,7 @@ describe('RecoverFromCircle', () => {
     // The requester re-shows the request to each holder, then scans their reply.
     for (let i = 0; i < 3; i++) {
       await press(button(r, "Scan a holder's response"));
-      await scanOnly(`rrnrecover-resp:SHARE${i}`);
+      await scan(`rrnrecover-resp:SHARE${i}`);
     }
 
     expect(mockSession.addResponseQr).toHaveBeenCalledTimes(3);
@@ -351,7 +350,7 @@ describe('RecoverFromCircle', () => {
     mockSession.addResponseQr.mockReturnValue({kind: 'not-a-response'});
     const r = await startCeremony();
     await press(button(r, "Scan a holder's response"));
-    await scanOnly('rrn1someplainaddress');
+    await scan('rrn1someplainaddress');
 
     expect(hasText(r, "isn't a recovery response")).toBe(true);
     expect(mockSession.reconstruct).not.toHaveBeenCalled();
@@ -370,7 +369,7 @@ describe('RecoverFromCircle', () => {
     const r = await startCeremony();
     for (let i = 0; i < 3; i++) {
       await press(button(r, "Scan a holder's response"));
-      await scanOnly(`rrnrecover-resp:SHARE${i}`);
+      await scan(`rrnrecover-resp:SHARE${i}`);
     }
 
     expect(hasText(r, 'Still rebuilding')).toBe(true);
@@ -380,7 +379,6 @@ describe('RecoverFromCircle', () => {
     expect(mockSetRecoveredWallet).not.toHaveBeenCalled();
   });
 
-  /** Gathers one piece and leaves the screen waiting on its check. */
   async function startCheck(navigation = nav()) {
     const held = heldCheck();
     let count = 0;
@@ -391,7 +389,7 @@ describe('RecoverFromCircle', () => {
     mockSession.reconstruct.mockReturnValueOnce(held.promise);
     const r = await startCeremony(navigation);
     await press(button(r, "Scan a holder's response"));
-    await scanOnly('rrnrecover-resp:SHARE0');
+    await scan('rrnrecover-resp:SHARE0');
     return {r, held, navigation};
   }
 
@@ -465,7 +463,7 @@ describe('RecoverFromCircle', () => {
     await press(button(r, "Scan a holder's response"));
     // A camera event already queued when the scanner closed.
     const queued = mockOnScan!;
-    await scanOnly('rrnrecover-resp:SHARE0');
+    await scan('rrnrecover-resp:SHARE0');
     await act(async () => queued('rrnrecover-resp:SHARE1'));
     await flush();
 
@@ -479,7 +477,7 @@ describe('RecoverFromCircle', () => {
     const navigation = nav();
     const r = await startCeremony(navigation);
     await press(button(r, "Scan a holder's response"));
-    await scanOnly('rrnrecover-resp:SHARE2');
+    await scan('rrnrecover-resp:SHARE2');
 
     expect(hasText(r, "You're back.")).toBe(true);
     expect(
@@ -507,7 +505,7 @@ describe('RecoverFromCircle', () => {
       mockSession.reconstruct.mockResolvedValueOnce({kind: 'fault'});
       const r = await startCeremony();
       await press(button(r, "Scan a holder's response"));
-      await scanOnly('rrnrecover-resp:SHARE0');
+      await scan('rrnrecover-resp:SHARE0');
 
       expect(hasText(r, 'Something went wrong on this phone')).toBe(true);
       expect(hasText(r, 'Still rebuilding')).toBe(false);
@@ -523,7 +521,7 @@ describe('RecoverFromCircle', () => {
     mockSession.addResponseQr.mockReturnValue({kind: 'full'});
     const r = await startCeremony();
     await press(button(r, "Scan a holder's response"));
-    await scanOnly('rrnrecover-resp:ONEMORE');
+    await scan('rrnrecover-resp:ONEMORE');
 
     expect(hasText(r, 'This request is full')).toBe(true);
     expect(hasText(r, 'different recovery')).toBe(false);
@@ -534,7 +532,7 @@ describe('RecoverFromCircle', () => {
     mockSession.addResponseQr.mockReturnValue({kind: 'added', responses: 3});
     const r = await startCeremony();
     await press(button(r, "Scan a holder's response"));
-    await scanOnly('rrnrecover-resp:SHARE2');
+    await scan('rrnrecover-resp:SHARE2');
 
     expect(hasText(r, 'It holds 3 pieces')).toBe(true);
   });
@@ -543,7 +541,7 @@ describe('RecoverFromCircle', () => {
     mockSession.addResponseQr.mockReturnValue({kind: 'added', responses: 16});
     const r = await startCeremony();
     await press(button(r, "Scan a holder's response"));
-    await scanOnly('rrnrecover-resp:SHARE15');
+    await scan('rrnrecover-resp:SHARE15');
 
     expect(hasText(r, 'This request is full')).toBe(true);
     expect(hasText(r, 'Scan a holder')).toBe(false);
@@ -559,7 +557,7 @@ describe('RecoverFromCircle', () => {
     mockSession.reconstruct.mockResolvedValue(NEED_MORE);
     const r = await startCeremony();
     await press(button(r, "Scan a holder's response"));
-    await scanOnly('rrnrecover-resp:SHARE0');
+    await scan('rrnrecover-resp:SHARE0');
     // One piece gathered → the start-over affordance appears on the request step.
     await press(button(r, 'Start over with a new request'));
 
@@ -573,7 +571,7 @@ describe('RecoverFromCircle', () => {
     const navigation = nav();
     const r = await render(<RecoverFromCircle navigation={navigation} route={{} as any} />);
     await press(button(r, 'Scan your address instead'));
-    await scanOnly('rrn1scannedidentity');
+    await scan('rrn1scannedidentity');
     await press(button(r, 'Start recovery'));
 
     expect(mockBegin).toHaveBeenCalledWith('rrn1scannedidentity');
@@ -583,7 +581,7 @@ describe('RecoverFromCircle', () => {
     mockParseAddressQr.mockReturnValue(null);
     const r = await render(<RecoverFromCircle navigation={nav()} route={{} as any} />);
     await press(button(r, 'Scan your address instead'));
-    await scanOnly('rrnrecover-resp:NOTANADDRESS');
+    await scan('rrnrecover-resp:NOTANADDRESS');
 
     expect(hasText(r, "isn't an address")).toBe(true);
     expect(mockBegin).not.toHaveBeenCalled();
@@ -597,7 +595,7 @@ describe('RecoverFromCircle', () => {
     const navigation = nav();
     const r = await startCeremony(navigation);
     await press(button(r, "Scan a holder's response"));
-    await scanOnly('rrnrecover-resp:SHARE0'); // one piece in → the guard arms
+    await scan('rrnrecover-resp:SHARE0'); // one piece in → the guard arms
 
     // The screen asks navigation to prevent removal while pieces are held.
     const [prevent, onConfirm] = lastPreventRemove();
@@ -635,7 +633,7 @@ describe('RecoverFromCircle', () => {
     const r = await startCeremony(navigation);
     for (let i = 0; i < 3; i++) {
       await press(button(r, "Scan a holder's response"));
-      await scanOnly(`rrnrecover-resp:SHARE${i}`);
+      await scan(`rrnrecover-resp:SHARE${i}`);
     }
 
     expect(navigation.navigate).toHaveBeenCalledWith('Passphrase');

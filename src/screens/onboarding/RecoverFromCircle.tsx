@@ -16,8 +16,7 @@
  *      for a different ceremony is refused, not mixed in. A piece that doesn't
  *      fit does not stop the others: once enough fit the target address, the
  *      recovered identity is carried into the shared onboarding tail (set a
- *      device passphrase → biometrics → join), after saying so if any piece was
- *      left out.
+ *      device passphrase → biometrics → join).
  *
  * The ephemeral secret stays in Rust and is zeroized when the session is dropped.
  */
@@ -48,7 +47,7 @@ import {OnboardingScaffold} from './OnboardingScaffold';
 
 const QR_SIZE = 200;
 
-type Step = 'address' | 'request' | 'scan' | 'checking' | 'fault' | 'left-out';
+type Step = 'address' | 'request' | 'scan' | 'checking' | 'fault';
 
 interface Notice {
   variant: 'warning' | 'info';
@@ -80,7 +79,6 @@ export function RecoverFromCircle({
   // Set once a rebuild has been carried into the shared tail, so leaving after a
   // successful recovery never prompts — there is nothing left to lose then.
   const [committed, setCommitted] = useState(false);
-  // A rebuilt wallet waiting while the member reads that pieces were left out.
   const [rebuiltWallet, setRebuiltWallet] = useState<Wallet | null>(null);
   const [askingToLeave, setAskingToLeave] = useState(false);
 
@@ -120,10 +118,6 @@ export function RecoverFromCircle({
     [navigation, setRecoveredWallet],
   );
 
-  // The member can start over or leave while the search runs, and it cannot be
-  // stopped, so a result counts only if this effect is still the current one.
-  // While the question about leaving is open nothing counts; the check is run
-  // again if they stay.
   useEffect(() => {
     if (step !== 'checking' || session === null || askingToLeave) return;
     let current = true;
@@ -133,17 +127,15 @@ export function RecoverFromCircle({
         setStep('fault');
         return;
       }
+      setStep('request');
       if (result.kind === 'recovered') {
         if (result.leftOut) {
           setRebuiltWallet(result.wallet);
-          setStep('left-out');
-          return;
+        } else {
+          carryOn(result.wallet);
         }
-        setStep('request');
-        carryOn(result.wallet);
         return;
       }
-      setStep('request');
       if (responses >= RECOVERY_THRESHOLD && responses < maxResponses()) {
         setNotice({
           variant: 'info',
@@ -155,7 +147,6 @@ export function RecoverFromCircle({
     return () => {
       current = false;
     };
-    // `responses` is also what restarts the check for a piece counted during it.
   }, [step, session, responses, askingToLeave, carryOn]);
 
   function begin() {
@@ -411,7 +402,7 @@ export function RecoverFromCircle({
     );
   }
 
-  if (step === 'left-out' && rebuiltWallet !== null) {
+  if (rebuiltWallet !== null) {
     return (
       <OnboardingScaffold
         footer={
@@ -420,7 +411,7 @@ export function RecoverFromCircle({
             size="lg"
             fullWidth
             onPress={() => {
-              setStep('request');
+              setRebuiltWallet(null);
               carryOn(rebuiltWallet);
             }}>
             Continue
