@@ -171,10 +171,12 @@ function DisputeBody({
   useEffect(() => refreshCases(), [dispute.resolution, refreshCases]);
   // The station asks for an appeal only once enough members could vote on it,
   // though it would take one sooner and a dispute has only one (ADR-0048 §3).
-  // A station that lists no cases leaves the offer to this screen.
+  // A station that lists no cases leaves the offer to this screen. Every card
+  // that asks is read first, so one still unread asks for nothing.
+  const unread = cases.data?.askingRead === true && cases.data.more > 0;
   const appealAsked =
     known === undefined
-      ? cases.data !== undefined || predatesCases(cases.error)
+      ? (cases.data !== undefined && !unread) || predatesCases(cases.error)
       : known.your_move === 'appeal';
   const appealNotAsked =
     isParty && known?.stage === 'ruled' && known.your_move !== 'appeal';

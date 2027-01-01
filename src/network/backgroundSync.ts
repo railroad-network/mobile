@@ -6,7 +6,8 @@
  * background credential (there is no in-memory wallet in a headless process),
  * asks which cases need the member, then pulls any events the paired station has
  * queued since this device's cursor, and raises a local notification for each
- * one the user's preferences allow — then stores the cursor and returns. Unlike
+ * one the user's preferences allow — then stores the cursor and returns. While
+ * the phone blocks the app's notifications the cursor stays where it is. Unlike
  * the foreground loop ({@link stationSubscription}) it does exactly one short
  * pass: a background task has a tight, OS-imposed budget, so each wait is capped
  * and an idle station simply yields nothing this time.
@@ -34,13 +35,14 @@ import {
   type PairedStation,
 } from './pairedStation';
 import {forgetRestoredStation} from '../ledger/walletMemory';
+import {readCases} from './readCases';
 import {getCursor, setCursor} from './stationCursor';
 import {StationClient, type MyCases, type StationEvent} from './StationClient';
 import type {Wallet} from '../wallet/Wallet';
 
 /** The subset of {@link StationClient} the drain uses. */
 export interface SubscribeClient {
-  myCases(options?: {signal?: AbortSignal}): Promise<MyCases>;
+  myCases(options?: {skip?: number; signal?: AbortSignal}): Promise<MyCases>;
   subscribe(
     lastSeenEventId: number,
     options?: {signal?: AbortSignal},
@@ -155,7 +157,7 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
         // No answer leaves what is shown and remembered. Neither that nor a
         // notification that fails stops the events below.
         const cases = await capped(
-          signal => client.myCases({signal}),
+          signal => readCases(client, {signal}),
           callTimeoutMs,
           deps.signal,
         ).catch(() => undefined);
@@ -178,9 +180,14 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
     }
 
     let notified = 0;
-    for (const event of events) {
-      const content = buildEventNotification(event, prefs);
-      if (content !== null && notifier !== null) {
+    if (notifier !== null) {
+      const due = events.flatMap(event => buildEventNotification(event, prefs) ?? []);
+      // Android drops a blocked notification without an error. The cursor
+      // stays, so that a later pass is given these events again.
+      if (due.length > 0 && !(await notifier.allowed())) {
+        return {skipped: null, received: events.length, notified: 0};
+      }
+      for (const content of due) {
         await notifier.display(content);
         notified += 1;
       }

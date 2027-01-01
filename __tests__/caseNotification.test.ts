@@ -191,11 +191,11 @@ test('a date the station moves is corrected without a second alert', async () =>
 test('a new move replaces it under the same id', async () => {
   asks(card('aa'));
   await pass();
-  asks(card('aa'), card('aa', {your_move: 'vote'}));
+  asks(card('aa', {your_move: 'vote', move_by: DUE + 86_400}));
   await pass();
-  expect(displayed).toHaveLength(2);
+  expect(alerts()).toHaveLength(2);
   expect(screen.size).toBe(1);
-  expect(shown()[0]).toContain('Cases need you');
+  expect(shown()[0]).toContain('By Sat, Jan 2');
 });
 
 test('a case that no longer asks is taken out of it', async () => {

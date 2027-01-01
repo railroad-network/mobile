@@ -136,7 +136,7 @@ function WaitingForYou({
           {casesCopy.more(data.more)}
         </Text>
       )}
-      {data.cards.length > asking.length && (
+      {(data.cards.length > asking.length || data.more > 0) && (
         <Button variant="ghost" size="sm" onPress={() => navigation.navigate('Cases')}>
           {casesCopy.yourCases}
         </Button>

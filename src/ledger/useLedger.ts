@@ -33,7 +33,6 @@ import {
 } from '../network/useStation';
 import {
   StationClientError,
-  type MyCases,
   type DisputeDetail,
   type EquivocationCaseView,
   type StationCharter,
@@ -47,6 +46,7 @@ import {
   type StationVouchCounts,
   type StationVouchLists,
 } from '../network/StationClient';
+import {keepMissed, readCases, type CasesRead} from '../network/readCases';
 import {
   createSignedDispute,
   createSignedDisputeResponse,
@@ -622,18 +622,33 @@ export function useSignFoundingCharter(): (
   );
 }
 
-export function useMyCases(): {
-  data: MyCases | undefined;
-  error: Error | null;
-  isError: boolean;
-} {
+/**
+ * The member's cases: every one that asks for a move, and `pages` replies at
+ * least. While a further page is on the way, `data` is what fewer pages said.
+ */
+export function useMyCases(pages: number = 1) {
   const client = useStationClient();
   const {wallet} = useWalletSession();
+  const queryClient = useQueryClient();
   const station = client?.stationAddress ?? null;
+  const keyFor = (count: number) => [...caseKeys.list(station), wallet?.address, count];
   const query = useQuery({
-    queryKey: [...caseKeys.list(station), wallet?.address],
+    queryKey: keyFor(pages),
     enabled: client !== null && wallet !== null,
-    queryFn: (): Promise<MyCases> => client!.myCases(),
+    queryFn: async (): Promise<CasesRead> => {
+      const read = await readCases(client!, {pages});
+      if (read.failure !== undefined && !read.askingRead) {
+        throw read.failure;
+      }
+      const before =
+        queryClient.getQueryData<CasesRead>(keyFor(pages)) ??
+        queryClient.getQueryData<CasesRead>(keyFor(pages - 1));
+      return keepMissed(read, before);
+    },
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === station && previousQuery.queryKey[2] === wallet?.address
+        ? previous
+        : undefined,
     staleTime: 0,
     retry: (failures, error) => !isMethodError(error) && failures < 3,
   });
@@ -651,7 +666,8 @@ export function useMyCases(): {
       ? unanswered.current.error
       : null;
   const error = query.error ?? kept;
-  return {data: query.data, error, isError: error !== null};
+  const {data, isFetching, isPlaceholderData, refetch} = query;
+  return {data, error, isError: error !== null, isFetching, isPlaceholderData, refetch};
 }
 
 export function useRefreshCases(): () => void {

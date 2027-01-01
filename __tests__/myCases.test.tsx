@@ -422,7 +422,7 @@ test('Home says there is more and stops once nothing more asks', async () => {
   paged({0: {cards: [asking('aa'), decided('bb', 'stood')], more: 3}});
   const r = await renderHome();
 
-  expect(hasText(r, '3 more are not shown here')).toBe(true);
+  expect(hasText(r, '3 more are not listed')).toBe(true);
   expect(button(r, 'Your cases')).toBeDefined();
   expect(skips()).toEqual([0]);
 });
@@ -433,7 +433,8 @@ test('a station that ignores skip is not asked for more than once', async () => 
 
   await press(button(r, 'Show more'));
 
-  expect(skips()).toEqual([0, 2]);
+  // The second read starts again from the top.
+  expect(skips()).toEqual([0, 0, 2]);
   expect(rows(r, `Vote by ${DUE_LABEL}`)).toBe(1);
   expect(hasText(r, '2 more are not listed')).toBe(true);
   expect(button(r, 'Show more')).toBeUndefined();

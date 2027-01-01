@@ -53,7 +53,7 @@ let mockVerified: {data?: VerifiedProposal; isError: boolean; error: unknown} = 
   error: null,
 };
 let mockCases: {
-  data?: {cards: CaseCard[]; more: number};
+  data?: {cards: CaseCard[]; more: number; askingRead?: boolean};
   error?: Error;
   isError: boolean;
 };
@@ -1084,6 +1084,13 @@ test('a card from before the ruling offers no appeal, and the cases are read aga
 test('no appeal is offered before the cases are first read', async () => {
   mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
   mockCases = {isError: false};
+  const r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+});
+
+test('a case past the replies that were read is asked for nothing', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: false, data: {cards: [], more: 3, askingRead: true}};
   const r = await renderDetail();
   expect(hasText(r, 'Appeal to the community')).toBe(false);
 });
