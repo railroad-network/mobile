@@ -508,7 +508,7 @@ test.each([
   }],
   ['the only payment has expired', () => {
     aPaymentWaits();
-    mockInbox.data = [{...mockInbox.data![0], timestamp: 1_000_000}];
+    mockInbox.data = [{...mockInbox.data![0], expiresAt: 1}];
   }],
   ['the member never asked for any', () => {
     aPaymentWaits();

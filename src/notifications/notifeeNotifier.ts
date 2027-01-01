@@ -49,6 +49,11 @@ class NotifeeNotifier implements Notifier {
     );
   }
 
+  async neverAsked(): Promise<boolean> {
+    const {authorizationStatus} = await notifee.getNotificationSettings();
+    return authorizationStatus === AuthorizationStatus.NOT_DETERMINED;
+  }
+
   async ensureChannel(): Promise<void> {
     if (this.channelReady) {
       return;

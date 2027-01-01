@@ -1,18 +1,19 @@
 import {useCallback, useState} from 'react';
-import {StyleSheet, View} from 'react-native';
+import {View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 
-import {Banner, Button} from '../../components';
+import {Button} from '../../components';
 import {useMyCases} from '../../ledger';
-import {getNotifier} from '../../notifications/Notifications';
 import {notificationCopy as copy} from '../../notifications/notificationCopy';
 import {
   getPrefs,
   setBlockedNoticeDismissed,
+  shouldNotify,
   type NotificationPrefs,
 } from '../../notifications/notificationPrefs';
-import {useNotificationsBlocked} from '../../notifications/useNotificationsBlocked';
+import {useNotificationBarrier} from '../../notifications/useNotificationBarrier';
 import {useTheme} from '../../theme';
+import {NotificationBarrierBanner} from './NotificationBarrierBanner';
 
 export function BlockedNotice({paymentWaits}: {paymentWaits: boolean}) {
   const theme = useTheme();
@@ -28,42 +29,36 @@ export function BlockedNotice({paymentWaits}: {paymentWaits: boolean}) {
       };
     }, []),
   );
-  const blocked = useNotificationsBlocked(prefs);
+  const barrier = useNotificationBarrier(prefs);
   const cases = useMyCases();
   const caseWaits =
     !cases.isError && cases.data?.cards.some(card => card.your_move !== null) === true;
 
-  if (!blocked || prefs?.blockedNoticeDismissed || !(paymentWaits || caseWaits)) {
+  if (barrier === undefined || prefs === undefined || prefs.blockedNoticeDismissed) {
+    return null;
+  }
+  if (!caseWaits && !(paymentWaits && shouldNotify(prefs, 'proposal_received'))) {
     return null;
   }
   return (
     <View style={{paddingHorizontal: theme.spacing.lg}}>
-      <Banner
-        variant="warning"
-        title={copy.blockedTitle}
-        action={
-          <View style={styles.actions}>
-            <Button variant="primary" size="sm" onPress={() => getNotifier()?.openPhoneSettings()}>
-              {copy.openPhoneSettings}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              onPress={() => {
-                setBlockedNoticeDismissed()
-                  .then(setPrefs)
-                  .catch(() => {});
-              }}>
-              {copy.gotIt}
-            </Button>
-          </View>
+      <NotificationBarrierBanner
+        barrier={barrier}
+        onAsked={() => setPrefs({...prefs})}
+        extra={
+          <Button
+            variant="ghost"
+            size="sm"
+            onPress={() => {
+              setBlockedNoticeDismissed()
+                .then(setPrefs)
+                .catch(() => {});
+            }}>
+            {copy.gotIt}
+          </Button>
         }>
-        {copy.blockedWhereWaiting}
-      </Banner>
+        {copy.whereWaiting[barrier]}
+      </NotificationBarrierBanner>
     </View>
   );
 }
-
-const styles = StyleSheet.create({
-  actions: {flexDirection: 'row', alignItems: 'center', gap: 8},
-});

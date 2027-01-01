@@ -28,7 +28,7 @@ import {loadProfile, saveProfile} from '../../wallet/profile';
 import {loadRecoveryConfig, type RecoveryConfig} from '../../wallet/recoveryConfig';
 import {getPrefs, type NotificationPrefs} from '../../notifications/notificationPrefs';
 import {notificationCopy} from '../../notifications/notificationCopy';
-import {useNotificationsBlocked} from '../../notifications/useNotificationsBlocked';
+import {useNotificationBarrier} from '../../notifications/useNotificationBarrier';
 import {loadCrashLog} from '../../diagnostics/crashLog';
 import {APP_VERSION} from '../../diagnostics/crashReport';
 import {isBiometricUnlockOn, setBiometricUnlock} from '../../wallet/Wallet';
@@ -132,9 +132,9 @@ export function Settings() {
           recovery.holders.filter(h => h.delivered).length
         } delivered · tap to refresh`;
 
-  const blocked = useNotificationsBlocked(notifPrefs);
-  const notificationsSubtitle = blocked
-    ? notificationCopy.blockedRow
+  const barrier = useNotificationBarrier(notifPrefs);
+  const notificationsSubtitle = barrier !== undefined
+    ? notificationCopy.row[barrier]
     : notifPrefs === null
       ? 'Local alerts for ledger activity'
       : !notifPrefs.notificationsEnabled

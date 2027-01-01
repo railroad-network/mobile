@@ -77,6 +77,7 @@ function collectingNotifier(): {notifier: Notifier; shown: NotificationContent[]
       shown: async () => undefined,
       withdraw: async () => {},
       openPhoneSettings: async () => {},
+      neverAsked: async () => false,
     },
   };
 }

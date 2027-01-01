@@ -369,7 +369,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
           </View>
         </View>
 
-        <BlockedNotice paymentWaits={inboxItems.length > 0} />
+        <BlockedNotice paymentWaits={inboxItems.some(tx => !isExpired(tx))} />
 
         <WaitingForYou history={items} navigation={navigation} />
 
