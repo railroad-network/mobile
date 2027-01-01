@@ -62,6 +62,7 @@ import {trimmedFitsBytes, MAX_DISPUTE_TEXT_BYTES} from '../../text/stationLimits
 import {useTheme, type Theme} from '../../theme';
 import type {
   DisputeDetail as DisputeDetailData,
+  PanelSeatView,
   StationDisputeResolution,
 } from '../../network/StationClient';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -316,7 +317,7 @@ function Jury({
 }: {
   theme: Theme;
   dispute: DisputeDetailData;
-  seat: DisputeDetailData['panel'][number] | undefined;
+  seat: PanelSeatView | undefined;
 }) {
   const {tally, resolution} = dispute;
 

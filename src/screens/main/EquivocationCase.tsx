@@ -99,8 +99,8 @@ export function EquivocationCase({route, navigation}: MainStackScreenProps<'Equi
         </View>
       )}
 
-      {keptPrivate ? (
-        <PrivateRecord theme={theme} view={view.data!} />
+      {keptPrivate && view.data !== undefined ? (
+        <PrivateRecord theme={theme} view={view.data} />
       ) : (
         <CaseRecord theme={theme} verified={verified} />
       )}
