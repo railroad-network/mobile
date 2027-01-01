@@ -168,6 +168,14 @@ test('an invalid address blocks continuing', async () => {
   expect(button(r, 'Continue')).toBeTruthy();
 });
 
+test('the rrn:address form of an address QR is accepted, as on the vouch screen', async () => {
+  mockIsValid.mockImplementation(a => a === 'rrn1receiver');
+  const r = await renderSend();
+  await toReview(r, {address: 'rrn:address?addr=rrn1receiver&n=Sam'});
+  await press(button(r, 'Sign & propose'));
+  expect(mockSendProposal).toHaveBeenCalledWith('rrn1receiver', 350, '', undefined);
+});
+
 test('paying your own address is blocked', async () => {
   const r = await renderSend();
   await type(field(r, 'Pay to'), 'rrn1qme');
