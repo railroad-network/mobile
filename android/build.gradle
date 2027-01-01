@@ -6,6 +6,9 @@ buildscript {
         targetSdkVersion = 36
         ndkVersion = "27.1.12297006"
         kotlinVersion = "2.1.20"
+        // react-native-background-fetch asks for 4.1.+ unless this is set, which
+        // lets a new release into the app with no commit here.
+        backgroundFetchVersion = "4.1.2"
     }
     repositories {
         google()
@@ -15,6 +18,19 @@ buildscript {
         classpath("com.android.tools.build:gradle")
         classpath("com.facebook.react:react-native-gradle-plugin")
         classpath("org.jetbrains.kotlin:kotlin-gradle-plugin")
+    }
+}
+
+// notifee asks for app.notifee:core at any version (`+`) and ships the one it
+// means inside its package. No other repository may answer for that group.
+allprojects {
+    repositories {
+        exclusiveContent {
+            forRepository {
+                maven { url = uri("$rootDir/../node_modules/@notifee/react-native/android/libs") }
+            }
+            filter { includeGroup("app.notifee") }
+        }
     }
 }
 
