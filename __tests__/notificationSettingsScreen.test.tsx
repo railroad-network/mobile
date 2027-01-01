@@ -229,7 +229,8 @@ test('says that the phone is blocking, with a way to its setting', async () => {
 
   await act(async () => {
     tree.root
-      .find(n => n.props.accessibilityRole === 'button' && typeof n.props.onPress === 'function')
+      .findAll(n => n.props.accessibilityRole === 'button' && typeof n.props.onPress === 'function')
+      .find(n => n.findAll(c => c.children.includes('Open phone settings')).length > 0)!
       .props.onPress();
   });
   expect(openSettings).toHaveBeenCalled();
