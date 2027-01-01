@@ -144,7 +144,7 @@ test('ending a contract is a two-step confirm that reports the notice and fee', 
   expect(hasText(r, '7 days of notice')).toBe(true);
   expect(hasText(r, '5.00 early-exit fee')).toBe(true);
   await press(button(r, 'Confirm end'));
-  expect(mockTerminate).toHaveBeenCalledWith({contractId: 'c1', terminatedBy: 'buyer'});
+  expect(mockTerminate).toHaveBeenCalledWith({contractId: 'c1', terminatedBy: 'buyer', atOnce: false});
 });
 
 test('the provider ends it from their own side', async () => {
@@ -152,7 +152,7 @@ test('the provider ends it from their own side', async () => {
   const r = await render();
   await press(button(r, 'End this contract'));
   await press(button(r, 'Confirm end'));
-  expect(mockTerminate).toHaveBeenCalledWith({contractId: 'c1', terminatedBy: 'provider'});
+  expect(mockTerminate).toHaveBeenCalledWith({contractId: 'c1', terminatedBy: 'provider', atOnce: false});
 });
 
 test('a terminating contract offers no further termination and says it is ending', async () => {
@@ -229,7 +229,7 @@ test('leaving at once is offered while a notice is running', async () => {
   await press(button(r, 'End this contract'));
   await press(button(r, 'Confirm end'));
 
-  expect(mockTerminate).toHaveBeenCalledWith({contractId: 'c1', terminatedBy: 'buyer'});
+  expect(mockTerminate).toHaveBeenCalledWith({contractId: 'c1', terminatedBy: 'buyer', atOnce: true});
 });
 
 const ARREARS = 'If it still can’t be paid when your station gets this, you owe no early-exit fee.';

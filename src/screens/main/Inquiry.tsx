@@ -216,7 +216,11 @@ function SellerYes({
   const takeBack = async () => {
     setBusy(true);
     setFailure(undefined);
-    const result = await close({inquiryId, outcome: {kind: 'declined_by_seller'}});
+    const result = await close({
+      inquiryId,
+      outcome: {kind: 'declined_by_seller'},
+      takingBack: true,
+    });
     setBusy(false);
     if (!result.ok) {
       setFailure(result.failure);

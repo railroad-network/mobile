@@ -14,4 +14,5 @@ export const contractCopy = {
   arrearsFee: (fee: string) =>
     `A charge is overdue. If it still can’t be paid when your station gets this, you owe no early-exit fee. If it is paid first, the ${fee} fee applies to you.`,
   waived: 'No early-exit fee applies.',
+  stillOwed: 'A charge already due is still owed.',
 };

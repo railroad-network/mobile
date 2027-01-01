@@ -252,9 +252,9 @@ function StateBanner({contract}: {contract: StationContractDetail}) {
       contract.early_termination_penalty_centi > 0;
     return (
       <Banner variant="info" title="Contract ended">
-        {`${who} ended this contract${contract.ended_early ? ', early' : ''}. Nothing further is due.${
-          waived ? ` ${copy.waived}` : ''
-        }`}
+        {`${who} ended this contract${contract.ended_early ? ', early' : ''}. ${
+          contract.in_arrears ? copy.stillOwed : 'Nothing further is due.'
+        }${waived ? ` ${copy.waived}` : ''}`}
       </Banner>
     );
   }
@@ -290,14 +290,19 @@ function TerminateAction({
   const fee = formatCommons(contract.early_termination_penalty_centi);
   const feeLine = !hasFee
     ? ''
-    : mineRole === 'provider' && contract.in_arrears
+    : // A station from before the waiver sends `in_arrears` and charges the fee.
+      mineRole === 'provider' && contract.in_arrears && contract.penalty_waived !== undefined
       ? ` ${copy.arrearsFee(fee)}`
       : ` A ${fee} early-exit fee applies${mineRole === 'provider' ? ' to you' : ''}.`;
 
   const onConfirm = async () => {
     setBusy(true);
     setFailure(undefined);
-    const result = await terminate({contractId: contract.contract_id, terminatedBy: mineRole});
+    const result = await terminate({
+      contractId: contract.contract_id,
+      terminatedBy: mineRole,
+      atOnce: contract.may_leave_at_once !== undefined,
+    });
     setBusy(false);
     if (result.ok) {
       setConfirming(false);

@@ -749,6 +749,7 @@ test('the seller sees the date and takes the yes back on a second tap', async ()
   expect(mockClose).toHaveBeenCalledWith({
     inquiryId: 'iq1',
     outcome: {kind: 'declined_by_seller'},
+    takingBack: true,
   });
 });
 
