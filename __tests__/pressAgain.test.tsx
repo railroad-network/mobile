@@ -19,12 +19,14 @@ import {
   useSubmitVouch,
 } from '../src/ledger/useLedger';
 import {
+  useCloseInquiry,
   useCloseListing,
   useCreateContract,
   useCreateListing,
   useEditListing,
   useOpenInquiry,
   useSendInquiryMessage,
+  useTerminateContract,
 } from '../src/marketplace/useMarketplace';
 import {StationClientError} from '../src/network/StationClient';
 import {noteLock} from '../src/wallet/dropped';
@@ -47,6 +49,7 @@ jest.mock('../src/wallet/inquiry', () => ({
     return {...signed, inquiryId: signed.id};
   },
   createSignedInquiryMessage: async () => mockSign(),
+  createSignedInquiryClose: async () => mockSign(),
 }));
 jest.mock('../src/wallet/listing', () => ({
   createSignedListing: async () => {
@@ -57,6 +60,7 @@ jest.mock('../src/wallet/listing', () => ({
   createSignedListingUpdate: async () => mockSign(),
 }));
 jest.mock('../src/wallet/contract', () => ({
+  createSignedContractTermination: async () => mockSign(),
   createSignedServiceContract: async () => {
     const signed = mockSign();
     return {...signed, contractId: signed.id};
@@ -86,6 +90,10 @@ const mockClient = {
   myListings: jest.fn(),
   submitContract: jest.fn(),
   marketplaceContracts: jest.fn(),
+  submitInquiryClose: jest.fn(),
+  inquiryThread: jest.fn(),
+  submitContractTermination: jest.fn(),
+  marketplaceContractShow: jest.fn(),
   submitVote: jest.fn(),
   submitCosign: jest.fn(),
   governanceProposal: jest.fn(),
@@ -111,6 +119,8 @@ let hooks: {
   message: ReturnType<typeof useSendInquiryMessage>;
   closeListing: ReturnType<typeof useCloseListing>;
   contract: ReturnType<typeof useCreateContract>;
+  closeInquiry: ReturnType<typeof useCloseInquiry>;
+  terminate: ReturnType<typeof useTerminateContract>;
   vote: ReturnType<typeof useCastVote>;
   cosign: ReturnType<typeof useCosignProposal>;
   dispute: ReturnType<typeof useRaiseDispute>;
@@ -126,6 +136,8 @@ function Probe() {
     message: useSendInquiryMessage(),
     closeListing: useCloseListing(),
     contract: useCreateContract(),
+    closeInquiry: useCloseInquiry(),
+    terminate: useTerminateContract(),
     vote: useCastVote(),
     cosign: useCosignProposal(),
     dispute: useRaiseDispute(),
@@ -177,6 +189,45 @@ const sent = (submit: jest.Mock) =>
 const vouch = (statement: string) => () => hooks.vouch('rrn1friend', statement, 0);
 const message = (body: string) => () =>
   hooks.message({inquiryId: 'i1', body, counterOfferCenti: null});
+
+test('a take-back is not coloured by a yes whose reply was lost', async () => {
+  mockClient.submitInquiryClose.mockRejectedValueOnce(lost()).mockRejectedValue(lost());
+  await run(() =>
+    hooks.closeInquiry({inquiryId: 'i1', outcome: {kind: 'agreed', finalPriceCenti: 400}}),
+  );
+  mockClient.submitInquiryClose.mockRejectedValue(
+    refused('marketplace.inquiry.already_signed_up'),
+  );
+  mockClient.inquiryThread.mockResolvedValue({outcome: 'agreed', final_price_centi: 400});
+
+  const takeBack = () =>
+    hooks.closeInquiry({inquiryId: 'i1', outcome: {kind: 'declined_by_seller'}, takingBack: true});
+
+  expect(await outcomeOf(takeBack)).toBe('refused');
+});
+
+test('leaving at once while the other side’s notice runs is seen to have worked', async () => {
+  mockClient.submitContractTermination
+    .mockRejectedValueOnce(lost())
+    .mockRejectedValue(refused('marketplace.contract.already_terminated'));
+  // The station goes on naming whoever gave notice first.
+  mockClient.marketplaceContractShow.mockResolvedValue({state: 'ended', terminated_by: 'provider'});
+  const leave = () => hooks.terminate({contractId: 'c1', terminatedBy: 'buyer', atOnce: true});
+
+  await run(leave);
+  expect(await outcomeOf(leave)).toBe('done');
+});
+
+test('an ordinary end that the other side made first is not reported as the member’s', async () => {
+  mockClient.submitContractTermination.mockRejectedValue(
+    refused('marketplace.contract.already_terminated'),
+  );
+  mockClient.marketplaceContractShow.mockResolvedValue({state: 'ended', terminated_by: 'provider'});
+
+  expect(await outcomeOf(() => hooks.terminate({contractId: 'c1', terminatedBy: 'buyer'}))).toBe(
+    'refused',
+  );
+});
 
 describe('changing what was sent', () => {
   test('is held back once, saying the earlier one may have gone through', async () => {

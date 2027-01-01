@@ -236,7 +236,7 @@ const ARREARS = 'If it still can’t be paid when your station gets this, you ow
 
 test('a provider ending a contract that is overdue is told the fee is waived', async () => {
   mockSession.wallet = {address: PROVIDER};
-  mockDetail.data = detail({in_arrears: true});
+  mockDetail.data = detail({in_arrears: true, penalty_waived: false});
   const r = await render();
   await press(button(r, 'End this contract'));
   expect(hasText(r, ARREARS)).toBe(true);
@@ -265,4 +265,28 @@ test.each([
   });
   const r = await render();
   expect(hasText(r, 'No early-exit fee applies.')).toBe(said);
+});
+
+test('a station from before the waiver is not said to waive the fee', async () => {
+  mockSession.wallet = {address: PROVIDER};
+  mockDetail.data = detail({in_arrears: true});
+  const r = await render();
+  await press(button(r, 'End this contract'));
+  expect(hasText(r, ARREARS)).toBe(false);
+  expect(hasText(r, 'A 5.00 early-exit fee applies to you.')).toBe(true);
+});
+
+test('an ended contract with a charge unpaid does not say nothing is due', async () => {
+  mockDetail.data = detail({
+    state: 'ended',
+    ended_reason: 'terminated',
+    terminated_by: 'provider',
+    ended_early: true,
+    ended_at: NOW + 10,
+    penalty_waived: true,
+    in_arrears: true,
+  });
+  const r = await render();
+  expect(hasText(r, 'Nothing further is due')).toBe(false);
+  expect(hasText(r, 'A charge already due is still owed.')).toBe(true);
 });
