@@ -24,6 +24,18 @@ const lost = () =>
 
 jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 
+jest.mock('@react-navigation/native', () => ({
+  useFocusEffect: (cb: () => void | (() => void)) => {
+    const ReactActual = require('react');
+    ReactActual.useEffect(cb, [cb]);
+  },
+}));
+
+const mockNicknames: {saved: Record<string, string>} = {saved: {}};
+jest.mock('../src/wallet/vouchNicknames', () => ({
+  loadVouchNicknames: async () => mockNicknames.saved,
+}));
+
 const mockThread: {data?: StationInquiryThread; isLoading: boolean; isError: boolean; error: Error | null} = {
   data: undefined,
   isLoading: false,
@@ -152,6 +164,17 @@ const button = (r: Renderer, name: string): Instance =>
       n.props.accessibilityRole === 'button' &&
       (n.props.accessibilityLabel === name || textOf(n).includes(name)),
   );
+function addressAboveButton(r: Renderer, action: string): string | undefined {
+  const [first, second] = r.root.findAll(
+    n =>
+      typeof n.type === 'string' &&
+      (n.props.testID === 'address-block' ||
+        (n.props.accessible === true && textOf(n).includes(action))),
+  );
+  return first?.props.testID === 'address-block' && second !== undefined
+    ? textOf(first)
+    : undefined;
+}
 const findButton = (r: Renderer, name: string): Instance | undefined =>
   r.root.findAll(
     n =>
@@ -337,6 +360,25 @@ test('sending a message forwards the body and parsed counter-offer', async () =>
     body: 'How about a Tuesday?',
     counterOfferCenti: 420,
   });
+});
+
+test('the whole address of who is paid is shown above the one-tap payment', async () => {
+  mockNicknames.saved = {[PROVIDER]: 'Maria'};
+  mockThread.data = thread({state: 'closed', outcome: 'agreed', final_price_centi: 4300});
+  const r = await render();
+  expect(hasText(r, '\u2068Maria\u2069')).toBe(true);
+  expect(addressAboveButton(r, 'Send 43.00 payment')).toBe(PROVIDER);
+});
+
+test('and above the signature that authorizes a recurring charge', async () => {
+  mockThread.data = thread({
+    state: 'closed',
+    outcome: 'agreed',
+    final_price_centi: 4300,
+    listing_recurring: recurring,
+  });
+  const r = await render();
+  expect(addressAboveButton(r, 'Set up recurring contract')).toBe(PROVIDER);
 });
 
 test('the buyer settles an agreed inquiry with a one-tap payment', async () => {

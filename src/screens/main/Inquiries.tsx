@@ -14,6 +14,7 @@ import {Amount, Badge, Card, Heading, ScreenHeader, Text} from '../../components
 import {relativeTime, shortAddress} from '../../ledger';
 import {useMyInquiries, useRefreshMarketplace} from '../../marketplace';
 import type {StationMyInquiryRow} from '../../network/StationClient';
+import {spokenLabel} from '../../text/memberText';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
 
@@ -112,7 +113,7 @@ function InquiryRow({
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={`${row.listing_title}, ${stateLabel(row)}`}>
+      accessibilityLabel={spokenLabel([stateLabel(row)], 'titled', row.listing_title)}>
       <Card style={{backgroundColor: pressed ? theme.colors.surfaceSunken : undefined}}>
         <View style={styles.cardTop}>
           <View style={styles.cardHead}>

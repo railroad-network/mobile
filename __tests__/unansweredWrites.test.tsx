@@ -229,6 +229,16 @@ describe.each(writes)('%s', (_name, method, write) => {
   });
 });
 
+test('a vouch with no name typed leaves the saved one alone', async () => {
+  clearAttempts();
+  mockSaveNickname.mockClear();
+  mockClient.submitVouch.mockReset().mockResolvedValue({vouchId: 'v'});
+  await act(async () => {
+    await hooks.vouch('rrn1someone', 'again', 0, '');
+  });
+  expect(mockSaveNickname).not.toHaveBeenCalled();
+});
+
 test('a vouch answered after its wallet was dropped stores no nickname', async () => {
   clearAttempts();
   let accept!: () => void;

@@ -59,6 +59,7 @@ import {
   type VerifiedProposal,
 } from '../../wallet/verifiedRecord';
 import type {MainStackScreenProps} from '../../navigation/types';
+import {PaymentParty} from './PaymentParty';
 import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
 
 type Step =
@@ -287,11 +288,15 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
             {v.memo !== undefined && v.memo.length > 0 ? v.memo : '—'}
           </Text>
         </Row>
-        <Row theme={theme} label="From">
-          <Text variant="mono" color={theme.colors.text}>
-            {counterparty}
-          </Text>
-        </Row>
+        {isRequest ? (
+          <PaymentParty label="Pay to" address={v.sender} />
+        ) : (
+          <Row theme={theme} label="From">
+            <Text variant="mono" color={theme.colors.text}>
+              {counterparty}
+            </Text>
+          </Row>
+        )}
         <Row theme={theme} label={refusal === 'expired' ? 'Expired' : 'Expires in'}>
           {refusal === 'expired' ? (
             <Text variant="body" color={theme.colors.danger}>

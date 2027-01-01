@@ -74,7 +74,7 @@ function textOf(node: Instance): string {
 }
 const hasText = (r: Renderer, text: string): boolean =>
   r.root.findAll(n => (n.type as unknown as string) === 'Text' && textOf(n).includes(text)).length > 0;
-// A card is a `button` whose accessibilityLabel is its title + state.
+// A card is a `button` whose accessibilityLabel is its state + title.
 const cardFor = (r: Renderer, label: string): Instance =>
   r.root.find(n => n.props.accessibilityRole === 'button' && n.props.accessibilityLabel === label);
 async function press(node: Instance): Promise<void> {
@@ -107,7 +107,7 @@ test('renders own listings with their state', async () => {
 test('tapping a listing opens its detail', async () => {
   const navigation = nav();
   const r = await render(navigation);
-  await press(cardFor(r, 'Sourdough loaves, active'));
+  await press(cardFor(r, 'active, titled “\u2068Sourdough loaves\u2069”'));
   expect(navigation.navigate).toHaveBeenCalledWith('ListingDetail', {listingId: 'id-active'});
 });
 
@@ -117,6 +117,12 @@ test('the card offers no close action — closing lives on the detail screen', a
     n => n.props.accessibilityRole === 'button' && textOf(n).trim() === 'Close listing',
   );
   expect(closeButtons).toHaveLength(0);
+});
+
+test('the state is spoken before the title, which is quoted last', async () => {
+  mockRows.data = [row({title: 'Old chairs, closed'})];
+  const r = await render();
+  expect(cardFor(r, 'active, titled “\u2068Old chairs, closed\u2069”')).toBeTruthy();
 });
 
 test('an empty list invites the first listing', async () => {

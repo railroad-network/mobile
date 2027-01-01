@@ -36,6 +36,7 @@ jest.mock('../src/wallet/WalletSession', () => ({
 
 jest.mock('../src/crypto/address', () => ({isValidAddress: () => true}));
 jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
+jest.mock('@react-navigation/native', () => ({useFocusEffect: () => {}}));
 
 jest.mock('../src/wallet/proposal', () => ({
   createSendProposal: async () => ({

@@ -119,7 +119,7 @@ describe('Discovery screen', () => {
     act(() => fake.onFound?.(reply()));
 
     const text = textOf(tree);
-    expect(text).toContain('Railroad Station — Evening Ridge');
+    expect(text).toContain('“\u2068Railroad Station — Evening Ridge\u2069”');
     expect(text).toContain('railroad-station-evening-ridge.local.');
     expect(text).toContain('7500');
     expect(text).toContain('v0.1.0');
@@ -149,7 +149,7 @@ describe('Discovery screen', () => {
     const tree = render();
     act(() => fake.onFound?.(reply()));
 
-    pressLabelled(tree, 'Pair with Railroad Station — Evening Ridge');
+    pressLabelled(tree, 'Pair with the station at railroad-station-evening-ridge.local.:7500, which calls itself “\u2068Railroad Station — Evening Ridge\u2069”');
 
     expect(mockNav.navigate).toHaveBeenCalledWith('Pair', {
       station: {
@@ -180,7 +180,7 @@ describe('Discovery screen', () => {
     const row = tree.root.find(
       node =>
         node.props.accessibilityLabel ===
-          'Pair with Railroad Station — Evening Ridge' &&
+          'Pair with the station at railroad-station-evening-ridge.local.:7500, which calls itself “\u2068Railroad Station — Evening Ridge\u2069”' &&
         node.props.accessibilityRole === 'button',
     );
     expect(row.props.disabled).toBe(true);
@@ -189,7 +189,7 @@ describe('Discovery screen', () => {
       tree.root.findAll(
         node =>
           node.props.accessibilityLabel ===
-            'Pair with Railroad Station — Evening Ridge' &&
+            'Pair with the station at railroad-station-evening-ridge.local.:7500, which calls itself “\u2068Railroad Station — Evening Ridge\u2069”' &&
           typeof node.props.onPress === 'function',
       ),
     ).toEqual([]);
@@ -204,7 +204,7 @@ describe('Discovery screen', () => {
     const text = textOf(tree);
     expect(text).toContain('Join your community');
     // ...and carries that origin through to pairing.
-    pressLabelled(tree, 'Pair with Railroad Station — Evening Ridge');
+    pressLabelled(tree, 'Pair with the station at railroad-station-evening-ridge.local.:7500, which calls itself “\u2068Railroad Station — Evening Ridge\u2069”');
     expect(mockNav.navigate).toHaveBeenCalledWith(
       'Pair',
       expect.objectContaining({origin: 'onboarding'}),

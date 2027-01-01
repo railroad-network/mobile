@@ -19,6 +19,9 @@ import {SecureStoreKeys} from '../crypto/constants';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {bytesToUtf8, utf8ToBytes} from '../crypto/utf8';
 
+/** Nickname length cap, matching the QR spec's `n=` bound. */
+export const NICKNAME_MAX = 200;
+
 /** A map of subject `rrn1…` address → the local nickname for that person. */
 export type VouchNicknames = Record<string, string>;
 

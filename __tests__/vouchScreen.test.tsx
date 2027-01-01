@@ -17,6 +17,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
 import {Vouch} from '../src/screens/main/Vouch';
+import {shortAddress} from '../src/ledger';
 import {asWriteError} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
 
@@ -50,6 +51,18 @@ jest.mock('../src/ledger', () => ({
   useConnectivity: () => ({level: 'mesh', isOffline: mockOffline}),
   useSubmitVouch: () => mockSubmitVouch,
   useVouchCounts: () => mockVouchCounts,
+}));
+
+jest.mock('@react-navigation/native', () => ({
+  useFocusEffect: (cb: () => void | (() => void)) => {
+    const ReactActual = require('react');
+    ReactActual.useEffect(cb, [cb]);
+  },
+}));
+
+const mockNicknames: {saved: Record<string, string>} = {saved: {}};
+jest.mock('../src/wallet/vouchNicknames', () => ({
+  loadVouchNicknames: async () => mockNicknames.saved,
 }));
 
 // --- Harness ----------------------------------------------------------------
@@ -152,15 +165,60 @@ test('vouching for your own address is blocked', async () => {
   expect(hasText(r, 'your own address')).toBe(true);
 });
 
-test('the URI envelope form is accepted and its nickname pre-fills, editable', async () => {
-  const r = await renderVouch();
-  await type(field(r, 'Vouch for'), 'rrn:address?addr=rrn1subject&n=Maria');
+const NAME_FIELD = 'Their name (kept on your phone)';
+
+async function scanned(r: Renderer, code: string): Promise<void> {
+  await type(field(r, 'Vouch for'), code);
   await press(button(r, 'Continue'));
-  // On the details step, with the QR's display hint pre-filled.
-  const nick = field(r, 'Their name (kept on your phone)');
-  expect(nick.props.value).toBe('Maria');
-  await type(nick, 'Maria from the mill');
-  expect(field(r, 'Their name (kept on your phone)').props.value).toBe('Maria from the mill');
+}
+
+test('a name carried by the code is offered, quoted, and not filled in', async () => {
+  const r = await renderVouch();
+  await scanned(r, 'rrn:address?addr=rrn1subject&n=Maria%E2%80%AE');
+  expect(field(r, NAME_FIELD).props.value).toBe('');
+  expect(hasText(r, 'call themselves “\u2068Maria\u2069”')).toBe(true);
+
+  await press(button(r, 'Review vouch'));
+  await press(button(r, 'Sign & vouch'));
+  expect(mockSubmitVouch).toHaveBeenCalledWith('rrn1subject', '', 0, '');
+});
+
+test('one tap takes the offered name while the keyboard is open', async () => {
+  const r = await renderVouch();
+  await scanned(r, 'rrn:address?addr=rrn1subject&n=Maria');
+  expect(
+    r.root.findAll(n => n.props.keyboardShouldPersistTaps === 'handled').length,
+  ).toBeGreaterThan(0);
+});
+
+test('the offered name is saved only when the member takes it', async () => {
+  const r = await renderVouch();
+  await scanned(r, 'rrn:address?addr=rrn1subject&n=Maria');
+  await press(button(r, 'Use that name'));
+  expect(field(r, NAME_FIELD).props.value).toBe('Maria');
+  await press(button(r, 'Review vouch'));
+  await press(button(r, 'Sign & vouch'));
+  expect(mockSubmitVouch).toHaveBeenCalledWith('rrn1subject', '', 0, 'Maria');
+});
+
+test('a name taken for one person does not follow to the next', async () => {
+  const r = await renderVouch();
+  await scanned(r, 'rrn:address?addr=rrn1subject&n=Maria');
+  await press(button(r, 'Use that name'));
+  await press(button(r, 'Back'));
+  await scanned(r, 'rrn1another');
+  expect(field(r, NAME_FIELD).props.value).toBe('');
+  expect(hasText(r, 'call themselves')).toBe(false);
+});
+
+test('a named subject is shown with the address before the vouch is signed', async () => {
+  const subject = 'rrn190u2l6jrruaq2qzr4h0uwv6x8xa7cvjxnl03vc4z7d3jtk8zutrqcl67ar';
+  const r = await renderVouch();
+  await scanned(r, subject);
+  await type(field(r, NAME_FIELD), 'Maria');
+  await press(button(r, 'Review vouch'));
+  expect(hasText(r, '\u2068Maria\u2069')).toBe(true);
+  expect(hasText(r, shortAddress(subject))).toBe(true);
 });
 
 test('a malformed stake is rejected; an empty stake means zero', async () => {

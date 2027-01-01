@@ -53,11 +53,12 @@ export function parseAddressQr(scanned: string): ScannedAddress | null {
       return null;
     }
     const nickname = cleanNickname(params.get('n'));
-    return nickname === undefined ? {address: addr} : {address: addr, nickname};
+    const address = addr.toLowerCase();
+    return nickname === undefined ? {address} : {address, nickname};
   }
 
   // Bare bech32 form: the whole string is the candidate address.
-  return isValidAddress(trimmed) ? {address: trimmed} : null;
+  return isValidAddress(trimmed) ? {address: trimmed.toLowerCase()} : null;
 }
 
 /**

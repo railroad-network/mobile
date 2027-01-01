@@ -10,8 +10,8 @@
  *
  * The QR accepts both payload forms of `station/docs/spec/qr-payloads.md` §1 —
  * bare bech32 and the `rrn:address?addr=…&n=…` envelope. A carried nickname is
- * only a display hint: it pre-fills the local nickname the voucher can edit at
- * review time, and never enters the signed vouch.
+ * what that person calls themselves: it is offered, quoted, and saved only if
+ * the voucher takes it. It never enters the signed vouch.
  *
  * Edge cases: an invalid address blocks; vouching for your own address blocks;
  * a zero stake is allowed (Phase 0 records but does not enforce stakes) but the
@@ -47,15 +47,14 @@ import {
   useSubmitVouch,
   useVouchCounts,
 } from '../../ledger';
-import {isolateMemberText} from '../../text/memberText';
+import {cleanMemberText, isolateMemberText} from '../../text/memberText';
+import {NICKNAME_MAX} from '../../wallet/vouchNicknames';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
 
 /** Statement length cap (plain text), matching the memo cap elsewhere. */
 const STATEMENT_MAX = 200;
-/** Nickname length cap, matching the QR spec's `n=` bound. */
-const NICKNAME_MAX = 200;
 
 type Step = 'subject' | 'details' | 'review' | 'success';
 
@@ -73,6 +72,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   const [subject, setSubject] = useState('');
   const [scanning, setScanning] = useState(false);
   const [nickname, setNickname] = useState('');
+  const [offeredName, setOfferedName] = useState('');
   const [statement, setStatement] = useState('');
   const [stake, setStake] = useState('');
   const [subjectError, setSubjectError] = useState<string | null>(null);
@@ -89,8 +89,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   // The stake field is optional: empty means 0 (recorded, not enforced in Phase 0).
   const parsedStake = stake.trim().length === 0 ? {centi: 0} : parseCommons(stake);
   const stakeCenti = 'centi' in parsedStake ? parsedStake.centi : 0;
-  const subjectLabel =
-    nickname.trim().length > 0 ? nickname.trim() : subject.length > 0 ? shortAddress(subject) : '';
+  const typedName = cleanMemberText(nickname) === '' ? undefined : isolateMemberText(nickname);
 
   // --- Step transitions -----------------------------------------------------
 
@@ -105,11 +104,11 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
       setSubjectError('That’s your own address — you can’t vouch for yourself.');
       return;
     }
-    setSubject(scanned.address);
-    if (scanned.nickname !== undefined && nickname.trim().length === 0) {
-      // A QR-carried nickname is a display hint only; pre-fill, never trust.
-      setNickname(scanned.nickname);
+    if (scanned.address !== subject) {
+      setNickname('');
     }
+    setSubject(scanned.address);
+    setOfferedName(cleanMemberText(scanned.nickname ?? ''));
     setSubjectError(null);
     setStep('details');
   }
@@ -217,7 +216,10 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   // Step: statement + stake --------------------------------------------------
   if (step === 'details') {
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={contentPad}>
         <ScreenHeader title="About them" onBack={() => setStep('subject')} />
         <Card style={styles.subjectCard}>
           <Identicon seed={subject} size={40} />
@@ -238,6 +240,16 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
           maxLength={NICKNAME_MAX}
           hint="Optional — a note to yourself, never sent"
         />
+        {offeredName !== '' && offeredName !== nickname && (
+          <View style={{gap: theme.spacing.xs}}>
+            <Text variant="caption" color={theme.colors.textSecondary}>
+              Their code says they call themselves “{isolateMemberText(offeredName)}”.
+            </Text>
+            <Button variant="secondary" size="md" onPress={() => setNickname(offeredName)}>
+              Use that name
+            </Button>
+          </View>
+        )}
         <Field
           label="Your statement"
           value={statement}
@@ -274,9 +286,16 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
         <Card style={{gap: theme.spacing.md}}>
           <Row theme={theme} label="For">
             <Identicon seed={subject} size={28} />
-            <Text variant="mono" color={theme.colors.text} numberOfLines={1}>
-              {subjectLabel}
-            </Text>
+            <View style={styles.rowSubject}>
+              {typedName !== undefined && (
+                <Text variant="body" color={theme.colors.text} numberOfLines={1}>
+                  {typedName}
+                </Text>
+              )}
+              <Text variant="mono" color={theme.colors.text} numberOfLines={1}>
+                {shortAddress(subject)}
+              </Text>
+            </View>
           </Row>
           <Row theme={theme} label="Statement">
             <Text variant="body" color={theme.colors.text}>
@@ -317,7 +336,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
       contentPad={contentPad}
       selfSeed={identity?.address ?? wallet?.address ?? ''}
       subjectSeed={subject}
-      subjectLabel={subjectLabel}
+      typedName={typedName}
       statement={statement.trim()}
       stakeCenti={stakeCenti}
       community={community}
@@ -339,7 +358,7 @@ function VouchSuccess({
   contentPad,
   selfSeed,
   subjectSeed,
-  subjectLabel,
+  typedName,
   statement,
   stakeCenti,
   community,
@@ -350,7 +369,7 @@ function VouchSuccess({
   contentPad: object;
   selfSeed: string;
   subjectSeed: string;
-  subjectLabel: string;
+  typedName: string | undefined;
   statement: string;
   stakeCenti: number;
   community: string;
@@ -412,12 +431,21 @@ function VouchSuccess({
           </Text>
           <View style={styles.party}>
             <Identicon seed={subjectSeed} size={52} />
+            {typedName !== undefined && (
+              <Text
+                variant="body"
+                color={theme.colors.text}
+                numberOfLines={1}
+                style={styles.partyLabel}>
+                {typedName}
+              </Text>
+            )}
             <Text
               variant="mono"
               color={theme.colors.text}
               numberOfLines={1}
               style={styles.partyLabel}>
-              {subjectLabel}
+              {shortAddress(subjectSeed)}
             </Text>
           </View>
         </View>
@@ -507,6 +535,7 @@ const styles = StyleSheet.create({
   subjectText: {flex: 1, minWidth: 0, gap: 2},
   row: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12},
   rowValue: {flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1},
+  rowSubject: {flexShrink: 1, gap: 2},
   centered: {textAlign: 'center'},
   chain: {alignItems: 'center', gap: 10},
   party: {alignItems: 'center', gap: 8},

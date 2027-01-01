@@ -40,6 +40,7 @@ import {
 } from '../../network/Discovery';
 import {useDiscovery} from '../../network/useDiscovery';
 import {InlineNotice} from '../recovery/InlineNotice';
+import {quoteMemberText, spokenLabel} from '../../text/memberText';
 
 const MANUAL_ERROR_TEXT: Record<ManualEntryError, string> = {
   'host-empty': 'Enter the station’s address.',
@@ -215,12 +216,16 @@ function StationRow({
       disabled={conflict}
       accessibilityRole="button"
       accessibilityState={{disabled: conflict}}
-      accessibilityLabel={`Pair with ${station.name}`}>
+      accessibilityLabel={spokenLabel(
+        [`Pair with the station at ${station.host}:${station.port}`],
+        'which calls itself',
+        station.name,
+      )}>
       <Card style={styles.row}>
         <StationAvatar size={40} radius={11} />
         <View style={styles.rowText}>
           <Text variant="label" color={theme.colors.text} numberOfLines={1}>
-            {station.name}
+            {quoteMemberText(station.name)}
           </Text>
           <Text
             variant="caption"

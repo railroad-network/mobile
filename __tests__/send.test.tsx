@@ -58,6 +58,18 @@ jest.mock('../src/ledger', () => ({
   useSendProposal: () => mockSendProposal,
 }));
 
+jest.mock('@react-navigation/native', () => ({
+  useFocusEffect: (cb: () => void | (() => void)) => {
+    const ReactActual = require('react');
+    ReactActual.useEffect(cb, [cb]);
+  },
+}));
+
+const mockNicknames: {saved: Record<string, string>} = {saved: {}};
+jest.mock('../src/wallet/vouchNicknames', () => ({
+  loadVouchNicknames: async () => mockNicknames.saved,
+}));
+
 // --- Harness ----------------------------------------------------------------
 
 const metrics = {
@@ -100,6 +112,18 @@ const button = (r: Renderer, name: string): Instance =>
       (n.props.accessibilityLabel === name || textOf(n).includes(name)),
   );
 
+function addressAboveButton(r: Renderer, action: string): string | undefined {
+  const [first, second] = r.root.findAll(
+    n =>
+      typeof n.type === 'string' &&
+      (n.props.testID === 'address-block' ||
+        (n.props.accessible === true && textOf(n).includes(action))),
+  );
+  return first?.props.testID === 'address-block' && second !== undefined
+    ? textOf(first)
+    : undefined;
+}
+
 const field = (r: Renderer, label: string): Instance =>
   r.root.find(n => n.props.accessibilityLabel === label && typeof n.props.onChangeText === 'function');
 
@@ -124,6 +148,7 @@ async function toReview(r: Renderer, {address = 'rrn1receiver', amount = '3.50'}
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockNicknames.saved = {};
   mockIsValid.mockReturnValue(true);
   mockIdentity.data = {address: 'rrn1qme'};
   mockBalance.data = {centi: 2400};
@@ -157,6 +182,41 @@ test('an amount typed with a comma is reviewed and signed as that amount', async
   expect(hasText(r, '3,50')).toBe(false);
   await press(button(r, 'Sign & propose'));
   expect(mockSendProposal).toHaveBeenCalledWith('rrn1receiver', 350, '', undefined);
+});
+
+test('the review shows the whole address above the button that signs', async () => {
+  const payee = 'rrn190u2l6jrruaq2qzr4h0uwv6x8xa7cvjxnl03vc4z7d3jtk8zutrqcl67ar';
+  const r = await renderSend();
+  await toReview(r, {address: payee});
+  expect(addressAboveButton(r, 'Sign & propose')).toBe(payee);
+});
+
+test('an address typed in capitals is shown and signed as the payee shows it', async () => {
+  const payee = 'rrn190u2l6jrruaq2qzr4h0uwv6x8xa7cvjxnl03vc4z7d3jtk8zutrqcl67ar';
+  mockNicknames.saved = {[payee]: 'Maria'};
+  const r = await renderSend();
+  await toReview(r, {address: payee.toUpperCase()});
+  expect(addressAboveButton(r, 'Sign & propose')).toBe(payee);
+  expect(hasText(r, '\u2068Maria\u2069')).toBe(true);
+  await press(button(r, 'Sign & propose'));
+  expect(mockSendProposal).toHaveBeenCalledWith(payee, 350, '', undefined);
+});
+
+test('your own address in capitals is still your own', async () => {
+  const r = await renderSend();
+  await type(field(r, 'Pay to'), 'RRN1QME');
+  await press(button(r, 'Continue'));
+  expect(hasText(r, 'your own address')).toBe(true);
+});
+
+test('a saved name is shown with the whole address, never instead of it', async () => {
+  const payee = 'rrn190u2l6jrruaq2qzr4h0uwv6x8xa7cvjxnl03vc4z7d3jtk8zutrqcl67ar';
+  mockNicknames.saved = {[payee]: 'Maria\u202e'};
+  const r = await renderSend();
+  await toReview(r, {address: payee});
+  expect(hasText(r, '\u2068Maria\u2069')).toBe(true);
+  expect(hasText(r, 'Name saved on this phone')).toBe(true);
+  expect(addressAboveButton(r, 'Sign & propose')).toBe(payee);
 });
 
 test('a malformed amount is rejected', async () => {

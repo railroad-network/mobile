@@ -36,6 +36,8 @@ import {
   useRefreshActiveStation,
   useSetActiveStation,
 } from '../../network/useStation';
+import {quoteMemberText, spokenLabel} from '../../text/memberText';
+import {advertisedName} from '../../network/Discovery';
 
 const failureCopy = {
   unpair: {title: 'Couldn’t unpair', body: 'Couldn’t unpair the station. Please try again.'},
@@ -197,10 +199,7 @@ function StationRow({
   onCancelRemove: () => void;
   onConfirmRemove: () => void;
 }) {
-  const title =
-    station.name !== undefined && station.name.length > 0
-      ? station.name
-      : shortAddress(station.address);
+  const name = advertisedName(station);
 
   return (
     <Card style={{gap: theme.spacing.sm}}>
@@ -208,7 +207,7 @@ function StationRow({
         <StationAvatar size={40} radius={11} />
         <View style={styles.rowText}>
           <Text variant="label" color={theme.colors.text} numberOfLines={1}>
-            {title}
+            {quoteMemberText(name) ?? shortAddress(station.address)}
           </Text>
           <Text
             variant="caption"
@@ -234,7 +233,11 @@ function StationRow({
           size="md"
           fullWidth
           disabled={busy}
-          accessibilityLabel={`Use ${title}`}
+          accessibilityLabel={spokenLabel(
+            [`Use the station at ${shortAddress(station.address)}`],
+            'which calls itself',
+            name,
+          )}
           onPress={onUse}>
           Use this station
         </Button>

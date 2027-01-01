@@ -30,7 +30,6 @@ import {
   Card,
   Field,
   Heading,
-  Identicon,
   QRScanner,
   ScreenHeader,
   Text,
@@ -52,6 +51,7 @@ import {appFailure, type Failure} from '../../errors/failure';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {useTheme, type Theme} from '../../theme';
 import type {MainTabScreenProps} from '../../navigation/types';
+import {PaymentParty} from './PaymentParty';
 
 /** Memo length cap (plain text). */
 const MEMO_MAX = 200;
@@ -124,15 +124,18 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   // --- Step transitions -----------------------------------------------------
 
   function confirmRecipient() {
-    const addr = recipient.trim();
-    if (!isValidAddress(addr)) {
+    const entered = recipient.trim();
+    if (!isValidAddress(entered)) {
       setRecipientError('That doesn’t look like a valid rrn1… address.');
       return;
     }
+    // An address is also valid all in capitals. Everything else spells it in lower case.
+    const addr = entered.toLowerCase();
     if (identity?.address !== undefined && addr === identity.address) {
       setRecipientError('That’s your own address — you can’t pay yourself.');
       return;
     }
+    setRecipient(addr);
     setRecipientError(null);
     setStep('amount');
   }
@@ -296,12 +299,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
           <Amount centi={-amountCenti} size="xl" />
         </View>
         <Card style={{gap: theme.spacing.md}}>
-          <Row theme={theme} label="To">
-            <Identicon seed={recipient.trim()} size={28} />
-            <Text variant="mono" color={theme.colors.text}>
-              {recipientLabel}
-            </Text>
-          </Row>
+          <PaymentParty label="To" address={recipient.trim()} />
           <Row theme={theme} label="For">
             <Text variant="body" color={theme.colors.text}>
               {memo.trim().length > 0 ? memo.trim() : '—'}

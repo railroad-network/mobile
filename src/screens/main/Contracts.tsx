@@ -15,6 +15,7 @@ import {Badge, Card, Heading, ScreenHeader, Text} from '../../components';
 import {formatCommons, shortAddress} from '../../ledger';
 import {useMyContracts, useRefreshMarketplace} from '../../marketplace';
 import type {StationContractRow} from '../../network/StationClient';
+import {spokenLabel} from '../../text/memberText';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
 
@@ -113,7 +114,7 @@ function ContractRowCard({
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={`${row.listing_title}, ${stateLabel(row.state)}`}>
+      accessibilityLabel={spokenLabel([stateLabel(row.state)], 'titled', row.listing_title)}>
       <Card style={{backgroundColor: pressed ? theme.colors.surfaceSunken : undefined}}>
         <View style={styles.cardTop}>
           <View style={styles.cardHead}>

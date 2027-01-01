@@ -14,6 +14,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Banner, Button, Field, ScreenHeader, Text} from '../../components';
 import {forgetWalletMemory} from '../../ledger/walletMemory';
+import {cleanMemberText, isolateMemberText} from '../../text/memberText';
 import {factoryReset} from '../../wallet/Wallet';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {useTheme} from '../../theme';
@@ -24,10 +25,15 @@ export function FactoryReset({route, navigation}: MainStackScreenProps<'FactoryR
   const insets = useSafeAreaInsets();
   const {refresh} = useWalletSession();
 
-  const nickname = route.params.nickname;
+  const {nickname} = route.params;
+  // The nickname as stored is accepted, and so is the way the sentence below shows it.
+  const expected = cleanMemberText(nickname);
   const [typed, setTyped] = useState('');
   const [busy, setBusy] = useState(false);
-  const confirmed = typed.trim() === nickname;
+  const entry = typed.trim();
+  // The route carries an empty nickname while the identity is still loading.
+  const confirmed =
+    entry !== '' && (entry === nickname || (expected !== '' && cleanMemberText(entry) === expected));
 
   async function reset() {
     if (!confirmed || busy) return;
@@ -62,8 +68,11 @@ export function FactoryReset({route, navigation}: MainStackScreenProps<'FactoryR
       </Banner>
 
       <Text variant="body" color={theme.colors.textSecondary}>
-        Type your nickname <Text variant="mono" color={theme.colors.text}>{nickname}</Text> to
-        confirm.
+        Type your nickname{' '}
+        <Text variant="mono" color={theme.colors.text}>
+          {isolateMemberText(nickname)}
+        </Text>{' '}
+        to confirm.
       </Text>
       <Field
         label="Nickname"
@@ -71,7 +80,7 @@ export function FactoryReset({route, navigation}: MainStackScreenProps<'FactoryR
         onChangeText={setTyped}
         autoCapitalize="none"
         autoCorrect={false}
-        placeholder={nickname}
+        placeholder={expected}
       />
 
       <Button

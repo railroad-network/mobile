@@ -15,6 +15,7 @@ import {Amount, Badge, Button, Card, Heading, ScreenHeader, Text} from '../../co
 import {relativeTime} from '../../ledger';
 import {categoryLabel, useMyListings, useRefreshMarketplace} from '../../marketplace';
 import type {StationListingState, StationMyListingRow} from '../../network/StationClient';
+import {spokenLabel} from '../../text/memberText';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
 
@@ -117,7 +118,7 @@ function MyListingCard({
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={`${row.title}, ${stateLabel(row)}`}>
+      accessibilityLabel={spokenLabel([stateLabel(row)], 'titled', row.title)}>
       <Card style={{backgroundColor: pressed ? theme.colors.surfaceSunken : undefined}}>
         <View style={styles.cardTop}>
           <View style={styles.cardHead}>

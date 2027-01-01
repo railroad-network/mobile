@@ -101,7 +101,10 @@ function anotherStationActive() {
   mockGetActive.mockResolvedValue('rrn1forest');
 }
 
-function render(origin: 'onboarding' | 'settings' = 'settings') {
+function render(
+  origin: 'onboarding' | 'settings' = 'settings',
+  chosen: Station = station,
+) {
   let tree!: ReactTestRenderer.ReactTestRenderer;
   act(() => {
     tree = ReactTestRenderer.create(
@@ -115,7 +118,7 @@ function render(origin: 'onboarding' | 'settings' = 'settings') {
             <Pair
               navigation={mockNav as never}
               route={
-                {key: 'Pair', name: 'Pair', params: {station, origin}} as never
+                {key: 'Pair', name: 'Pair', params: {station: chosen, origin}} as never
               }
             />
           </ThemeProvider>
@@ -126,12 +129,15 @@ function render(origin: 'onboarding' | 'settings' = 'settings') {
   return tree;
 }
 
-function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
+function drawnStrings(tree: ReactTestRenderer.ReactTestRenderer): string[] {
   return tree.root
     .findAll(node => typeof node.type === 'string' && node.children.length > 0)
     .flatMap(node => node.children)
-    .filter((child): child is string => typeof child === 'string')
-    .join(' ');
+    .filter((child): child is string => typeof child === 'string');
+}
+
+function textOf(tree: ReactTestRenderer.ReactTestRenderer): string {
+  return drawnStrings(tree).join(' ');
 }
 
 function setText(
@@ -256,7 +262,7 @@ describe('Pairing screen', () => {
     await pressLabelled(tree, 'Codes match — pair');
 
     const text = textOf(tree);
-    expect(text).not.toContain('Keep using');
+    expect(text).not.toContain('Keep using the other station');
     await pressLabelled(tree, 'Done');
     expect(mockParentNav.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Settings'});
   });
@@ -268,13 +274,41 @@ describe('Pairing screen', () => {
     await pressLabelled(tree, 'Codes match — pair');
 
     const text = textOf(tree);
-    expect(text).toContain('Use Railroad Station — Evening Ridge now');
-    expect(text).toContain('Keep using Forest Hall');
+    expect(text).toContain('“\u2068Railroad Station — Evening Ridge\u2069”');
+    expect(text).toContain('“\u2068Forest Hall\u2069”');
+    expect(text).toContain('rrn1forest');
     expect(text).not.toContain('Done');
 
-    await pressLabelled(tree, 'Use Railroad Station — Evening Ridge now');
+    await pressLabelled(tree, 'Use this station now');
     expect(mockSetActive).toHaveBeenCalledWith('rrn1evening');
     expect(mockParentNav.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Settings'});
+  });
+
+  it('never puts a station’s name inside the app’s own sentence', async () => {
+    const tree = render();
+    const named = () =>
+      drawnStrings(tree).filter(line => line.includes(station.name));
+    const quoted = ['“\u2068Railroad Station — Evening Ridge\u2069”'];
+
+    expect(named()).toEqual(quoted);
+    await unlock(tree);
+    await pressLabelled(tree, 'Codes match — pair');
+    expect(named()).toEqual(quoted);
+    expect(textOf(tree)).toContain('rrn1evening');
+  });
+
+  it('quotes no name for a station the member typed in', async () => {
+    const tree = render('settings', {
+      name: '192.168.1.10',
+      host: '192.168.1.10',
+      port: 7500,
+      origin: 'manual',
+    });
+
+    expect(textOf(tree)).not.toContain('“');
+    await unlock(tree);
+    await pressLabelled(tree, 'Codes match — pair');
+    expect(textOf(tree)).not.toContain('“');
   });
 
   it('keeps the current station when asked to', async () => {
@@ -283,7 +317,7 @@ describe('Pairing screen', () => {
     await unlock(tree);
     await pressLabelled(tree, 'Codes match — pair');
 
-    await pressLabelled(tree, 'Keep using Forest Hall');
+    await pressLabelled(tree, 'Keep using the other station');
     expect(mockSetActive).not.toHaveBeenCalled();
     expect(mockParentNav.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Settings'});
   });
@@ -295,7 +329,7 @@ describe('Pairing screen', () => {
     await unlock(tree);
     await pressLabelled(tree, 'Codes match — pair');
 
-    await pressLabelled(tree, 'Use Railroad Station — Evening Ridge now');
+    await pressLabelled(tree, 'Use this station now');
 
     expect(textOf(tree)).toContain('Couldn’t switch to this station.');
     expect(mockParentNav.navigate).not.toHaveBeenCalled();
@@ -311,7 +345,7 @@ describe('Pairing screen', () => {
     const text = textOf(tree);
     expect(mockAddPairedStation).toHaveBeenCalledTimes(1);
     expect(text).not.toContain('Couldn’t save the pairing');
-    expect(text).not.toContain('Keep using');
+    expect(text).not.toContain('Keep using the other station');
     await pressLabelled(tree, 'Done');
     expect(mockParentNav.navigate).toHaveBeenCalledWith('Tabs', {screen: 'Settings'});
   });
@@ -322,7 +356,7 @@ describe('Pairing screen', () => {
     await unlock(tree);
     await pressLabelled(tree, 'Codes match — pair');
 
-    expect(textOf(tree)).not.toContain('Keep using');
+    expect(textOf(tree)).not.toContain('Keep using the other station');
     await pressLabelled(tree, 'Enter Railroad');
     expect(mockAdopt).toHaveBeenCalledWith(fakeWallet);
   });

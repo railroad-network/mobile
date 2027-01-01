@@ -30,6 +30,8 @@ import {useTheme} from '../../theme';
 import type {JoinScreenProps, MainStackParamList} from '../../navigation/types';
 import {requestPairing, type PairingFailure} from '../../network/Pairing';
 import {refusalSentence} from '../../errors/copy';
+import {quoteMemberText} from '../../text/memberText';
+import {advertisedName} from '../../network/Discovery';
 import {addPairedStation, type PairedStation} from '../../network/pairedStation';
 import {useRefreshActiveStation, useSetActiveStation} from '../../network/useStation';
 import {phoneRefusalMessage} from '../../wallet/lockWarning';
@@ -194,7 +196,7 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
       <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
         <ScreenHeader
           title="Pair with station"
-          subtitle={`Confirm it’s you to pair with ${station.name}.`}
+          subtitle="Confirm it’s you to pair with this station."
           onBack={() => navigation.goBack()}
         />
         <Card style={styles.stationHeader}>
@@ -204,7 +206,7 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
               Station
             </Text>
             <Text variant="body" color={theme.colors.text} numberOfLines={1}>
-              {station.name}
+              {quoteMemberText(advertisedName(station))}
             </Text>
             <Text
               variant="caption"
@@ -332,10 +334,11 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
         <Heading level="headingLarge">{onboarding ? 'You’re all set' : 'Paired'}</Heading>
         <Text variant="body" color={theme.colors.textSecondary} style={styles.centered}>
           {onboarding
-            ? `You’re connected to ${station.name}. Your community is ready — you can send, vouch, and take part from here.`
-            : `You’re paired with ${station.name}. Your phone and this station now recognise each other.`}
+            ? 'You’re connected to this station. Your community is ready — you can send, vouch, and take part from here.'
+            : 'Your phone and this station now recognise each other.'}
         </Text>
       </View>
+      <StationLine label="This station" name={advertisedName(station)} address={stationAddress} />
       {error !== null ? (
         <Banner variant="warning" title="Couldn’t switch">
           {error}
@@ -343,16 +346,21 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
       ) : null}
       {stillActive !== null && !onboarding ? (
         <>
+          <StationLine
+            label="The other station, in use now"
+            name={advertisedName(stillActive)}
+            address={stillActive.address}
+          />
           <Button
             variant="primary"
             size="lg"
             fullWidth
             loading={busy}
             onPress={switchAndFinish}>
-            {`Use ${station.name} now`}
+            Use this station now
           </Button>
           <Button variant="ghost" size="lg" fullWidth disabled={busy} onPress={finish}>
-            {`Keep using ${stillActive.name ?? shortAddress(stillActive.address)}`}
+            Keep using the other station
           </Button>
         </>
       ) : (
@@ -364,10 +372,27 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
   );
 }
 
+function StationLine({label, name, address}: {label: string; name: string; address: string}) {
+  const theme = useTheme();
+  return (
+    <Card style={styles.stationLine}>
+      <Text variant="label" color={theme.colors.textSecondary}>
+        {label}
+      </Text>
+      <Text variant="body" color={theme.colors.text} numberOfLines={1}>
+        {quoteMemberText(name)}
+      </Text>
+      <Text variant="mono" color={theme.colors.text}>
+        {address}
+      </Text>
+    </Card>
+  );
+}
 
 const styles = StyleSheet.create({
   stationHeader: {flexDirection: 'row', alignItems: 'center', gap: 12},
   stationText: {flex: 1, minWidth: 0, gap: 2},
+  stationLine: {gap: 2},
   codeCard: {alignItems: 'center', paddingVertical: 28, gap: 20},
   code: {fontSize: 32, letterSpacing: 4, fontWeight: '600'},
   phone: {alignItems: 'center', gap: 4},

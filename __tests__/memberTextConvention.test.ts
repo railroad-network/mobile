@@ -23,8 +23,6 @@ const WAITING: Record<string, string[]> = {
   'screens/main/Contracts.tsx': ['row.listing_title'],
   'screens/main/CreateListing.tsx': ['form.description', 'form.title'],
   'screens/main/DisputeDetail.tsx': ['dispute.reason', 'r.statement', 'v.memo'],
-  // Not alone in a box: the member's own name inside the app's instruction.
-  'screens/main/FactoryReset.tsx': ['nickname'],
   'screens/main/GovProposalDetail.tsx': ['v.body', 'v.title'],
   'screens/main/Governance.tsx': [
     'charter.community_id',
@@ -48,8 +46,8 @@ const WAITING: Record<string, string[]> = {
     'reviewed.rights_floor',
   ],
   'screens/main/TransactionDetail.tsx': ['tx.listingTitle', 'tx.memo'],
-  'screens/main/Vouch.tsx': ['statement', 'subjectLabel'],
-  'screens/main/VouchDetail.tsx': ['counterpartyLabel', 'vouch.community'],
+  'screens/main/Vouch.tsx': ['statement'],
+  'screens/main/VouchDetail.tsx': ['vouch.community'],
   'screens/main/VouchList.tsx': ['counterpartyLabel'],
   'screens/recovery/ChooseHolders.tsx': ['h.nickname'],
   'screens/recovery/DistributeShards.tsx': ['h.nickname', 'holder.nickname'],
@@ -76,7 +74,7 @@ const WRITTEN = [
 const WRITTEN_FIELDS = ['title', 'body', 'reason'];
 const APP_OWNED = /^(failureCopy\[failure\]|item|notice|p|result)\./;
 
-const HELPERS = ['isolateMemberText', 'cleanMemberText'];
+const HELPERS = ['isolateMemberText', 'cleanMemberText', 'quoteMemberText', 'spokenLabel'];
 const DRAWN_PROPS = ['title', 'subtitle', 'label', 'value', 'placeholder', 'items', 'accessibilityLabel'];
 
 /** The written-text expressions that reach `node`'s drawn value unchanged. */

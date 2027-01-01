@@ -207,9 +207,18 @@ test('when paired, the pairing row summarises and opens the paired list', async 
     {address: 'rrn1evening', host: 'evening.local', port: 7500, pairedAt: 1000, name: 'Evening Ridge'},
   ];
   const r = await renderSettings();
-  expect(hasText(r, 'Paired with Evening Ridge')).toBe(true);
+  expect(hasText(r, 'Paired with rrn1evening · “\u2068Evening Ridge\u2069”')).toBe(true);
   await press(control(r, 'Station pairing'));
   expect(mockNav.navigate).toHaveBeenCalledWith('PairedStations');
+});
+
+test('a typed host is not quoted as the station’s name', async () => {
+  mockPaired = [
+    {address: 'rrn1evening', host: 'evening.local', port: 7500, pairedAt: 1000, name: 'evening.local'},
+  ];
+  const r = await renderSettings();
+  expect(hasText(r, 'Paired with rrn1evening')).toBe(true);
+  expect(hasText(r, '“')).toBe(false);
 });
 
 test('multiple paired stations are counted', async () => {
