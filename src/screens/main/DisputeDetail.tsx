@@ -170,13 +170,12 @@ function DisputeBody({
   // A ruling sends the parties no event, so the card can trail this screen.
   const refreshCases = useRefreshCases();
   useEffect(() => refreshCases(), [dispute.resolution, refreshCases]);
-  // A card asks for exactly the appeal the station takes (ADR-0045,
-  // clarification of 2027-01-01). A station that lists no cases leaves the offer
-  // to this screen, which makes it only to the side the ruling went against: a
-  // ruling to cancel goes against the side that did not raise the dispute.
+  // A card asks for exactly the appeal the station takes (ADR-0045, "who may
+  // appeal"). A ruling to cancel goes against the side that did not raise the
+  // dispute.
   const ruling = juryRuling(dispute);
   const ruledForMe = isParty && ruling !== null && (ruling === 'uphold') === isRaiser;
-  const appealAsked =
+  const appealOffered =
     known === undefined
       ? predatesCases(cases.error) && !ruledForMe
       : known.your_move === 'appeal';
@@ -200,7 +199,7 @@ function DisputeBody({
     dispute.escalation === undefined &&
     dispute.resolution === 'awaiting_appeal' &&
     !appealPassed &&
-    appealAsked;
+    appealOffered;
   const canEscalate = isParty && dispute.escalation === undefined && tooFewToCall;
 
   return (
@@ -304,7 +303,7 @@ function DisputeBody({
               canAppeal={canAppeal}
               appealPassed={appealPassed}
               appealNotAsked={appealNotAsked}
-              ruledForYou={ruledForMe && !appealAsked}
+              ruledForYou={ruledForMe && !appealOffered}
               canEscalate={canEscalate}
               terminal={terminal}
               draft={draft}

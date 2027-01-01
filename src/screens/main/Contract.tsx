@@ -197,7 +197,7 @@ function ContractBody({
       )}
 
       {/* A second termination is refused, except from a party who may leave at
-          once, and an ended contract is done. */}
+          once. */}
       {endable && mineRole !== null && (
         <TerminateAction theme={theme} contract={contract} mineRole={mineRole} />
       )}

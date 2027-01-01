@@ -197,11 +197,7 @@ function ThreadBody({
   );
 }
 
-/**
- * A provider's yes to a recurring service, until the buyer signs up: by when
- * they can, and the way to take it back (ADR-0010, clarification of
- * 2027-01-01).
- */
+/** ADR-0010, "a provider's yes to a recurring service has an end". */
 function SellerYes({
   theme,
   inquiryId,

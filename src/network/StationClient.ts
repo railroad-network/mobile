@@ -2051,7 +2051,7 @@ export interface StationContractDetail {
   ended_reason?: StationContractEndReason;
   /** Which party ended it, when it ended by termination. */
   terminated_by?: StationTerminatedBy;
-  /** Whether it ended before its natural end (so the penalty applied). */
+  /** Whether it ended before its natural end, so the penalty applies unless waived. */
   ended_early?: boolean;
   /** Unix seconds it ended, when `state` is `ended`. */
   ended_at?: number;
