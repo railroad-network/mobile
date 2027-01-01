@@ -15,8 +15,7 @@
  * A ballot signs over the opened record's id, so it is offered only once that
  * record has opened. A re-seat is also offered where the record is kept from
  * the member. `round` comes from the view, and the station refuses a ballot or
- * re-seat in the wrong round. While the view's read is failing nothing of an
- * earlier one is on screen.
+ * re-seat in the wrong round.
  */
 import {useEffect, useRef, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
@@ -98,8 +97,6 @@ export function EquivocationCase({route, navigation}: MainStackScreenProps<'Equi
       }}>
       <ScreenHeader title="Equivocation case" onBack={() => navigation.goBack()} />
 
-      {/* Hidden and not removed, so that a read that fails for a moment loses
-          nothing picked, or said about a try with no answer. */}
       <View style={stale ? styles.hidden : {gap: theme.spacing.lg}}>
         {view.data !== undefined && (
           <View style={styles.badges}>

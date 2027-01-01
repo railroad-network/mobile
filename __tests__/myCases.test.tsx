@@ -367,7 +367,6 @@ const asking = (case_id: string) => card({case_id, your_move: 'vote', move_by: D
 const decided = (case_id: string, outcome: CaseCard['outcome']) =>
   card({case_id, stage: 'closed', outcome});
 
-/** A station that answers each `skip` with its own reply. */
 const paged = (replies: Record<number, MyCases | Error>) =>
   mockCases.mockImplementation(async opts => {
     const reply = replies[opts?.skip ?? 0];
@@ -433,7 +432,6 @@ test('a station that ignores skip is not asked for more than once', async () => 
 
   await press(button(r, 'Show more'));
 
-  // The second read starts again from the top.
   expect(skips()).toEqual([0, 0, 2]);
   expect(rows(r, `Vote by ${DUE_LABEL}`)).toBe(1);
   expect(hasText(r, '2 more are not listed')).toBe(true);

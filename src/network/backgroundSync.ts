@@ -6,8 +6,7 @@
  * background credential (there is no in-memory wallet in a headless process),
  * asks which cases need the member, then pulls any events the paired station has
  * queued since this device's cursor, and raises a local notification for each
- * one the user's preferences allow — then stores the cursor and returns. While
- * the phone blocks the app's notifications the cursor stays where it is. Unlike
+ * one the user's preferences allow — then stores the cursor and returns. Unlike
  * the foreground loop ({@link stationSubscription}) it does exactly one short
  * pass: a background task has a tight, OS-imposed budget, so each wait is capped
  * and an idle station simply yields nothing this time.

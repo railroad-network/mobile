@@ -1,7 +1,7 @@
 /**
  * Every case `my_cases` lists for this member, in the station's order: the ones
  * that ask something, the other open ones, and the closed ones with how they
- * ended. Past the first 50, more are read when the member asks.
+ * ended.
  */
 import {useState} from 'react';
 import {ScrollView, View} from 'react-native';
@@ -17,15 +17,14 @@ import {CaseRows, CasesError, predatesCases} from './CaseList';
 export function Cases({navigation}: MainStackScreenProps<'Cases'>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const [pages, setPages] = useState(1);
-  const {data, error, isError, isFetching, isPlaceholderData, refetch} = useMyCases(pages);
+  const [minReplies, setMinReplies] = useState(1);
+  const {data, error, isError, isFetching, isPlaceholderData, refetch} = useMyCases(minReplies);
   const history = useActivity().data;
 
-  const showMore = (replies: number) => {
-    if (replies >= pages) {
-      setPages(replies + 1);
+  const showMore = ({replies, failure}: {replies: number; failure?: Error}) => {
+    if (failure === undefined) {
+      setMinReplies(replies + 1);
     } else {
-      // The last try for this page got no reply.
       refetch();
     }
   };
@@ -82,7 +81,7 @@ export function Cases({navigation}: MainStackScreenProps<'Cases'>) {
                   size="lg"
                   fullWidth
                   loading={isPlaceholderData || (isFetching && data.failure !== undefined)}
-                  onPress={() => showMore(data.replies)}>
+                  onPress={() => showMore(data)}>
                   {copy.showMore}
                 </Button>
               </View>

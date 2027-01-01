@@ -622,27 +622,23 @@ export function useSignFoundingCharter(): (
   );
 }
 
-/**
- * The member's cases: every one that asks for a move, and `pages` replies at
- * least. While a further page is on the way, `data` is what fewer pages said.
- */
-export function useMyCases(pages = 1) {
+export function useMyCases(minReplies = 1) {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
   const station = client?.stationAddress ?? null;
   const keyFor = (count: number) => [...caseKeys.list(station), wallet?.address, count];
   const query = useQuery({
-    queryKey: keyFor(pages),
+    queryKey: keyFor(minReplies),
     enabled: client !== null && wallet !== null,
     queryFn: async (): Promise<CasesRead> => {
-      const read = await readCases(client!, {pages});
-      if (read.failure !== undefined && !read.askingRead) {
+      const read = await readCases(client!, {minReplies});
+      if (read.failure !== undefined && !read.allAskingRead) {
         throw read.failure;
       }
       const before =
-        queryClient.getQueryData<CasesRead>(keyFor(pages)) ??
-        queryClient.getQueryData<CasesRead>(keyFor(pages - 1));
+        queryClient.getQueryData<CasesRead>(keyFor(minReplies)) ??
+        queryClient.getQueryData<CasesRead>(keyFor(minReplies - 1));
       return keepMissed(read, before);
     },
     placeholderData: (previous, previousQuery) =>

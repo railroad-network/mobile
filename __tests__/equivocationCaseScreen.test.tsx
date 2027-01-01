@@ -146,7 +146,6 @@ async function render(): Promise<Renderer> {
 function textOf(node: Instance): string {
   return node.children.map(c => (typeof c === 'string' ? c : textOf(c))).join('');
 }
-/** Whether the node, or a view around it, is taken off the screen. */
 function hidden(node: Instance): boolean {
   for (let n: Instance | null = node; n !== null; n = n.parent) {
     if (StyleSheet.flatten(n.props.style)?.display === 'none') {
