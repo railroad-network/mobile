@@ -73,6 +73,14 @@ import {
   TERMINAL_NOTE,
   type Ruling,
 } from './disputeCopy';
+import {
+  isTerminal,
+  juryRuling,
+  keepsNewerRules,
+  majority,
+  outcomeNow,
+  votesNeeded,
+} from './disputeRules';
 
 export function DisputeDetail({route, navigation}: MainStackScreenProps<'DisputeDetail'>) {
   const theme = useTheme();
@@ -901,18 +909,6 @@ function paymentEnds(v: VerifiedProposal): [payer: string, payee: string] {
   return v.amountCenti < 0 ? [v.receiver, v.sender] : [v.sender, v.receiver];
 }
 
-/** True once the dispute has an outcome a resolve pass would enact as final. */
-function isTerminal(res: StationDisputeResolution): boolean {
-  return (
-    res === 'upheld' ||
-    res === 'rejected' ||
-    res === 'lapsed' ||
-    res === 'escalation_upheld' ||
-    res === 'escalation_rejected' ||
-    res === 'escalation_lapsed'
-  );
-}
-
 /** A sentence describing a terminal outcome, for the read-only banner. */
 function terminalNote(res: StationDisputeResolution, newRules: boolean): string {
   const note = TERMINAL_NOTE[res] ?? copy.actOnOutcome;
@@ -920,49 +916,6 @@ function terminalNote(res: StationDisputeResolution, newRules: boolean): string 
   return newRules && (res === 'upheld' || res === 'escalation_upheld')
     ? `${note} ${copy.standing}`
     : note;
-}
-
-/**
- * No reply names the station's rules. Signed statements stand for them: the
- * station of the previous pin sends none and keeps none of ADR-0043 to 0046.
- */
-function keepsNewerRules(dispute: DisputeDetailData): boolean {
-  return dispute.statements !== undefined;
-}
-
-function majority(dispute: DisputeDetailData): number {
-  return Math.floor(dispute.tally.panel_size / 2) + 1;
-}
-
-/** What the jury decided, by its counts; `null` until a majority agrees. */
-function juryRuling(dispute: DisputeDetailData): Ruling | null {
-  const {uphold, reject} = dispute.tally;
-  if (uphold >= majority(dispute)) {
-    return 'uphold';
-  }
-  return reject >= majority(dispute) ? 'reject' : null;
-}
-
-/** The least votes against that can change what stands (ADR-0045 §1). */
-function votesNeeded(canVote: number): number {
-  return Math.max(canVote < 5 ? 2 : 3, Math.ceil((canVote * 30) / 100));
-}
-
-/**
- * What the vote would leave if it closed on the station's counts. With no
- * ruling behind it, what stands is the payment.
- */
-function outcomeNow(
-  esc: NonNullable<DisputeDetailData['escalation']>,
-  ruling: Ruling | null,
-): Ruling {
-  const standing = ruling ?? 'reject';
-  const [forIt, against] =
-    standing === 'uphold' ? [esc.uphold, esc.reject] : [esc.reject, esc.uphold];
-  if (!esc.quorum_met || against <= forIt) {
-    return standing;
-  }
-  return standing === 'uphold' ? 'reject' : 'uphold';
 }
 
 /**
