@@ -31,7 +31,6 @@ const WAITING: Record<string, string[]> = {
     'proposal.title',
     'statute.title',
   ],
-  'screens/main/HeldShards.tsx': ['nicknames[…]'],
   'screens/main/Home.tsx': ['identity.data.community'],
   'screens/main/Inquiries.tsx': ['row.listing_title'],
   'screens/main/Inquiry.tsx': ['entry.body', 'thread.listing_title'],

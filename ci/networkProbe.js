@@ -8,6 +8,7 @@ import {
   postToStation,
 } from '../src/network/stationHttp';
 import {runMemberTextProbe} from './memberTextProbe';
+import {runRecoveryProbe} from './recoveryProbe';
 import {lockedWalletStored, runWalletProbe} from './walletProbe';
 
 const say = line => console.log(`RRN_NET_PROBE ${line}`);
@@ -76,6 +77,9 @@ async function run() {
         ? `PASS ${path}`
         : `FAIL ${path} got ${got}`,
     );
+  }
+  if (!networkCasesRan) {
+    await runRecoveryProbe(say);
   }
   await runWalletProbe(say, screenLock);
   say('DONE');

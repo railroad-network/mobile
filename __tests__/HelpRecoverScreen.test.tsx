@@ -6,7 +6,8 @@
  * held-shard store, and wallet unlock — and asserts the behaviours the task
  * calls out: scanning a valid request for an identity we hold a shard for moves
  * to the confirm step; unlocking then produces a response QR; a request for an
- * identity we hold nothing for is refused; a non-request QR is rejected; and a
+ * identity we hold nothing for is refused; a non-request QR is rejected; a piece
+ * sealed to another identity is refused before a passphrase is asked for; and a
  * failed unlock surfaces an error without emitting a response.
  *
  * `decodeRequestQr`/`encodeResponseQr` stay real (pure, no native deps); only
@@ -64,6 +65,13 @@ const mockLoadHeldShards = jest.fn();
 jest.mock('../src/wallet/heldShards', () => ({
   ...jest.requireActual('../src/wallet/heldShards'),
   loadHeldShards: () => mockLoadHeldShards(),
+  shardIsForKey: (holderAddress: string) => holderAddress === 'rrn1me',
+}));
+
+jest.mock('../src/wallet/WalletSession', () => ({
+  useWalletSession: () => ({
+    wallet: {publicKey: () => ({toBytes: () => Uint8Array.from([7])})},
+  }),
 }));
 
 const mockLoadWallet = jest.fn();
@@ -267,4 +275,28 @@ test('a failed unlock surfaces an error and emits no response', async () => {
 
   expect(mockRespondToRecovery).not.toHaveBeenCalled();
   expect(hasText(r, 'Could not contribute')).toBe(true);
+});
+
+test('a piece sealed to another identity is explained before any passphrase', async () => {
+  mockLoadHeldShards.mockResolvedValue({
+    rrn1friend: {...heldShard('rrn1friend'), holderAddress: 'rrn1oldme'},
+  });
+  const r = await renderScreen();
+  await scan(requestQr());
+
+  expect(hasText(r, 'sealed to a different identity')).toBe(true);
+  expect(hasText(r, 'passphrase')).toBe(false);
+  expect(mockLoadWallet).not.toHaveBeenCalled();
+});
+
+test('a piece that will not open does not blame the passphrase', async () => {
+  mockRespondToRecovery.mockRejectedValue(new Error('Corrupt'));
+  const r = await renderScreen();
+  await scan(requestQr());
+  await type(passphraseInput(r), 'correct horse');
+  await press(button(r, 'Contribute my piece'));
+
+  expect(hasText(r, 'Your passphrase was right')).toBe(true);
+  expect(hasText(r, 'Check your passphrase')).toBe(false);
+  expect(hasText(r, 'Show this to your friend')).toBe(false);
 });
