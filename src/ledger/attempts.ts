@@ -64,7 +64,7 @@ const sendingByStation = new Map<
 const clears: (string | undefined)[] = [];
 
 /** From now on, tells whether what `signer` signed has been dropped. */
-function watchForDrop(signer: string): () => boolean {
+export function watchForDrop(signer: string): () => boolean {
   const from = clears.length;
   return () => clears.slice(from).some(staying => staying !== signer);
 }
@@ -357,29 +357,37 @@ export async function confirmOnce(
 
 /**
  * Writes signed anew on every try, so that a second one that gets through is a
- * second record. Each is keyed by what it would make.
+ * second record. Each is keyed by what it would make, to who signed the try.
  */
-const inDoubt = new Set<string>();
+const inDoubt = new Map<string, string>();
 
 /**
- * What to report for a try at `what`. Once a try may have landed, a later one
- * that fails says nothing about it: it keeps its own reason and says that the
- * earlier one may have gone through, until one succeeds.
+ * Starts a try by `signer` at `what`, and returns what to report for how it
+ * went. Once a try may have landed, a later one that fails says nothing about
+ * it: it keeps its own reason and says that the earlier one may have gone
+ * through, until one succeeds. A try whose signer has since been dropped is
+ * reported as it went and changes nothing.
  */
-export function keepingDoubt<T>(what: readonly unknown[], result: WriteResult<T>): WriteResult<T> {
+export function keepingDoubt(signer: string, what: readonly unknown[]) {
   const key = JSON.stringify(what);
-  if (result.ok) {
-    inDoubt.delete(key);
-    return result;
-  }
-  const {failure} = result;
-  if (failure.outcome === 'unknown') {
-    inDoubt.add(key);
-    return result;
-  }
-  return inDoubt.has(key) && 'cause' in failure
-    ? {ok: false, failure: {...failure, outcome: 'earlier-unknown'}}
-    : result;
+  const dropped = watchForDrop(signer);
+  return <T>(result: WriteResult<T>): WriteResult<T> => {
+    if (dropped()) {
+      return result;
+    }
+    if (result.ok) {
+      inDoubt.delete(key);
+      return result;
+    }
+    const {failure} = result;
+    if (failure.outcome === 'unknown') {
+      inDoubt.set(key, signer);
+      return result;
+    }
+    return inDoubt.has(key) && 'cause' in failure
+      ? {ok: false, failure: {...failure, outcome: 'earlier-unknown'}}
+      : result;
+  };
 }
 
 export function hasUnansweredPayment(): boolean {
@@ -391,8 +399,8 @@ export function isConfirmationUnanswered(proposalId: string): boolean {
 }
 
 /**
- * Drops every attempt, in flight or unanswered, except those `staying` signed.
- * A dropped one that is still in flight records nothing when it finishes.
+ * Drops every attempt and doubt, in flight or unanswered, except those `staying`
+ * signed. A dropped one still in flight records nothing when it finishes.
  */
 export function clearAttempts(staying?: string): void {
   clears.push(staying);
@@ -403,10 +411,11 @@ export function clearAttempts(staying?: string): void {
       }
     }
   }
-  for (const [id, signer] of arrived) {
-    if (signer !== staying) {
-      arrived.delete(id);
+  for (const signerById of [arrived, inDoubt]) {
+    for (const [id, signer] of signerById) {
+      if (signer !== staying) {
+        signerById.delete(id);
+      }
     }
   }
-  inDoubt.clear();
 }

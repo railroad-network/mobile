@@ -83,6 +83,7 @@ import {
   type PaymentRequest,
   type PayResult,
   keepingDoubt,
+  watchForDrop,
 } from './attempts';
 import {applyDecisions, recordDecision, type Decision} from './decisions';
 import {shortAddress} from './format';
@@ -1197,7 +1198,8 @@ export function useSubmitVouch(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      const vouching = ['vouch', client.stationAddress, subjectAddress];
+      const report = keepingDoubt(wallet.address, ['vouch', client.stationAddress, subjectAddress]);
+      const dropped = watchForDrop(wallet.address);
       try {
         const {community} = await client.whoami();
         if (community === undefined) {
@@ -1218,16 +1220,16 @@ export function useSubmitVouch(): (
         // Persist the local nickname only once the vouch is safely recorded, so
         // the browser can label this subject. A private display hint, kept on
         // this device (never part of the signed attestation).
-        if (nickname !== undefined) {
+        if (nickname !== undefined && !dropped()) {
           await saveVouchNickname(subjectAddress, nickname).catch(() => {});
         }
-        return keepingDoubt(vouching, {
+        return report({
           ok: true,
           vouchId: vouchId.length > 0 ? vouchId : vouch.vouchId,
           community,
         });
       } catch (e) {
-        return keepingDoubt(vouching, asWriteError(e));
+        return report(asWriteError(e));
       }
     },
     [client, wallet],

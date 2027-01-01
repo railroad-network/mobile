@@ -12,7 +12,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {describeFailure} from '../src/errors/describe';
 import type {Action} from '../src/errors/copy';
 import type {Failure} from '../src/errors/failure';
-import {isConfirmationUnanswered} from '../src/ledger/attempts';
+import {clearAttempts, isConfirmationUnanswered} from '../src/ledger/attempts';
 import {useConfirmProposal, useSendProposal, useSettleAgreement} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
 import type {StationRefusal} from '../src/network/stationHttp';
@@ -504,5 +504,55 @@ test('a busy answer about the earlier payment is worded as busy', async () => {
         'The station is busy or restarting. Try again in a moment. Your earlier payment may still go through, so this one was not sent.',
     });
     asked.mockRestore();
+  });
+});
+
+describe('a write whose wallet leaves the phone', () => {
+  const GONE = 'The wallet this came from is no longer on this phone.';
+
+  /** Holds the station's next `method`: says when it is reached, and lets it go. */
+  function held(method: 'nextNonce' | 'transactions' | 'submitSignedRecord') {
+    let release!: () => void;
+    let reach!: () => void;
+    const gate = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    const reached = new Promise<void>(resolve => {
+      reach = resolve;
+    });
+    const real = mockStation[method] as (...args: unknown[]) => Promise<unknown>;
+    const spy = jest.spyOn(mockStation, method).mockImplementationOnce(async function (
+      ...args: unknown[]
+    ) {
+      reach();
+      await gate;
+      spy.mockRestore();
+      return real.apply(mockStation, args) as never;
+    });
+    return {reached, release};
+  }
+
+  test.each([
+    ['payment', 'nextNonce', () => pay(), 'not-sent', `${GONE} It was not sent.`, 0],
+    ['payment', 'submitSignedRecord', () => pay(), 'unknown', `${GONE} This may already have gone through.`, 1],
+    ['confirmation', 'transactions', () => confirm(incoming()), 'not-sent', `${GONE} It was not sent.`, 0],
+    [
+      'confirmation',
+      'submitSignedRecord',
+      () => confirm(incoming()),
+      'unknown',
+      `${GONE} Your confirmation may already have gone through.`,
+      1,
+    ],
+  ] as const)('a %s held at %s', async (_, method, write, outcome, sentence, submitted) => {
+    const station = held(method);
+    await act(async () => {
+      const result = write();
+      await station.reached;
+      clearAttempts('rrn1other');
+      station.release();
+      expect(await result).toMatchObject({ok: false, outcome, sentence});
+    });
+    expect(mockStation.submitted).toHaveLength(submitted);
   });
 });
