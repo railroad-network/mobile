@@ -12,6 +12,7 @@ import {Pressable, RefreshControl, ScrollView, StyleSheet, View} from 'react-nat
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Badge, Card, Heading, ScreenHeader, Text} from '../../components';
+import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {formatCommons, shortAddress} from '../../ledger';
 import {useMyContracts, useRefreshMarketplace} from '../../marketplace';
 import type {StationContractRow} from '../../network/StationClient';
@@ -22,7 +23,7 @@ import type {MainStackScreenProps} from '../../navigation/types';
 export function Contracts({navigation}: MainStackScreenProps<'Contracts'>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const {data, isLoading, isError} = useMyContracts();
+  const {data, isLoading, isError, error} = useMyContracts();
   const refresh = useRefreshMarketplace();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -60,14 +61,11 @@ export function Contracts({navigation}: MainStackScreenProps<'Contracts'>) {
       )}
 
       {isError && (
-        <Card style={{gap: theme.spacing.xs}}>
-          <Text variant="label" color={theme.colors.text}>
-            Can’t reach your station
-          </Text>
-          <Text variant="body" color={theme.colors.textSecondary}>
-            Your contracts live on your station. Pull down to retry.
-          </Text>
-        </Card>
+        <LoadErrorCard
+          error={error}
+          recordNoun="list"
+          offline="Your contracts live on your station. Pull down to retry."
+        />
       )}
 
       {!isLoading && !isError && rows.length === 0 && (
