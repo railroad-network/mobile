@@ -321,6 +321,12 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
                 Just scanned: {pending.incoming.threshold}-of-
                 {pending.incoming.total} recovery
               </Text>
+              {sealedElsewhere.has(pending.incoming.originalAddress) && (
+                <Text variant="body" color={theme.colors.warning}>
+                  The one you hold is sealed to a different identity, so this
+                  phone can’t use it.
+                </Text>
+              )}
               <Text variant="body" color={theme.colors.textSecondary}>
                 One of them may be left over from an earlier circle, or not be
                 from them at all, and this phone can’t tell which one to trust.

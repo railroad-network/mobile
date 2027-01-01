@@ -310,14 +310,14 @@ describe('a different piece for someone already held', () => {
     receivedAt: 1_700_000_000,
   };
 
-  async function scanConflicting(): Promise<Renderer> {
+  async function scanConflicting(mine: HeldShard = held): Promise<Renderer> {
     mockParseShardPayload.mockReturnValue({
       ...info,
       originalAddress: OWNER,
       threshold: 2,
       total: 4,
     });
-    mockLoadHeldShards.mockResolvedValue({[OWNER]: held});
+    mockLoadHeldShards.mockResolvedValue({[OWNER]: mine});
     mockLoadVouchNicknames.mockResolvedValue({[OWNER]: 'Sam'});
     const r = await renderScreen();
     await press(button(r, 'Scan a shard'));
@@ -343,6 +343,20 @@ describe('a different piece for someone already held', () => {
     expect(hasText(r, 'whether they gave you the piece you just scanned')).toBe(true);
     expect(hasText(r, 'if this one is fake')).toBe(false);
   });
+
+  test.each([
+    ['says so when', 'rrn1oldme', true],
+    ['says nothing of it when', 'rrn1me', false],
+  ])(
+    '%s the held piece is sealed to %s',
+    async (_says, holderAddress, shown) => {
+      const r = await scanConflicting({...held, holderAddress});
+
+      expect(
+        hasText(r, 'The one you hold is sealed to a different identity'),
+      ).toBe(shown);
+    },
+  );
 
   test('“Keep my current piece” writes nothing', async () => {
     const r = await scanConflicting();
