@@ -258,9 +258,18 @@ test('a Commons freebie reads as Free', async () => {
 test('a missing listing reads differently from an unreachable station', async () => {
   detail.data = undefined;
   detail.isError = true;
-  detail.error = new StationClientError('method-error', 'no such listing on this station');
+  detail.error = new StationClientError('method-error', 'no such listing on this station', -32602);
   const r = await renderDetail();
   expect(hasText(r, 'isn’t on your station')).toBe(true);
+});
+
+test('a station fault is not called a missing listing', async () => {
+  detail.data = undefined;
+  detail.isError = true;
+  detail.error = new StationClientError('method-error', 'database is locked', -32603);
+  const r = await renderDetail();
+  expect(hasText(r, 'Your station had a problem. Tell whoever runs it.')).toBe(true);
+  expect(hasText(r, 'isn’t on your station')).toBe(false);
 });
 
 test('an offline station is named as offline, not as a missing listing', async () => {

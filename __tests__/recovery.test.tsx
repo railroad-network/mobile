@@ -376,6 +376,8 @@ describe('RecoverySplit', () => {
     await flush();
 
     expect(hasText(r, "Couldn't split your key")).toBe(true);
+    expect(hasText(r, 'Something went wrong on this phone.')).toBe(true);
+    expect(hasText(r, 'split failed')).toBe(false);
     expect(button(r, 'Try again')).toBeTruthy();
   });
 });

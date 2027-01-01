@@ -12,7 +12,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {Contract} from '../src/screens/main/Contract';
 import {ThemeProvider} from '../src/theme';
-import type {StationContractDetail} from '../src/network/StationClient';
+import {StationClientError, type StationContractDetail} from '../src/network/StationClient';
 
 const mockDetail: {
   data?: StationContractDetail;
@@ -186,4 +186,16 @@ test('performance notes are shown when the contract carries them', async () => {
   expect(hasText(r, 'Performance notes')).toBe(true);
   expect(hasText(r, 'gold')).toBe(true);
   expect(hasText(r, 'mornings')).toBe(true);
+});
+
+test.each([
+  ['an unknown contract', -32602, 'isn’t yours to see'],
+  ['a station fault', -32603, 'Your station had a problem'],
+])('a load that fails for %s says which it was', async (_label, code, says) => {
+  mockDetail.data = undefined;
+  mockDetail.isError = true;
+  mockDetail.error = new StationClientError('method-error', 'no', code);
+  const r = await render();
+  expect(hasText(r, says)).toBe(true);
+  expect(hasText(r, 'isn’t yours to see')).toBe(code === -32602);
 });

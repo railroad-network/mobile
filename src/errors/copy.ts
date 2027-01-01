@@ -5,6 +5,12 @@ import type {Outcome} from './failure';
 import type {STATION_REASONS} from './stationReasons';
 
 export const COULD_NOT = {
+  load: 'Couldn’t load this.',
+  'split-key': 'Couldn’t split your key.',
+  'create-wallet': 'Couldn’t create your wallet.',
+  'restore-wallet': 'Couldn’t restore your wallet.',
+  'open-wallet': 'Couldn’t open the wallet on this phone.',
+  search: 'Couldn’t search the network.',
   pay: 'Couldn’t send.',
   confirm: 'Couldn’t confirm.',
   vouch: 'Couldn’t vouch.',

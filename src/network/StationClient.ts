@@ -76,6 +76,7 @@ const REQUEST_TIMEOUT_MS = 10_000;
 const SUBSCRIBE_TIMEOUT_MS = 35_000;
 
 /** The station's error numbers the app tells apart (its `rpc` module). */
+export const INVALID_PARAMS = -32602;
 export const INTERNAL_ERROR = -32603;
 export const READ_REPLICA = -32010;
 

@@ -19,14 +19,14 @@ import {
   Banner,
   Button,
   Card,
-  CommonMark,
   Heading,
   Text,
 } from '../../components';
 import {dayLabel, formatCommons, relativeTime, shortAddress} from '../../ledger';
 import {cadenceLabel, perPeriodLabel, useContractDetail, useTerminateContract} from '../../marketplace';
-import {StationClientError, type StationContractDetail} from '../../network/StationClient';
+import type {StationContractDetail} from '../../network/StationClient';
 import {FailureNotice} from '../../components/FailureNotice';
+import {LoadErrorCard} from '../../components/LoadErrorCard';
 import type {Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
@@ -72,7 +72,17 @@ export function Contract({navigation, route}: MainStackScreenProps<'Contract'>) 
         </Card>
       )}
 
-      {isError && <ContractErrorCard theme={theme} error={error} />}
+      {isError && (
+        <LoadErrorCard
+          error={error}
+          what="contract"
+          missing={{
+            title: 'This contract isn’t yours to see',
+            detail: 'It may have been removed, or it belongs to two other members. Go back to your contracts.',
+          }}
+          offline="The contract is served by your station from the shared record, so it needs a connection. Go back and try again."
+        />
+      )}
 
       {data !== undefined && (
         <ContractBody theme={theme} contract={data} mineRole={mineRole} />
@@ -319,25 +329,6 @@ function TerminateAction({
 }
 
 /** Loading failure: a contract you’re not part of reads the same as a missing one. */
-function ContractErrorCard({theme, error}: {theme: Theme; error: Error | null}) {
-  const notFound = error instanceof StationClientError && error.kind === 'method-error';
-  return (
-    <Card style={{gap: theme.spacing.xs}}>
-      <View style={styles.errorHead}>
-        <CommonMark size={18} color={theme.colors.textMuted} />
-        <Text variant="label" color={theme.colors.text}>
-          {notFound ? 'This contract isn’t yours to see' : 'Can’t reach your station'}
-        </Text>
-      </View>
-      <Text variant="body" color={theme.colors.textSecondary}>
-        {notFound
-          ? 'It may have been removed, or it belongs to two other members. Go back to your contracts.'
-          : 'The contract is served by your station from the shared record, so it needs a connection. Go back and try again.'}
-      </Text>
-    </Card>
-  );
-}
-
 function stateVariant(state: StationContractDetail['state']): 'success' | 'warning' | 'neutral' {
   switch (state) {
     case 'active':
@@ -368,5 +359,4 @@ const styles = StyleSheet.create({
   detailRow: {flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12},
   detailLabel: {flexShrink: 0},
   detailValue: {flex: 1, textAlign: 'right'},
-  errorHead: {flexDirection: 'row', alignItems: 'center', gap: 8},
 });

@@ -1,6 +1,7 @@
 import {recordError} from '../diagnostics/crashLog';
 import {
   INTERNAL_ERROR,
+  INVALID_PARAMS,
   StationClientError,
   type StationErrorKind,
 } from '../network/StationClient';
@@ -103,16 +104,27 @@ function labelOf(cause: Cause): string {
   }
 }
 
+function failureOf(outcome: CausedOutcome, error: unknown) {
+  return {
+    outcome,
+    cause: causeOf(error),
+    diagnostic: redact(error instanceof Error ? error.message : String(error)),
+  };
+}
+
+/** A failed read, for a screen to draw. Not recorded: it is built on every render. */
+export function readFailure(error: unknown): Failure {
+  return failureOf('not-sent', error);
+}
+
 export function recordFailure(outcome: CausedOutcome, error: unknown): Failure {
-  const cause = causeOf(error);
-  const diagnostic = redact(
-    error instanceof Error ? error.message : String(error),
-  );
+  const failure = failureOf(outcome, error);
+  const {cause, diagnostic} = failure;
   recordError(
     'failure',
     `${outcome}: ${labelOf(cause)}: ${revealDiagnostic(diagnostic)}`,
   );
-  return {outcome, cause, diagnostic};
+  return failure;
 }
 
 /** A failure the app decides on itself, with nothing thrown. */
@@ -155,6 +167,15 @@ export class NotSentError extends Error {
 export function stationAtFault(error: StationClientError): boolean {
   // It answers a storage fault with the reason and not always the number.
   return error.code === INTERNAL_ERROR || error.reason === 'station.internal';
+}
+
+/** Whether the station answered a read by saying it has nothing under that id. */
+export function isUnknownId(error: unknown): boolean {
+  return (
+    error instanceof StationClientError &&
+    error.code === INVALID_PARAMS &&
+    !stationAtFault(error)
+  );
 }
 
 export function failureFrom(error: unknown): Failure {

@@ -13,7 +13,12 @@ import {
   stationAtFault,
   type Failure,
 } from '../errors/failure';
-import {READ_REPLICA, StationClientError, type StationClient} from '../network/StationClient';
+import {
+  INVALID_PARAMS,
+  READ_REPLICA,
+  StationClientError,
+  type StationClient,
+} from '../network/StationClient';
 import {turnedAway} from '../network/stationHttp';
 import {createConfirmation} from '../wallet/confirmation';
 import {dropIdentitiesExcept, watchForDrop, watchForLock} from '../wallet/dropped';
@@ -28,7 +33,6 @@ import type {WriteResult} from './useLedger';
 const PROPOSAL_EXPIRY_SECS = 24 * 3600;
 
 /** The station's error code for a record id it has nothing to serve for. */
-const INVALID_PARAMS = -32602;
 
 interface SignedBytes {
   payloadBytes: Uint8Array;
