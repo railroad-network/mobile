@@ -90,6 +90,7 @@ beforeEach(() => {
     ensureChannel: jest.fn(),
     display: jest.fn(),
     allowed: async () => true,
+    neverAsked: async () => false,
   });
   mockEnable.mockResolvedValue({...PREFS, backgroundSyncEnabled: true});
   mockDisable.mockResolvedValue(PREFS);
@@ -219,7 +220,12 @@ const openPhoneSettings = jest.fn(async () => {});
 
 function phoneAllows(allowed: boolean, prefs: Partial<NotificationPrefs> = {}) {
   mockGetPrefs.mockResolvedValue({...PREFS, backgroundSyncEnabled: true, ...prefs});
-  mockGetNotifier.mockReturnValue({requestPermission, allowed: async () => allowed, openPhoneSettings});
+  mockGetNotifier.mockReturnValue({
+    requestPermission,
+    allowed: async () => allowed,
+    neverAsked: async () => false,
+    openPhoneSettings,
+  });
 }
 
 test('says that the phone is blocking, with a way to its setting', async () => {
@@ -243,5 +249,55 @@ test.each([
 ])('says nothing of blocking when %s', async (_, set) => {
   set();
   const tree = await render();
+  expect(textOf(tree)).not.toContain(BLOCKED);
+});
+
+const button = (tree: ReactTestRenderer.ReactTestRenderer, words: string) =>
+  tree.root
+    .findAll(n => n.props.accessibilityRole === 'button' && typeof n.props.onPress === 'function')
+    .find(n => n.findAll(c => c.children.includes(words)).length > 0);
+
+test('a phone never asked is not called blocking, and the button asks it', async () => {
+  phoneAllows(false);
+  mockGetNotifier.mockReturnValue({
+    requestPermission,
+    allowed: async () => false,
+    neverAsked: async () => true,
+    openPhoneSettings,
+  });
+  const tree = await render();
+  expect(textOf(tree)).toContain('Notifications aren’t allowed yet');
+  expect(textOf(tree)).not.toContain(BLOCKED);
+
+  await act(async () => button(tree, 'Allow notifications')!.props.onPress());
+
+  expect(requestPermission).toHaveBeenCalled();
+  expect(openPhoneSettings).not.toHaveBeenCalled();
+});
+
+test('nothing is said of blocking while the phone is still being asked', async () => {
+  let allowed = false;
+  let answer!: () => void;
+  mockGetPrefs.mockResolvedValue(PREFS);
+  mockGetNotifier.mockReturnValue({
+    requestPermission: () =>
+      new Promise<boolean>(resolve => {
+        answer = () => {
+          allowed = true;
+          resolve(true);
+        };
+      }),
+    allowed: async () => allowed,
+    neverAsked: async () => false,
+    openPhoneSettings,
+  });
+  const tree = await render();
+
+  await act(async () => {
+    switchFor(tree, 'Sync while the app is closed').props.onValueChange(true);
+  });
+  expect(textOf(tree)).not.toContain(BLOCKED);
+
+  await act(async () => answer());
   expect(textOf(tree)).not.toContain(BLOCKED);
 });

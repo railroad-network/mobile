@@ -62,7 +62,7 @@ jest.mock('../src/notifications/notificationPrefs', () => ({
 
 let mockAllowed = true;
 jest.mock('../src/notifications/Notifications', () => ({
-  getNotifier: () => ({allowed: async () => mockAllowed}),
+  getNotifier: () => ({allowed: async () => mockAllowed, neverAsked: async () => false}),
 }));
 
 const mockSetBiometric = jest.fn(async (_enabled: boolean) => {});

@@ -66,3 +66,12 @@ test('on iOS, where the library opens nothing, the app’s settings page opens',
   expect(open).toHaveBeenCalled();
   expect(native.openNotificationSettings).not.toHaveBeenCalled();
 });
+
+test.each([
+  [-1, true],
+  [0, false],
+  [1, false],
+])('with authorization %i the phone was never asked: %s', async (authorizationStatus, never) => {
+  native.getNotificationSettings.mockResolvedValueOnce({authorizationStatus});
+  expect(await notifier('ios').neverAsked()).toBe(never);
+});

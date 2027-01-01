@@ -78,7 +78,11 @@ jest.mock('../src/notifications/notificationPrefs', () => ({
 let mockAllowed: boolean;
 const mockOpenSettings = jest.fn(async () => {});
 jest.mock('../src/notifications/Notifications', () => ({
-  getNotifier: () => ({allowed: async () => mockAllowed, openPhoneSettings: mockOpenSettings}),
+  getNotifier: () => ({
+    allowed: async () => mockAllowed,
+    neverAsked: async () => false,
+    openPhoneSettings: mockOpenSettings,
+  }),
 }));
 
 // The "pair a station" prompt reads the active station; default to one paired
@@ -497,6 +501,14 @@ test.each([
   ['it was already said', () => {
     aPaymentWaits();
     mockPrefs = {...mockPrefs, blockedNoticeDismissed: true};
+  }],
+  ['the member turned incoming payments off', () => {
+    aPaymentWaits();
+    mockPrefs = {...mockPrefs, kinds: {proposal_received: false}};
+  }],
+  ['the only payment has expired', () => {
+    aPaymentWaits();
+    mockInbox.data = [{...mockInbox.data![0], timestamp: 1_000_000}];
   }],
   ['the member never asked for any', () => {
     aPaymentWaits();
