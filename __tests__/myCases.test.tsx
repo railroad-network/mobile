@@ -333,3 +333,32 @@ test('a station slow to list cases holds up nothing else', async () => {
   expect(sent).toBe(true);
   expect(r.root.findAll(n => n.props.refreshing === true)).toHaveLength(0);
 });
+
+test('a party’s row does not say which way the money went', async () => {
+  // On a payment request the station's `payer` is the side that is paid.
+  listed([card({role: 'payer', your_move: 'answer', move_by: DUE})]);
+  const r = await renderHome();
+  expect(hasText(r, 'Your contested payment')).toBe(true);
+  expect(hasText(r, 'you made')).toBe(false);
+});
+
+test('a proof the jury agreed with is not worded as upheld', async () => {
+  listed([
+    card({kind: 'equivocation', role: 'accused', stage: 'closed', outcome: 'confirmed'}),
+  ]);
+  const r = await renderCases();
+  expect(hasText(r, 'The penalty was confirmed')).toBe(true);
+});
+
+test('asking a replica again does not blank what it said', async () => {
+  answeredWith(-32010);
+  const r = await renderHome();
+
+  mockCases.mockReturnValue(new Promise(() => {}));
+  await act(async () => {
+    queries.invalidateQueries().catch(() => {});
+  });
+  await flush();
+
+  expect(hasText(r, 'Connect to your community’s main station.')).toBe(true);
+});

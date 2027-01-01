@@ -14,7 +14,8 @@
  * - **Anyone else the station shows it to →** read-only.
  *
  * The words shown are those of the signed statements, once checked against the
- * signed payment (ADR-0044 §3). No juror but the member is ever named.
+ * signed payment (ADR-0044 §3). No juror but the member is ever named. While
+ * the read is failing nothing of an earlier one is on screen.
  */
 import {useEffect, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
@@ -26,7 +27,6 @@ import {
   Button,
   Card,
   Countdown,
-  Field,
   ScreenHeader,
   Text,
   type BannerVariant,
@@ -43,17 +43,16 @@ import {
   useIdentity,
   useMyCases,
   useOpenEscalation,
-  useRespondToDispute,
   useVerifiedProposal,
 } from '../../ledger';
 import type {VerifiedProposal} from '../../wallet/verifiedRecord';
 import {ruleByLine} from './caseCopy';
 import {openSides, Statements} from './DisputeStatements';
+import {RespondForm} from './RespondForm';
 import {RulingForm} from './RulingForm';
 import {FailureNotice} from '../../components/FailureNotice';
-import {DISPUTE_TEXT_TOO_LONG, failureTitle} from '../../errors/copy';
+import {failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
-import {trimmedFitsBytes, MAX_DISPUTE_TEXT_BYTES} from '../../text/stationLimits';
 import {useTheme, type Theme} from '../../theme';
 import type {
   DisputeDetail as DisputeDetailData,
@@ -87,8 +86,6 @@ export function DisputeDetail({route, navigation}: MainStackScreenProps<'Dispute
   const {data, error, isLoading, isError, refetch} = useDispute(txId);
   const identity = useIdentity();
   const ownAddress = identity.data?.address;
-  // Outlives the body, which a read that fails takes off the screen.
-  const [draft, setDraft] = useState('');
 
   const contentPad = {
     paddingTop: insets.top + theme.spacing.sm,
@@ -118,15 +115,17 @@ export function DisputeDetail({route, navigation}: MainStackScreenProps<'Dispute
         />
       )}
 
-      {data !== undefined && !isError && (
-        <DisputeBody
-          theme={theme}
-          dispute={data}
-          ownAddress={ownAddress}
-          draft={draft}
-          onDraft={setDraft}
-          onActed={() => refetch()}
-        />
+      {data !== undefined && (
+        // Hidden and not removed, so that a read that fails for a moment loses
+        // nothing typed, picked, or said about a try with no answer.
+        <View style={isError ? styles.hidden : {gap: theme.spacing.lg}}>
+          <DisputeBody
+            theme={theme}
+            dispute={data}
+            ownAddress={ownAddress}
+            onActed={() => refetch()}
+          />
+        </View>
       )}
     </ScrollView>
   );
@@ -136,17 +135,14 @@ function DisputeBody({
   theme,
   dispute,
   ownAddress,
-  draft,
-  onDraft,
   onActed,
 }: {
   theme: Theme;
   dispute: DisputeDetailData;
   ownAddress: string | undefined;
-  draft: string;
-  onDraft: (text: string) => void;
   onActed: () => void;
 }) {
+  const [draft, setDraft] = useState('');
   const isParty = ownAddress === dispute.sender || ownAddress === dispute.receiver;
   const isRaiser = ownAddress !== undefined && ownAddress === dispute.raiser;
   const isCounterparty = isParty && !isRaiser;
@@ -154,14 +150,11 @@ function DisputeBody({
     ownAddress !== undefined && dispute.responses.some(r => r.responder === ownAddress);
   const seat = dispute.panel.find(p => p.juror === ownAddress);
   const terminal = isTerminal(dispute.resolution);
-  // A called juror keeps the seat, but the station takes no ruling after the
-  // jury's limit (ADR-0043 §5), and none is asked for once a vote is open.
+  // A called juror keeps the seat, but a ruling is asked for only while the
+  // jury is out, and the station takes none after its limit (ADR-0043 §5).
   const pastLimit = usePassed(dispute.window_ends_at);
   const mayRule =
-    seat?.verdict === 'awaiting' &&
-    !terminal &&
-    !pastLimit &&
-    dispute.escalation === undefined;
+    seat?.verdict === 'awaiting' && dispute.resolution === 'pending' && !pastLimit;
   const appealPassed = usePassed(dispute.appeal_closes_at);
   const verified = useVerifiedProposal(dispute.tx_id);
   const sides = openSides(dispute, verified.data);
@@ -172,6 +165,10 @@ function DisputeBody({
   const card = cases.isError
     ? undefined
     : cases.data?.cards.find(c => c.case_id === dispute.tx_id);
+  // The station asks for an appeal only once enough members could vote on it,
+  // though it would take one sooner and a dispute has only one (ADR-0048 §3).
+  const appealNotAsked =
+    isParty && card?.stage === 'ruled' && card.your_move !== 'appeal';
 
   const closedAt = dispute.closed_at;
   const res = (closedAt === undefined ? RESOLUTION_BADGE : CLOSED_BADGE)[dispute.resolution];
@@ -185,7 +182,8 @@ function DisputeBody({
     isParty &&
     dispute.escalation === undefined &&
     dispute.resolution === 'awaiting_appeal' &&
-    !appealPassed;
+    !appealPassed &&
+    !appealNotAsked;
   const canEscalate = isParty && dispute.escalation === undefined && tooFewToCall;
 
   return (
@@ -247,13 +245,29 @@ function DisputeBody({
           )}
 
           {dispute.escalation !== undefined ? (
-            <EscalationSection
-              theme={theme}
-              dispute={dispute}
-              verified={verified}
-              isParty={isParty}
-              onActed={onActed}
-            />
+            <>
+              <EscalationSection
+                theme={theme}
+                dispute={dispute}
+                verified={verified}
+                isParty={isParty}
+                onActed={onActed}
+              />
+              {/* With no ruling behind the vote, the other side's words are
+                  still wanted. */}
+              {dispute.escalation.reason === 'cannot_seat' &&
+                isCounterparty &&
+                !hasResponded &&
+                !terminal && (
+                  <RespondForm
+                    theme={theme}
+                    txId={dispute.tx_id}
+                    draft={draft}
+                    onDraft={setDraft}
+                    onActed={onActed}
+                  />
+                )}
+            </>
           ) : (
             <DisputeAction
               theme={theme}
@@ -267,10 +281,11 @@ function DisputeBody({
               wordsUnchecked={wordsUnchecked}
               canAppeal={canAppeal}
               appealPassed={appealPassed}
+              appealNotAsked={appealNotAsked}
               canEscalate={canEscalate}
               terminal={terminal}
               draft={draft}
-              onDraft={onDraft}
+              onDraft={setDraft}
               onActed={onActed}
             />
           )}
@@ -406,6 +421,7 @@ function DisputeAction({
   wordsUnchecked,
   canAppeal,
   appealPassed,
+  appealNotAsked,
   canEscalate,
   terminal,
   draft,
@@ -423,39 +439,22 @@ function DisputeAction({
   wordsUnchecked: boolean;
   canAppeal: boolean;
   appealPassed: boolean;
+  appealNotAsked: boolean;
   canEscalate: boolean;
   terminal: boolean;
   draft: string;
   onDraft: (text: string) => void;
   onActed: () => void;
 }) {
-  const respond = useRespondToDispute();
   const castVerdict = useCastVerdict();
   const openEscalation = useOpenEscalation();
 
-  const draftFits = trimmedFitsBytes(draft, MAX_DISPUTE_TEXT_BYTES);
-  const [acted, setActed] = useState<'none' | 'responded' | 'ruled' | 'escalated'>(
-    'none',
-  );
+  const [acted, setActed] = useState<'none' | 'ruled' | 'escalated'>('none');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<{
     failure: Failure;
-    action: 'respond' | 'verdict' | 'escalate';
+    action: 'verdict' | 'escalate';
   } | null>(null);
-
-  async function doRespond() {
-    if (busy || draft.trim().length === 0 || !draftFits) return;
-    setBusy(true);
-    setFailed(null);
-    const result = await respond(dispute.tx_id, draft.trim());
-    setBusy(false);
-    if (result.ok) {
-      setActed('responded');
-      onActed();
-      return;
-    }
-    setFailed({failure: result.failure, action: 'respond'});
-  }
 
   const newRules = keepsNewerRules(dispute);
 
@@ -637,7 +636,9 @@ function DisputeAction({
           <Banner variant="info" title={copy.ruled}>
             {appealPassed
               ? copy.appealPassed
-              : newRules && !dated
+              : appealNotAsked
+                ? copy.noAppealForYou
+                : newRules && !dated
                 ? `${copy.canStillAppeal} ${copy.twoDaysToAppeal}`
                 : copy.canStillAppeal}
           </Banner>
@@ -647,7 +648,7 @@ function DisputeAction({
     }
 
     // Counterparty response path.
-    if (acted === 'responded' || hasResponded) {
+    if (hasResponded) {
       return (
         <>
           {banner}
@@ -661,31 +662,13 @@ function DisputeAction({
       return (
         <>
           {banner}
-          <View style={{gap: theme.spacing.sm}}>
-            <Text variant="label" color={theme.colors.text}>
-              {copy.respond}
-            </Text>
-            <Text variant="caption" color={theme.colors.textMuted}>
-              {copy.respondHint}
-            </Text>
-            <Field
-              label={copy.responseLabel}
-              placeholder={copy.responsePlaceholder}
-              value={draft}
-              onChangeText={onDraft}
-              multiline
-              error={draftFits ? undefined : DISPUTE_TEXT_TOO_LONG}
-            />
-            <Button
-              variant="primary"
-              size="lg"
-              fullWidth
-              loading={busy}
-              disabled={draft.trim().length === 0 || !draftFits}
-              onPress={doRespond}>
-              {copy.fileResponse}
-            </Button>
-          </View>
+          <RespondForm
+            theme={theme}
+            txId={dispute.tx_id}
+            draft={draft}
+            onDraft={onDraft}
+            onActed={onActed}
+          />
         </>
       );
     }
@@ -891,9 +874,10 @@ function escalationResultBanner(dispute: DisputeDetailData): {
   }
   const ruling = dispute.escalation?.reason === 'appeal' ? juryRuling(dispute) : null;
   if (ruling !== null) {
+    const lost = dispute.closed_at === undefined ? copy.appealLost : copy.appealStood;
     return ruling !== decision
       ? {variant: 'success', title: copy.appealWon}
-      : {variant: 'warning', title: copy.appealLost};
+      : {variant: 'warning', title: lost};
   }
   // No jury to overturn: name the outcome, and colour it the way the
   // transaction detail will read — voided vs. left to stand.
@@ -903,6 +887,7 @@ function escalationResultBanner(dispute: DisputeDetailData): {
 }
 
 const styles = StyleSheet.create({
+  hidden: {display: 'none'},
   badges: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center'},
   metaRow: {
     flexDirection: 'row',

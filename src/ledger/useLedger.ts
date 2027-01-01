@@ -12,7 +12,7 @@
  * The activity list still folds in the local outbox and any local confirm/reject
  * decisions on top of the station's authoritative view — see {@link assembleActivity}.
  */
-import {useCallback, useSyncExternalStore} from 'react';
+import {useCallback, useRef, useSyncExternalStore} from 'react';
 import {useQuery, useQueryClient, type UseQueryResult} from '@tanstack/react-query';
 
 import type {ConnectivityLevel} from '../components';
@@ -622,16 +622,36 @@ export function useSignFoundingCharter(): (
   );
 }
 
-export function useMyCases(): UseQueryResult<MyCases> {
+export function useMyCases(): {
+  data: MyCases | undefined;
+  error: Error | null;
+  isError: boolean;
+} {
   const client = useStationClient();
   const {wallet} = useWalletSession();
-  return useQuery({
-    queryKey: [...caseKeys.list(client?.stationAddress ?? null), wallet?.address],
+  const station = client?.stationAddress ?? null;
+  const query = useQuery({
+    queryKey: [...caseKeys.list(station), wallet?.address],
     enabled: client !== null && wallet !== null,
     queryFn: (): Promise<MyCases> => client!.myCases(),
     staleTime: 0,
     retry: (failures, error) => !isMethodError(error) && failures < 3,
   });
+  // Asking again clears the error of a read that never had an answer, which
+  // would then look like having no cases.
+  const unanswered = useRef<{station: string | null; error: Error}>(undefined);
+  const failure = query.error ?? query.failureReason;
+  if (query.data !== undefined) {
+    unanswered.current = undefined;
+  } else if (failure !== null) {
+    unanswered.current = {station, error: failure};
+  }
+  const kept =
+    query.data === undefined && unanswered.current?.station === station
+      ? unanswered.current.error
+      : null;
+  const error = query.error ?? kept;
+  return {data: query.data, error, isError: error !== null};
 }
 
 export function useRefreshCases(): () => void {
@@ -650,8 +670,8 @@ export function useRefreshCases(): () => void {
  * when they return to it, and **polls** (every {@link DISPUTE_POLL_MS}) while it
  * is on screen so the panel and tally track the community acting in near-real
  * time. A dispute only exists while its transaction is frozen in `Disputed`, so
- * the query stays live until the station enacts the outcome (after which the read
- * errors, and the screen keeps what it last read).
+ * the query stays live until the station enacts the outcome. After that the two
+ * parties still read it, closed, and anyone else's read errors.
  */
 export function useDispute(txId: string): UseQueryResult<DisputeDetail> {
   const client = useStationClient();

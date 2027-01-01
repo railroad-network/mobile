@@ -12,6 +12,7 @@
  * juror is named, and a station of the older rules is not described by the newer.
  */
 import React from 'react';
+import {StyleSheet} from 'react-native';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 
@@ -181,9 +182,19 @@ async function renderDetail(): Promise<Renderer> {
 function textOf(node: Instance): string {
   return node.children.map(c => (typeof c === 'string' ? c : textOf(c))).join('');
 }
+/** Whether the node, or a view around it, is taken off the screen. */
+function hidden(node: Instance): boolean {
+  for (let n: Instance | null = node; n !== null; n = n.parent) {
+    if (StyleSheet.flatten(n.props.style)?.display === 'none') {
+      return true;
+    }
+  }
+  return false;
+}
 const hasText = (r: Renderer, text: string): boolean =>
-  r.root.findAll(n => (n.type as unknown as string) === 'Text' && textOf(n).includes(text))
-    .length > 0;
+  r.root.findAll(
+    n => (n.type as unknown as string) === 'Text' && textOf(n).includes(text) && !hidden(n),
+  ).length > 0;
 
 /** Finds a pressable by accessibility label and returns its (maybe-undefined) onPress. */
 function pressableByLabel(r: Renderer, label: string): {onPress?: () => void} {
@@ -768,8 +779,6 @@ test('a ruling stops being offered when the limit passes with the screen open', 
       sender: OTHER,
       receiver: JUROR2,
       raiser: OTHER,
-      resolution: 'awaiting_appeal',
-      tally: ruled(2, 0),
       window_ends_at: Math.floor(Date.now() / 1000) + 60,
       panel: [{juror: SELF, seated_at: 1, verdict: 'awaiting'}],
     });
@@ -964,4 +973,89 @@ test('too few voters is said in its own words', async () => {
   const r = await renderDetail();
   await press(pressableByLabel(r, 'Ask the community').onPress);
   expect(hasText(r, 'Too few members can vote yet to change anything.')).toBe(true);
+});
+
+const ruledCard = (your_move: CaseCard['your_move']): CaseCard => ({
+  case_id: TX_ID,
+  kind: 'payment',
+  role: 'payee',
+  stage: 'ruled',
+  your_move,
+  move_by: your_move === null ? null : DUE,
+  ends_at: DUE,
+  outcome: null,
+});
+
+test('an appeal is offered only where the station asks the member for one', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: false, data: {cards: [ruledCard(null)], more: 0}};
+  let r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+  expect(hasText(r, 'There is no appeal for you to make right now.')).toBe(true);
+  act(() => r.unmount());
+
+  mockCases = {isError: false, data: {cards: [ruledCard('appeal')], more: 0}};
+  r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(true);
+  expect(hasText(r, 'A dispute can go to the community only once.')).toBe(true);
+});
+
+test('a side asked to answer can, while a vote with no ruling behind it is open', async () => {
+  mockRespondFn.mockResolvedValue({ok: true});
+  mockDispute.data = detail({
+    resolution: 'escalation_pending',
+    escalation: escalation({reason: 'cannot_seat'}),
+  });
+  const r = await renderDetail();
+
+  await type(r, 'it was on the porch');
+  await press(pressableByLabel(r, 'File response').onPress);
+
+  expect(mockRespondFn).toHaveBeenCalledWith(TX_ID, 'it was on the porch');
+  expect(hasText(r, 'Response filed')).toBe(true);
+});
+
+test('what an unanswered ruling said outlasts a read that fails and then works', async () => {
+  mockCastVerdictFn.mockResolvedValue(
+    asWriteError(
+      Object.assign(new StationClientError('unreachable', 'timeout'), {writeAttempted: true}),
+    ),
+  );
+  mockDispute.data = jurorDetail();
+  const r = await renderDetail();
+  await press(pressableByLabel(r, 'Let the payment stand').onPress);
+  await press(pressableByLabel(r, 'Cast “Let the payment stand”').onPress);
+  expect(hasText(r, 'may have gone through')).toBe(true);
+
+  mockDispute.isError = true;
+  mockDispute.error = new StationClientError('unreachable', 'timeout');
+  await act(async () => r.update(element()));
+  expect(hasText(r, 'may have gone through')).toBe(false);
+  mockDispute.isError = false;
+  await act(async () => r.update(element()));
+  expect(hasText(r, 'may have gone through')).toBe(true);
+});
+
+test('a juror the jury ruled without is offered no ruling that could change nothing', async () => {
+  mockDispute.data = detail({
+    sender: OTHER,
+    receiver: JUROR2,
+    resolution: 'awaiting_appeal',
+    tally: ruled(2, 0),
+    panel: [{juror: SELF, seated_at: 1, verdict: 'awaiting'}],
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'Pick a verdict')).toBe(false);
+  expect(hasText(r, 'Commons go to the payee')).toBe(false);
+  expect(hasText(r, 'Did not rule')).toBe(true);
+});
+
+test('a closed case that lost its appeal says the ruling stood', async () => {
+  mockDispute.data = closed({
+    resolution: 'escalation_rejected',
+    tally: ruled(0, 2),
+    escalation: escalation({uphold: 1, reject: 4, eligible: 6}),
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'Appeal lost — the jury’s ruling stood')).toBe(true);
 });

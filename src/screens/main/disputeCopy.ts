@@ -132,8 +132,9 @@ export const disputeCopy = {
     'You have two days from the ruling to appeal; your station doesn’t say when they end.',
   appealCloses: 'Appeal closes in',
   appealPassed: 'The time to appeal has passed.',
+  noAppealForYou: 'There is no appeal for you to make right now.',
   appealRules:
-    'Overturning takes more votes against the ruling than for it, at least three of them (two where fewer than five members can vote), and at least 30% of everyone who can vote. The vote runs five days. If it falls short, the ruling stands.',
+    'Overturning takes more votes against the ruling than for it, at least three of them (two where fewer than five members can vote), and at least 30% of everyone who can vote. The vote runs five days. If it falls short, the ruling stands. A dispute can go to the community only once.',
   appealButton: 'Appeal to the community',
   canStillAppeal: 'A party can still appeal to the community.',
   twoDaysToAppeal: 'They have two days from the ruling.',
@@ -209,6 +210,7 @@ export const disputeCopy = {
   voteLapsed: 'The vote didn’t cancel the payment',
   appealWon: 'Appeal won — the community overturned the jury',
   appealLost: 'Appeal lost — the jury’s ruling stands',
+  appealStood: 'Appeal lost — the jury’s ruling stood',
   votedToCancel: 'The community voted to cancel the payment',
   votedToStand: 'The community voted to let the payment stand',
   decided: 'The community has decided',
@@ -222,7 +224,7 @@ export const disputeCopy = {
 
   subject: 'What this dispute is about',
   date: 'Date',
-  listing: 'Listing',
+  listing: 'Listing, from your station',
   checkingPayment: 'Checking the signed transaction…',
   amount: 'Amount',
   payer: 'Payer',

@@ -2,8 +2,8 @@ import {deadlineLabel} from '../../ledger/format';
 import type {CaseCard, CaseMove, CaseOutcome} from '../../network/StationClient';
 
 const PAYMENT_TITLE: Record<CaseCard['role'], string> = {
-  payer: 'Contested payment you made',
-  payee: 'Contested payment to you',
+  payer: 'Your contested payment',
+  payee: 'Your contested payment',
   juror: 'Contested payment · you are a juror',
   voter: 'Contested payment · community vote',
   accused: 'Contested payment',
@@ -28,7 +28,7 @@ const STAGE_LINE: Record<CaseCard['stage'], string> = {
 const OUTCOME_LINE: Record<CaseOutcome, string> = {
   cancelled: 'The payment was cancelled',
   stood: 'The payment stood',
-  confirmed: 'The penalty was upheld',
+  confirmed: 'The penalty was confirmed',
   overturned: 'The penalty was lifted',
   lapsed: 'No jury ruled in time. The penalty stands',
 };
