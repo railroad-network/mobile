@@ -127,18 +127,16 @@ jobs:
       - run: yarn ubrn:ios
         env:
           RUSTUP_TOOLCHAIN: ${{ env.STATION_TOOLCHAIN }}
+      # With a Gemfile.lock present this installs in Bundler's deployment mode,
+      # which never rewrites it.
       - uses: ruby/setup-ruby@v1.353.0
         with:
           ruby-version: '3.4.13'
           bundler-cache: true
           working-directory: .
-      - name: Cache CocoaPods
-        uses: actions/cache@v6.1.0
-        with:
-          path: ios/Pods
-          key: ${{ runner.os }}-pods-${{ hashFiles('ios/Podfile.lock') }}
-          restore-keys: ${{ runner.os }}-pods-
-      - run: bundle exec pod install
+      # Fails when Podfile.lock does not match. ios/Pods is not cached: nothing
+      # checks a restored copy of the prebuilt binaries in it.
+      - run: bundle exec pod install --deployment
         working-directory: ios
       # Runner images change which simulators ship pre-built (e.g. "iPhone 15"
       # was dropped in favor of newer devices), so pick whatever iPhone

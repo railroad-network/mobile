@@ -140,6 +140,13 @@ yarn lint           # eslint
 yarn test           # unit tests
 ```
 
+CI installs exactly what `ios/Podfile.lock` records, so after a native dependency
+change, commit the lock that `pod install` writes, except its `hermes-engine`
+checksum. That one covers the path of your checkout: leave the line out of your
+commit (`git add -p`) but keep it in your copy, or Xcode reports the sandbox out
+of sync. When React Native changes, commit the `New Lockfile` value that a failed
+`ios-build` prints.
+
 Wire formats are shared with the station: the app verifies its CBOR encodings
 against fixtures in the station repo, so a new signed record kind always
 lands in both. When the FFI surface changes in `../station`, re-run the
