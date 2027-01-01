@@ -165,9 +165,15 @@ Before a member uninstalls, they need a way back to their identity:
   passphrase remembered; or
 - a working **social recovery** circle.
 
-After the new install, they choose **Recover an existing identity**, then ask the
-operator to unpair the old phone and pair again.
+After the new install, they choose **Recover an existing identity** and pair the
+phone again.
 
 If someone else gets the keystore and its password, they can make an update that
 installs over members' apps and reads their wallets. Tell members at once to
-install nothing new from anywhere else, and move to a new key as above.
+install nothing new from anywhere else, and move to a new app signing key as
+above.
+
+A member who did install a file the thief made has an identity key that someone
+else may hold. Do not recover that identity. The operator unpairs it and retires
+it with `station enroll <address> --retire-key`, and the member creates a new
+wallet. The station's guide covers this in section 4.3, "The disaster table".

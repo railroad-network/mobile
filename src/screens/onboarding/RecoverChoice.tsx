@@ -15,9 +15,14 @@
  * choose biometrics, then join/re-pair — so the recovered identity is sealed
  * afresh here and the old device's secret is never carried over.
  *
+ * Both rebuild the same key, and a station pairs by key. So the member is first
+ * asked whether somebody else can open the old phone, and where they can,
+ * neither way is offered.
+ *
  * The lock screen opens this too, for a wallet the phone will no longer release.
  * It then says what happened and offers no new identity.
  */
+import {useState} from 'react';
 import {Pressable, View} from 'react-native';
 
 import {Button, Card, Heading, Text} from '../../components';
@@ -25,12 +30,17 @@ import {useTheme} from '../../theme';
 import type {OnboardingScreenProps} from '../../navigation/types';
 import {useOnboarding} from './OnboardingContext';
 import {OnboardingScaffold} from './OnboardingScaffold';
+import {recoveryAdviceCopy as copy} from './recoveryAdviceCopy';
 
 export function RecoverChoice({
   navigation,
 }: OnboardingScreenProps<'RecoverChoice'>) {
   const theme = useTheme();
   const {replacing, setRecoveredWallet} = useOnboarding();
+  // A wallet this phone would not release has not left the member's hands.
+  const [oldPhone, setOldPhone] = useState<'unasked' | 'safe' | 'exposed'>(
+    replacing ? 'safe' : 'unasked',
+  );
 
   // Bail out of recovery straight into fresh wallet creation, mirroring Welcome's
   // "Create my wallet": drop any identity an abandoned recovery attempt left in
@@ -53,43 +63,79 @@ export function RecoverChoice({
       <Heading level="headingMedium" style={{marginBottom: theme.spacing.sm}}>
         {replacing ? 'Restore this wallet' : 'Recover your identity'}
       </Heading>
-      <Text
-        variant="body"
-        color={theme.colors.textSecondary}
-        style={{marginBottom: theme.spacing.xl}}>
-        {replacing
-          ? 'Your phone did not release the wallet stored on it. To bring your identity back you need a wallet export you saved, or enough people from your recovery circle. Nothing on this phone changes until the restored wallet is saved, and recovery pieces you hold for other people stay.'
-          : 'Getting back into an identity you already have — from the people you trusted with recovery, or from a wallet export you saved.'}
-      </Text>
+      {oldPhone === 'unasked' && (
+        <View style={{gap: theme.spacing.md}}>
+          <Heading level="headingSmall">{copy.question}</Heading>
+          <Text variant="body" color={theme.colors.textSecondary}>
+            {copy.stolen}
+          </Text>
+          <Text variant="body" color={theme.colors.textSecondary}>
+            {copy.countsAsYes}
+          </Text>
+          <Button variant="secondary" size="lg" fullWidth onPress={() => setOldPhone('safe')}>
+            {copy.nobody}
+          </Button>
+          <Button variant="secondary" size="lg" fullWidth onPress={() => setOldPhone('exposed')}>
+            {copy.somebody}
+          </Button>
+        </View>
+      )}
 
-      <View style={{gap: theme.spacing.md}}>
-        <Pressable
-          onPress={() => navigation.navigate('RecoverFromCircle')}
-          accessibilityRole="button"
-          accessibilityLabel="Recover from my recovery circle">
-          <Card style={{gap: theme.spacing.xs}}>
-            <Heading level="headingSmall">From my recovery circle</Heading>
-            <Text variant="body" color={theme.colors.textSecondary}>
-              Rebuild your key with help from the people you gave recovery shards
-              to. You'll need enough of them with you in person, or able to read
-              a code back to you by voice.
+      {oldPhone === 'exposed' && (
+        <View style={{gap: theme.spacing.md}}>
+          <Heading level="headingSmall">{copy.doNot}</Heading>
+          {[copy.whyNot, copy.whatToDo, copy.whatStays].map(sentence => (
+            <Text key={sentence} variant="body" color={theme.colors.textSecondary}>
+              {sentence}
             </Text>
-          </Card>
-        </Pressable>
+          ))}
+          <Button variant="ghost" size="md" fullWidth onPress={() => setOldPhone('unasked')}>
+            {copy.back}
+          </Button>
+        </View>
+      )}
 
-        <Pressable
-          onPress={() => navigation.navigate('RecoverFromExport')}
-          accessibilityRole="button"
-          accessibilityLabel="Recover from an exported wallet">
-          <Card style={{gap: theme.spacing.xs}}>
-            <Heading level="headingSmall">From an exported wallet</Heading>
-            <Text variant="body" color={theme.colors.textSecondary}>
-              Paste a wallet export you saved earlier and unlock it with the
-              passphrase it was exported under.
-            </Text>
-          </Card>
-        </Pressable>
-      </View>
+      {oldPhone === 'safe' && (
+        <>
+          <Text
+            variant="body"
+            color={theme.colors.textSecondary}
+            style={{marginBottom: theme.spacing.xl}}>
+            {replacing
+              ? 'Your phone did not release the wallet stored on it. To bring your identity back you need a wallet export you saved, or enough people from your recovery circle. Nothing on this phone changes until the restored wallet is saved, and recovery pieces you hold for other people stay.'
+              : 'Getting back into an identity you already have — from the people you trusted with recovery, or from a wallet export you saved.'}
+          </Text>
+
+          <View style={{gap: theme.spacing.md}}>
+            <Pressable
+              onPress={() => navigation.navigate('RecoverFromCircle')}
+              accessibilityRole="button"
+              accessibilityLabel="Recover from my recovery circle">
+              <Card style={{gap: theme.spacing.xs}}>
+                <Heading level="headingSmall">From my recovery circle</Heading>
+                <Text variant="body" color={theme.colors.textSecondary}>
+                  Rebuild your key with help from the people you gave recovery shards
+                  to. You'll need enough of them with you in person, or able to read
+                  a code back to you by voice.
+                </Text>
+              </Card>
+            </Pressable>
+
+            <Pressable
+              onPress={() => navigation.navigate('RecoverFromExport')}
+              accessibilityRole="button"
+              accessibilityLabel="Recover from an exported wallet">
+              <Card style={{gap: theme.spacing.xs}}>
+                <Heading level="headingSmall">From an exported wallet</Heading>
+                <Text variant="body" color={theme.colors.textSecondary}>
+                  Paste a wallet export you saved earlier and unlock it with the
+                  passphrase it was exported under.
+                </Text>
+              </Card>
+            </Pressable>
+          </View>
+        </>
+      )}
     </OnboardingScaffold>
   );
 }

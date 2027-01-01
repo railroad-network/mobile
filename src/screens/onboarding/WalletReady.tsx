@@ -19,6 +19,7 @@ import {useWalletSession} from '../../wallet/WalletSession';
 import type {OnboardingScreenProps} from '../../navigation/types';
 import {useOnboarding} from './OnboardingContext';
 import {OnboardingScaffold} from './OnboardingScaffold';
+import {recoveryAdviceCopy as copy} from './recoveryAdviceCopy';
 
 const QR_SIZE = 180;
 
@@ -80,9 +81,7 @@ export function WalletReady({navigation}: OnboardingScreenProps<'WalletReady'>) 
         {restored && (
           <View style={styles.notice}>
             <Banner variant="info" title="One more step to spend">
-              Ask your community's operator to unpair your old phone, then pair
-              this one. Your balance and history come back once you're paired
-              again.
+              {copy.afterRecovery}
             </Banner>
           </View>
         )}
