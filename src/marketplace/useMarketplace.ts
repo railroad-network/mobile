@@ -233,7 +233,8 @@ function readsAs(listing: StationListingDetail, patch: ListingPatch): boolean {
       (listing.amount_centi === pricing.amountCenti &&
         listing.pricing_model === pricing.model &&
         listing.negotiable === pricing.negotiable)) &&
-    (description === undefined || listing.description === description) &&
+    // The station stores text as the encoder sent it, in normal form C.
+    (description === undefined || listing.description === description.normalize('NFC')) &&
     (availability === undefined ||
       (listing.availability.status === availability.status &&
         listing.availability.capacity === availability.capacity &&

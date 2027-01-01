@@ -534,6 +534,17 @@ describe('an edit to a listing', () => {
     expect(mockClient.submitListingUpdate).toHaveBeenCalledTimes(2);
   });
 
+  test('is recognised in the form the station stores its words in', async () => {
+    // U+095C is sent, and stored, as two code points.
+    const words = () => hooks.edit('l1', {description: '\u095C', expires: 'unchanged'});
+    mockClient.submitListingUpdate.mockRejectedValueOnce(lost());
+    await run(words);
+
+    mockClient.marketplaceListing.mockResolvedValue(listing('\u0921\u093C'));
+    expect(await outcomeOf(words)).toBe('done');
+    expect(mockClient.submitListingUpdate).toHaveBeenCalledTimes(1);
+  });
+
   test('pressed twice at once is sent once', async () => {
     await run(() => Promise.all([edit(), edit()]));
     expect(mockClient.submitListingUpdate).toHaveBeenCalledTimes(1);
