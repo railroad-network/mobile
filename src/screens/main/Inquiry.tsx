@@ -63,6 +63,7 @@ import type {Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
+import {Payee} from './Payee';
 
 /** The navigation object for this screen, threaded down to the settle actions. */
 type InquiryNav = MainStackScreenProps<'Inquiry'>['navigation'];
@@ -264,6 +265,9 @@ function SettleAction({theme, thread}: {theme: Theme; thread: StationInquiryThre
 
   return (
     <View style={{gap: theme.spacing.sm}}>
+      <Card>
+        <Payee label={isRequest ? 'Request from' : 'Pay to'} address={thread.provider} />
+      </Card>
       <Button fullWidth onPress={onSend} loading={sending} disabled={sending}>
         {waitingOn !== undefined
           ? 'Check again'
@@ -385,6 +389,7 @@ function RecurringSettleAction({
             : 'You can end it any time.'
         }`}
       </Text>
+      <Payee label="Charges are paid to" address={thread.provider} />
       <Button fullWidth onPress={onSetUp} loading={busy} disabled={busy}>
         Set up recurring contract
       </Button>

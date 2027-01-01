@@ -33,3 +33,4 @@ export type {ScreenHeaderProps, BackLinkProps} from './ScreenHeader';
 export {ErrorBoundary} from './ErrorBoundary';
 export {CeremonyFingerprint} from './CeremonyFingerprint';
 export type {CeremonyFingerprintProps} from './CeremonyFingerprint';
+export {AddressBlock} from './AddressBlock';

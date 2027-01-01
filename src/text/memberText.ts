@@ -54,3 +54,23 @@ export function cleanMemberText(raw: string): string {
 export function isolateMemberText(raw: string): string {
   return `${FIRST_STRONG_ISOLATE}${cleanMemberText(raw)}${POP_DIRECTIONAL_ISOLATE}`;
 }
+
+/** {@link isolateMemberText} in quotation marks, unless `raw` would draw nothing. */
+export function quoteMemberText(raw: string): string | undefined {
+  return cleanMemberText(raw) === '' ? undefined : `“${isolateMemberText(raw)}”`;
+}
+
+/**
+ * One label for a screen reader: what the app says, then `theirs` quoted and
+ * introduced by `lead`. It comes last, so nothing the app says can follow it.
+ */
+export function spokenLabel(
+  appSays: (string | false)[],
+  lead: string,
+  theirs: string,
+): string {
+  const quoted = quoteMemberText(theirs);
+  return [...appSays, quoted !== undefined && `${lead} ${quoted}`]
+    .filter(Boolean)
+    .join(', ');
+}

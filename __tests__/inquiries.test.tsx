@@ -118,13 +118,13 @@ test('the outcome is carried into the accessibility label', async () => {
   ];
   const r = await render();
   // cardFor throws if no button carries this exact label.
-  expect(cardFor(r, 'Hand tool set, declined')).toBeTruthy();
+  expect(cardFor(r, 'declined, titled “\u2068Hand tool set\u2069”')).toBeTruthy();
 });
 
 test('tapping a row opens its thread', async () => {
   mockRows.data = [row({inquiry_id: 'inq-open', listing_title: 'Seed potatoes', state: 'open'})];
   const navigation = nav();
   const r = await render(navigation);
-  await press(cardFor(r, 'Seed potatoes, open · just now'));
+  await press(cardFor(r, 'open · just now, titled “\u2068Seed potatoes\u2069”'));
   expect(navigation.navigate).toHaveBeenCalledWith('Inquiry', {inquiryId: 'inq-open'});
 });

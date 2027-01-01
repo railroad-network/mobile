@@ -8,17 +8,21 @@
  *
  * The row travels in as a navigation param (it is small, plain JSON), so the
  * screen needs no refetch. For a vouch you made, the subject's local nickname is
- * loaded from {@link wallet/vouchNicknames}; a received vouch shows the voucher's
- * shortened address.
+ * loaded from {@link wallet/vouchNicknames} and can be changed or removed here;
+ * a received vouch shows the voucher's shortened address.
  */
 import {useEffect, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-import {Card, Identicon, ScreenHeader, Text} from '../../components';
+import {Banner, Button, Card, Field, Identicon, ScreenHeader, Text} from '../../components';
 import {dayLabel, formatCommons, shortAddress} from '../../ledger';
 import {cleanMemberText, isolateMemberText} from '../../text/memberText';
-import {loadVouchNicknames} from '../../wallet/vouchNicknames';
+import {
+  loadVouchNicknames,
+  NICKNAME_MAX,
+  saveVouchNickname,
+} from '../../wallet/vouchNicknames';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
 
@@ -26,7 +30,9 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const {vouch, mode} = route.params;
-  const [nickname, setNickname] = useState<string | undefined>(undefined);
+  const [nickname, setNickname] = useState('');
+  const [draft, setDraft] = useState('');
+  const [saveFailed, setSaveFailed] = useState(false);
 
   // Only a vouch you made carries a local nickname (for the subject).
   useEffect(() => {
@@ -35,7 +41,12 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
     }
     let active = true;
     loadVouchNicknames()
-      .then(m => active && setNickname(m[vouch.subject_address]))
+      .then(m => {
+        if (active) {
+          setNickname(m[vouch.subject_address] ?? '');
+          setDraft(m[vouch.subject_address] ?? '');
+        }
+      })
       .catch(() => {});
     return () => {
       active = false;
@@ -44,12 +55,21 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
 
   const counterpartyAddress =
     mode === 'given' ? vouch.subject_address : vouch.voucher_address;
-  const counterpartyLabel =
-    mode === 'given' && nickname !== undefined && nickname.length > 0
-      ? nickname
-      : shortAddress(counterpartyAddress);
+  const named = mode === 'given' && cleanMemberText(nickname) !== '';
   const directionText = mode === 'given' ? 'You vouched for' : 'Vouched for you';
   const hasStatement = cleanMemberText(vouch.statement) !== '';
+
+  async function saveName(next: string) {
+    setSaveFailed(false);
+    try {
+      await saveVouchNickname(vouch.subject_address, next);
+    } catch {
+      setSaveFailed(true);
+      return;
+    }
+    setNickname(next.trim());
+    setDraft(next.trim());
+  }
 
   return (
     <ScrollView
@@ -71,11 +91,39 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
           <Text variant="caption" color={theme.colors.textSecondary}>
             {directionText}
           </Text>
-          <Text variant="label" color={theme.colors.text} numberOfLines={1} style={styles.heroName}>
-            {counterpartyLabel}
+          {named && (
+            <Text variant="label" color={theme.colors.text} numberOfLines={1} style={styles.heroName}>
+              {isolateMemberText(nickname)}
+            </Text>
+          )}
+          <Text variant="mono" color={theme.colors.text} numberOfLines={1}>
+            {shortAddress(counterpartyAddress)}
           </Text>
         </View>
       </Card>
+
+      {mode === 'given' && (
+        <View style={{gap: theme.spacing.sm}}>
+          <Field
+            label="Their name (kept on your phone)"
+            value={draft}
+            onChangeText={setDraft}
+            placeholder="e.g. Maria from the mill"
+            maxLength={NICKNAME_MAX}
+          />
+          {saveFailed && <Banner variant="warning" title="Couldn’t save the name">Please try again.</Banner>}
+          {draft.trim() !== nickname && (
+            <Button variant="secondary" size="md" onPress={() => saveName(draft)}>
+              Save name
+            </Button>
+          )}
+          {nickname !== '' && (
+            <Button variant="ghost" size="md" onPress={() => saveName('')}>
+              Remove name
+            </Button>
+          )}
+        </View>
+      )}
 
       {hasStatement && (
         <Text variant="body" color={theme.colors.textSecondary} style={styles.quote}>

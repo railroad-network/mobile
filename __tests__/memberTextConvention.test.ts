@@ -49,8 +49,8 @@ const WAITING: Record<string, string[]> = {
     'reviewed.rights_floor',
   ],
   'screens/main/TransactionDetail.tsx': ['tx.listingTitle', 'tx.memo'],
-  'screens/main/Vouch.tsx': ['statement', 'subjectLabel'],
-  'screens/main/VouchDetail.tsx': ['counterpartyLabel', 'vouch.community'],
+  'screens/main/Vouch.tsx': ['statement'],
+  'screens/main/VouchDetail.tsx': ['vouch.community'],
   'screens/main/VouchList.tsx': ['counterpartyLabel'],
   'screens/recovery/ChooseHolders.tsx': ['h.nickname'],
   'screens/recovery/DistributeShards.tsx': ['h.nickname', 'holder.nickname'],
@@ -77,7 +77,7 @@ const WRITTEN = [
 const WRITTEN_FIELDS = ['title', 'body', 'reason'];
 const APP_OWNED = /^(failureCopy\[failure\]|item|notice|p|result)\./;
 
-const HELPERS = ['isolateMemberText', 'cleanMemberText'];
+const HELPERS = ['isolateMemberText', 'cleanMemberText', 'quoteMemberText', 'spokenLabel'];
 const DRAWN_PROPS = ['title', 'subtitle', 'label', 'value', 'placeholder', 'items', 'accessibilityLabel'];
 
 /** The written-text expressions that reach `node`'s drawn value unchanged. */

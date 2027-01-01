@@ -7,6 +7,7 @@ import {
   MAX_CHANNEL_REPLY_BYTES,
   postToStation,
 } from '../src/network/stationHttp';
+import {runMemberTextProbe} from './memberTextProbe';
 import {lockedWalletStored, runWalletProbe} from './walletProbe';
 
 const say = line => console.log(`RRN_NET_PROBE ${line}`);
@@ -55,6 +56,7 @@ const CASES = [
 ];
 
 async function run() {
+  runMemberTextProbe(say);
   const screenLock = await Keychain.isPasscodeAuthAvailable();
   const networkCasesRan = screenLock || (await lockedWalletStored());
   for (const [path, ...accepted] of networkCasesRan ? [] : CASES) {

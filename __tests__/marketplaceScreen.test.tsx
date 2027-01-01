@@ -153,6 +153,13 @@ test('the viewer’s own card reads "Your listing" instead of their address', as
   expect(hasText(r, 'Your listing')).toBe(true);
 });
 
+test('the price is spoken before the title, which is quoted last', async () => {
+  session.wallet = {address: 'rrn1qprovideraaaaaaaaaaaaaaaaaaaa'};
+  mockSearchResult.data = {pages: [{listings: [card({title: 'Bread, Free'})], offset: 0}]};
+  const r = await renderMarketplace();
+  expect(button(r, 'Your listing, 3.50 Commons, titled “\u2068Bread, Free\u2069”')).toBeTruthy();
+});
+
 test('the browse defaults to the goods surface', async () => {
   await renderMarketplace();
   expect(mockLastFilters?.surface).toBe('goods');

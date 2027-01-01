@@ -52,6 +52,18 @@ jest.mock('../src/wallet/WalletSession', () => ({
   useWalletSession: () => ({wallet: {address: 'rrn1qself'}}),
 }));
 
+jest.mock('@react-navigation/native', () => ({
+  useFocusEffect: (cb: () => void | (() => void)) => {
+    const ReactActual = require('react');
+    ReactActual.useEffect(cb, [cb]);
+  },
+}));
+
+const mockNicknames: {saved: Record<string, string>} = {saved: {}};
+jest.mock('../src/wallet/vouchNicknames', () => ({
+  loadVouchNicknames: async () => mockNicknames.saved,
+}));
+
 // --- Harness ----------------------------------------------------------------
 
 const metrics = {
@@ -133,6 +145,19 @@ function textOf(node: Instance): string {
 }
 const hasText = (r: Renderer, text: string): boolean =>
   r.root.findAll(n => (n.type as unknown as string) === 'Text' && textOf(n).includes(text)).length > 0;
+/** What the address block shows, if it is drawn above the button named. */
+function addressShown(r: Renderer, action: string): string | undefined {
+  const [first, second] = r.root.findAll(
+    n =>
+      typeof n.type === 'string' &&
+      (n.props.testID === 'address-block' ||
+        (n.props.accessible === true && textOf(n).includes(action))),
+  );
+  return first?.props.testID === 'address-block' && second !== undefined
+    ? textOf(first)
+    : undefined;
+}
+
 const buttons = (r: Renderer, name: string): Instance[] =>
   r.root.findAll(
     n =>
@@ -270,6 +295,19 @@ test('a payment request reads as a request the member pays', async () => {
   expect(mockConfirmProposal).toHaveBeenCalledWith(mockVerified.data);
   expect(hasText(r, 'You agreed to pay')).toBe(true);
   expect(hasText(r, 'You confirmed receipt')).toBe(false);
+});
+
+test('a request shows the whole address of who asks, above the button that pays', async () => {
+  const requester = 'rrn190u2l6jrruaq2qzr4h0uwv6x8xa7cvjxnl03vc4z7d3jtk8zutrqcl67ar';
+  mockNicknames.saved = {[requester]: 'Maria'};
+  mockVerified = {
+    data: verifiedProposal({sender: requester, amountCenti: -1500}),
+    isError: false,
+    error: null,
+  };
+  const r = await renderScreen();
+  expect(hasText(r, '\u2068Maria\u2069')).toBe(true);
+  expect(addressShown(r, 'Pay 15.00')).toBe(requester);
 });
 
 test('declining a payment request is the same local reject', async () => {

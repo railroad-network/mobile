@@ -30,7 +30,6 @@ import {
   Card,
   Field,
   Heading,
-  Identicon,
   QRScanner,
   ScreenHeader,
   Text,
@@ -52,6 +51,7 @@ import {appFailure, type Failure} from '../../errors/failure';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {useTheme, type Theme} from '../../theme';
 import type {MainTabScreenProps} from '../../navigation/types';
+import {Payee} from './Payee';
 
 /** Memo length cap (plain text). */
 const MEMO_MAX = 200;
@@ -296,12 +296,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
           <Amount centi={-amountCenti} size="xl" />
         </View>
         <Card style={{gap: theme.spacing.md}}>
-          <Row theme={theme} label="To">
-            <Identicon seed={recipient.trim()} size={28} />
-            <Text variant="mono" color={theme.colors.text}>
-              {recipientLabel}
-            </Text>
-          </Row>
+          <Payee label="To" address={recipient.trim()} />
           <Row theme={theme} label="For">
             <Text variant="body" color={theme.colors.text}>
               {memo.trim().length > 0 ? memo.trim() : '—'}

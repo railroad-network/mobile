@@ -238,7 +238,7 @@ describe('Paired stations screen', () => {
     expect(text.match(/\bActive\b/g)).toHaveLength(1);
     expect(text.match(/Use this station/g)).toHaveLength(1);
     expect(
-      tree.root.findAll(node => node.props.accessibilityLabel === 'Use rrn1forest'),
+      tree.root.findAll(node => node.props.accessibilityLabel === 'Use the station at rrn1forest'),
     ).not.toHaveLength(0);
   });
 
@@ -252,7 +252,7 @@ describe('Paired stations screen', () => {
       balance: 'balance of rrn1evening',
     });
 
-    await pressText(tree, 'Use rrn1forest');
+    await pressText(tree, 'Use the station at rrn1forest');
     await flush();
 
     expect(mockSetActive).toHaveBeenCalledWith('rrn1forest');
@@ -264,7 +264,8 @@ describe('Paired stations screen', () => {
     expect(afterSwitch.map(r => r.balance)).not.toContain('balance of rrn1evening');
     expect(mockBalanceCalls).toEqual(['rrn1evening', 'rrn1forest']);
     expect(
-      tree.root.findAll(node => node.props.accessibilityLabel === 'Use Railroad Station — Evening Ridge'),
+      tree.root.findAll(node => node.props.accessibilityLabel ===
+        'Use the station at rrn1evening, which calls itself “\u2068Railroad Station — Evening Ridge\u2069”'),
     ).not.toHaveLength(0);
   });
 
@@ -274,12 +275,12 @@ describe('Paired stations screen', () => {
     mockSetActive.mockRejectedValue(new Error('keystore write failed'));
     const tree = await render();
 
-    await pressText(tree, 'Use rrn1forest');
+    await pressText(tree, 'Use the station at rrn1forest');
     await flush();
 
     expect(textOf(tree)).toContain('Couldn’t switch stations. Please try again.');
     expect(
-      tree.root.findAll(node => node.props.accessibilityLabel === 'Use rrn1forest'),
+      tree.root.findAll(node => node.props.accessibilityLabel === 'Use the station at rrn1forest'),
     ).not.toHaveLength(0);
   });
 
@@ -306,7 +307,7 @@ describe('Paired stations screen', () => {
     expect(shownUnderAnotherStation()).toEqual([]);
     expect(textOf(tree).match(/\bActive\b/g)).toHaveLength(1);
     expect(
-      tree.root.findAll(node => node.props.accessibilityLabel === 'Use rrn1forest'),
+      tree.root.findAll(node => node.props.accessibilityLabel === 'Use the station at rrn1forest'),
     ).toHaveLength(0);
   });
 

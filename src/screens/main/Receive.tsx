@@ -10,7 +10,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import QRCode from 'react-native-qrcode-svg';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-import {Button, Card, Identicon, ScreenHeader, Text} from '../../components';
+import {AddressBlock, Button, Card, Identicon, ScreenHeader, Text} from '../../components';
 import {shortAddress, useIdentity} from '../../ledger';
 import {useTheme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -46,9 +46,7 @@ export function Receive({navigation}: MainStackScreenProps<'Receive'>) {
             <QRCode value={address} size={QR_SIZE} color="#000000" backgroundColor="#FFFFFF" />
           </View>
         )}
-        <Text variant="mono" color={theme.colors.text} style={styles.address} selectable>
-          {address}
-        </Text>
+        <AddressBlock address={address} />
         <Text variant="caption" color={theme.colors.textMuted}>
           {identity?.nickname ?? shortAddress(address)}
         </Text>
@@ -71,5 +69,4 @@ export function Receive({navigation}: MainStackScreenProps<'Receive'>) {
 const styles = StyleSheet.create({
   qrCard: {alignItems: 'center', gap: 16, paddingVertical: 24},
   qrFrame: {backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16},
-  address: {textAlign: 'center'},
 });

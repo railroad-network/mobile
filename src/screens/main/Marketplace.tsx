@@ -44,6 +44,7 @@ import {
   type MarketplaceFilters,
 } from '../../marketplace';
 import type {StationListingCard, StationSurface} from '../../network/StationClient';
+import {spokenLabel} from '../../text/memberText';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -278,7 +279,7 @@ function ListingCardRow({
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={`${mine ? 'Your listing, ' : ''}${card.title}, ${priceLabel(card)}`}>
+      accessibilityLabel={spokenLabel([mine && 'Your listing', priceLabel(card)], 'titled', card.title)}>
       {/* A later `backgroundColor` overrides Card's default; `undefined` is
           skipped in flattening, so the card keeps its raised fill when idle. */}
       <Card style={{backgroundColor: pressed ? theme.colors.surfaceSunken : undefined, gap: theme.spacing.sm}}>
