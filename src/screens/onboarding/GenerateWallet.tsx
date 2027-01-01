@@ -192,7 +192,7 @@ export function GenerateWallet({
             replaceOtherIdentity: replaceOtherIdentity.current,
           });
           wallet = recoveredWallet;
-          forgetWalletMemory();
+          forgetWalletMemory(wallet.address);
         } else if (recoveredWallet) {
           await persistWallet(recoveredWallet, passphrase, undefined, {
             requireBiometric: biometricEnabled,

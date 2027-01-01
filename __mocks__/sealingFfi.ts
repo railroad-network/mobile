@@ -15,6 +15,7 @@ export function installSealingFfi(): void {
     metadata: () => ({}),
   });
   registerRrnCryptoFfi({
+    isValidAddress: (address: string) => address.startsWith('rrn1'),
     WalletContents: {createNew: () => contents(`rrn1identity${++identities}`)},
     Keypair: {generate: () => ({publicKey: () => ({toBytes: () => new Uint8Array(32)})})},
     PublicKey: {fromAddress: (address: string) => ({toBytes: () => utf8ToBytes(address)})},

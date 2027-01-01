@@ -15,6 +15,10 @@ import type {KeychainModel} from '../__mocks__/keychainModel';
 import App from '../src/App';
 import {bytesToBase64} from '../src/crypto/base64';
 import {getRrnCryptoFfi} from '../src/crypto/ffi';
+import {confirmOnce, hasUnansweredPayment, isConfirmationUnanswered} from '../src/ledger/attempts';
+import {getOutbox} from '../src/ledger/outbox';
+import {StationClientError, type StationClient} from '../src/network/StationClient';
+import type {VerifiedProposal} from '../src/wallet/verifiedRecord';
 import {loadHeldShards, saveHeldShard} from '../src/wallet/heldShards';
 import {saveProfile} from '../src/wallet/profile';
 import {createWallet, loadWallet, saveWalletToBytes, Wallet} from '../src/wallet/Wallet';
@@ -26,6 +30,91 @@ jest.mock('react-native-keychain', () =>
 jest.mock('react-native-safe-area-context', () =>
   require('react-native-safe-area-context/jest/mock').default,
 );
+
+// A station that keeps what it admits and answers a repeat as the real one does.
+const mockStation = {
+  stationAddress: 'rrn1station',
+  payments: new Set<string>(),
+  confirmations: new Set<string>(),
+  submitted: [] as string[],
+  loseReplies: 0,
+  /** Replies wait for this. */
+  reply: Promise.resolve(),
+
+  async submitSignedRecord(method: string, _field: string, payload: Uint8Array) {
+    const bytes = String.fromCharCode(...payload);
+    this.submitted.push(bytes);
+    const {id} = JSON.parse(bytes);
+    const held = method === 'submit_proposal' ? this.payments : this.confirmations;
+    if (held.has(id)) {
+      throw new StationClientError('method-error', 'already held', -32602);
+    }
+    held.add(id);
+    await this.reply;
+    if (this.loseReplies > 0) {
+      this.loseReplies--;
+      throw new StationClientError('unreachable', 'Aborted');
+    }
+    return {};
+  },
+
+  async signedRecord(id: string) {
+    if (!this.payments.has(id)) {
+      throw new StationClientError('method-error', 'no servable record', -32602);
+    }
+    return {};
+  },
+
+  async transactions() {
+    return {
+      transactions: [...this.confirmations].map(id => ({
+        id,
+        counterparty_address: 'rrn1neighbour',
+        direction: 'in',
+        amount_centi: 100,
+        state: 'confirmed',
+        timestamp: 1,
+      })),
+    };
+  },
+
+  nextNonce: async () => ({nonce: mockStation.payments.size + 1}),
+  balance: async () => ({balance_centi: 0}),
+  whoami: async () => ({community: 'Elm'}),
+};
+let mockPaired: typeof mockStation | null;
+jest.mock('../src/network/useStation', () => ({
+  ...jest.requireActual('../src/network/useStation'),
+  useStationClient: () => mockPaired,
+}));
+
+let mockSignatures: number;
+const mockEncode = (value: unknown) =>
+  Uint8Array.from(JSON.stringify(value), c => c.charCodeAt(0));
+jest.mock('../src/wallet/proposal', () => ({
+  createSendProposal: async (
+    wallet: {address: string},
+    receiver: string,
+    amountCenti: number,
+    memo: string | undefined,
+    envelope: {nonce: number; proposedAt: number; expiresAt: number},
+  ) => {
+    const id = `tx-${++mockSignatures}`;
+    return {
+      id,
+      memo,
+      ...envelope,
+      payloadBytes: mockEncode({id, signer: wallet.address, receiver, amountCenti}),
+      signature: new Uint8Array(),
+    };
+  },
+}));
+jest.mock('../src/wallet/confirmation', () => ({
+  createConfirmation: async (wallet: {address: string}, id: string) => ({
+    payloadBytes: mockEncode({id, signer: wallet.address, signing: ++mockSignatures}),
+    signature: new Uint8Array(),
+  }),
+}));
 
 const phone = (Keychain as unknown as {__model: KeychainModel}).__model;
 const PASS = 'correct horse battery';
@@ -42,6 +131,13 @@ beforeEach(() => {
   Object.defineProperty(Platform, 'OS', {value: 'android', configurable: true});
   phone.reset();
   installSealingFfi();
+  mockPaired = null;
+  mockSignatures = 0;
+  mockStation.payments.clear();
+  mockStation.confirmations.clear();
+  mockStation.submitted = [];
+  mockStation.loseReplies = 0;
+  mockStation.reply = Promise.resolve();
   appStateListeners = [];
   jest.spyOn(AppState, 'addEventListener').mockImplementation((_, listener) => {
     appStateListeners.push(listener);
@@ -76,7 +172,10 @@ const offered = (label: string) =>
   app.root.findAll(n => n.props.accessibilityLabel === label).length > 0;
 
 async function press(label: string) {
-  await act(async () => control(label, 'onPress').props.onPress());
+  // Not awaited: a send does not resolve until the station has answered.
+  await act(async () => {
+    control(label, 'onPress').props.onPress();
+  });
   await settle();
 }
 
@@ -286,4 +385,166 @@ test('leaving the app before saying to replace does not lock the restored wallet
   await settle(5000);
 
   expect(offered('Unlock')).toBe(false);
+});
+
+describe('what the replaced wallet had not heard back about', () => {
+  const NEIGHBOUR = 'rrn1neighbour';
+  const AGAIN = 'This is the same payment as your earlier try';
+
+  const textOf = (node: ReactTestRenderer.ReactTestInstance): string =>
+    node.children.map(c => (typeof c === 'string' ? c : textOf(c))).join('');
+  // The signed-in tree does not serialise, so look through it.
+  const says = (text: string) => app.root.findAll(n => textOf(n).includes(text)).length > 0;
+
+  async function openSendTab() {
+    const tabs = app.root.findAll(
+      n => typeof n.props.onPress === 'function' && textOf(n) === 'Send',
+    );
+    await act(async () => tabs[tabs.length - 1].props.onPress({preventDefault: () => {}}));
+    await settle();
+  }
+
+  async function pay() {
+    await openSendTab();
+    await type('Pay to', NEIGHBOUR);
+    await press('Continue');
+    await type('Amount', '5');
+    await press('Review payment');
+    await press('Sign & propose');
+  }
+
+  /** Leaves the app, loses the screen lock, and restores from the lock screen. */
+  async function lockAndRestore(exported: string, otherIdentity: boolean) {
+    await leaveAndReturn();
+    await settle();
+    phone.boot();
+    phone.removeScreenLock();
+    await unlock();
+    await restoreUpToSave(exported);
+    if (otherIdentity) {
+      await press('Replace it anyway');
+      await settle(5000);
+    }
+    expect(offered('Unlock')).toBe(false);
+  }
+
+  async function member() {
+    const phoneOwner = await memberPhone({locked: true});
+    mockPaired = mockStation;
+    await launch();
+    await unlock();
+    return phoneOwner;
+  }
+
+  function holdReplies() {
+    let release!: () => void;
+    mockStation.reply = new Promise<void>(resolve => {
+      release = resolve;
+    });
+    return async () => {
+      await act(async () => release());
+      await settle();
+    };
+  }
+
+  test('the same identity presents the same payment again', async () => {
+    const owner = await member();
+    mockStation.loseReplies = 1;
+    await pay();
+
+    await lockAndRestore(owner.export, false);
+    await pay();
+
+    expect(mockStation.submitted[1]).toBe(mockStation.submitted[0]);
+    expect(mockSignatures).toBe(1);
+    expect(says(AGAIN)).toBe(true);
+  });
+
+  test('another identity presents nothing of the first', async () => {
+    await member();
+    mockStation.loseReplies = 1;
+    await pay();
+
+    await lockAndRestore(await exportOfAnotherIdentity(), true);
+    expect(hasUnansweredPayment()).toBe(false);
+    await pay();
+
+    expect(mockSignatures).toBe(2);
+    expect(mockStation.submitted[1]).not.toBe(mockStation.submitted[0]);
+    expect(says(AGAIN)).toBe(false);
+  });
+
+  test('a payment still in flight is shared with the same identity', async () => {
+    const owner = await member();
+    const answer = holdReplies();
+    await pay();
+
+    await lockAndRestore(owner.export, false);
+    await pay();
+    await answer();
+
+    expect(mockSignatures).toBe(1);
+    expect(mockStation.submitted).toHaveLength(1);
+    expect(says('Payment proposed')).toBe(true);
+  });
+
+  test('a payment answered after another identity took over leaves nothing', async () => {
+    await member();
+    const answer = holdReplies();
+    await pay();
+
+    await lockAndRestore(await exportOfAnotherIdentity(), true);
+    await answer();
+
+    expect(getOutbox(mockStation.stationAddress)).toEqual([]);
+    expect(hasUnansweredPayment()).toBe(false);
+  });
+
+  const client = mockStation as unknown as StationClient;
+  const proposalTo = (receiver: string) =>
+    ({id: 'p1', receiver, expiresAt: Number.MAX_SAFE_INTEGER}) as VerifiedProposal;
+  const confirm = async (passphrase: string, receiver: string) => {
+    phone.boot();
+    const wallet = (await loadWallet(passphrase))!;
+    return confirmOnce(client, wallet, proposalTo(receiver));
+  };
+
+  test('the same identity presents the same confirmation again', async () => {
+    const owner = await member();
+    mockStation.loseReplies = 1;
+    expect(await confirm(PASS, owner.address)).toMatchObject({error: 'no-answer'});
+
+    await lockAndRestore(owner.export, false);
+
+    expect(isConfirmationUnanswered('p1')).toBe(true);
+    expect(await confirm(NEW_PASS, owner.address)).toMatchObject({ok: true});
+    expect(mockStation.submitted[1]).toBe(mockStation.submitted[0]);
+    expect(mockSignatures).toBe(1);
+  });
+
+  test('another identity presents no confirmation of the first', async () => {
+    const owner = await member();
+    mockStation.loseReplies = 1;
+    await confirm(PASS, owner.address);
+
+    await lockAndRestore(await exportOfAnotherIdentity(), true);
+
+    expect(isConfirmationUnanswered('p1')).toBe(false);
+    await expect(confirm(NEW_PASS, owner.address)).rejects.toThrow();
+    expect(mockStation.submitted).toHaveLength(1);
+  });
+
+  test('a confirmation answered after another identity took over leaves nothing', async () => {
+    const owner = await member();
+    const answer = holdReplies();
+    mockStation.loseReplies = 1;
+    const first = confirm(PASS, owner.address);
+    await settle();
+
+    await lockAndRestore(await exportOfAnotherIdentity(), true);
+    await answer();
+
+    expect(await first).toMatchObject({ok: false, error: 'locked'});
+    expect(isConfirmationUnanswered('p1')).toBe(false);
+  });
 });
