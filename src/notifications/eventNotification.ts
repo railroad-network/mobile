@@ -110,8 +110,9 @@ const COPY: Partial<Record<StationEventKind, Copy>> = {
 
 /**
  * The notification content for `event` under `prefs`, or `null` if none should
- * be shown. The id is the event id so a re-drain (same event) replaces rather
- * than stacks a duplicate.
+ * be shown. The id names the kind and the record, so the same news drained twice
+ * replaces itself. Not the event id: that is a log position, and a restored
+ * station uses positions again.
  */
 export function buildEventNotification(
   event: StationEvent,
@@ -124,5 +125,6 @@ export function buildEventNotification(
   if (copy === undefined || copy === null) {
     return null;
   }
-  return {id: `event-${event.id}`, title: copy.title, body: copy.body};
+  const record = event.transaction?.id ?? event.vouch?.vouch_id;
+  return {id: `${event.kind}-${record}`, title: copy.title, body: copy.body};
 }

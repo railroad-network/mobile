@@ -251,7 +251,7 @@ describe('runBackgroundSync', () => {
     await runBackgroundSync(baseDeps(store, client, notifier));
 
     expect(asked).toEqual([500, 4]);
-    expect(shown.map(n => n.id)).toEqual(['event-5']);
+    expect(shown.map(n => n.id)).toEqual(['proposal_received-tx']);
   });
 
   test('a second reply to the same place does not move a rewound cursor', async () => {

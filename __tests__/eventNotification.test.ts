@@ -62,12 +62,22 @@ describe('buildEventNotification', () => {
   test('proposal_received builds an "Incoming payment" notification with amount + short address', () => {
     const n = buildEventNotification(event('proposal_received', {memo: 'lunch'}), allOn);
     expect(n).not.toBeNull();
-    expect(n!.id).toBe('event-7');
     expect(n!.title).toBe('Incoming payment');
     expect(n!.body).toContain('5.00 ₡');
     expect(n!.body).toContain('rrn1count…'); // shortened
     expect(n!.body).not.toContain('lunch');
     expect(n!.body).toContain('confirm');
+  });
+
+  // A restored station hands out log positions it has used before.
+  test('the id follows the record, not its place in the log', () => {
+    const idOf = (e: StationEvent) => buildEventNotification(e, allOn)!.id;
+    const first = event('settlement', {id: 'aa'});
+
+    expect(idOf(event('settlement', {id: 'bb'}))).not.toBe(idOf(first));
+    expect(idOf({...first, id: 12})).toBe(idOf(first));
+    expect(idOf(event('cancellation', {id: 'aa'}))).not.toBe(idOf(first));
+    expect(idOf(vouchEvent({vouch_id: 'aa'}))).not.toBe(idOf(vouchEvent({vouch_id: 'bb'})));
   });
 
   test('a proposal reads the same with a note as without one', () => {
@@ -120,7 +130,7 @@ describe('buildEventNotification', () => {
     const prefs = {...DEFAULT_PREFS, kinds: {}}; // vouch_received defaults on
     const n = buildEventNotification(vouchEvent(), prefs);
     expect(n).not.toBeNull();
-    expect(n!.id).toBe('event-9');
+    expect(n!.id).toBe(`vouch_received-${'ab'.repeat(32)}`);
     expect(n!.title).toBe('Someone vouched for you');
     expect(n!.body).toContain('rrn1vouch…'); // shortened
     expect(n!.body).toBe('rrn1vouch…xxxxx vouched for you.');
