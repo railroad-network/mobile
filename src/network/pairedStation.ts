@@ -19,6 +19,7 @@ import {SecureStoreKeys} from '../crypto/constants';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {bytesToUtf8, utf8ToBytes} from '../crypto/utf8';
 import {isValidStationHost} from './Discovery';
+import {serialQueue} from './serialQueue';
 
 /** A station this device trusts, established by an in-person pairing. */
 export interface PairedStation {
@@ -44,6 +45,10 @@ export type ActiveStationChoice =
   | {kind: 'chosen'; station: PairedStation}
   | {kind: 'needsChoice'}
   | {kind: 'none'};
+
+// A reply still being handled updates the host while the member may be unpairing,
+// so the writers of the list take turns.
+const inTurn = serialQueue();
 
 /**
  * Picks the active station: the stored choice if it is still paired, else the
@@ -140,14 +145,16 @@ export async function addPairedStation(
   if (!isValidStationHost(station.host, {allowLoopback: true})) {
     throw new Error('refusing to store an invalid station host');
   }
-  const before = await loadPairedStations(store);
-  if (before.length === 0) {
-    await saveActiveStation(station.address, store);
-  } else {
-    await pinPreviouslyEffectiveStation(before, store);
-  }
-  const others = before.filter(s => s.address !== station.address);
-  await persist([...others, station], store);
+  await inTurn(async () => {
+    const before = await loadPairedStations(store);
+    if (before.length === 0) {
+      await saveActiveStation(station.address, store);
+    } else {
+      await pinPreviouslyEffectiveStation(before, store);
+    }
+    const others = before.filter(s => s.address !== station.address);
+    await persist([...others, station], store);
+  });
 }
 
 /**
@@ -164,16 +171,18 @@ export async function updatePairedStationHost(
   if (!isValidStationHost(host, {allowLoopback: true})) {
     return false;
   }
-  const stations = await loadPairedStations(store);
-  const existing = stations.find(s => s.address === address);
-  if (existing === undefined) {
-    return false;
-  }
-  await persist(
-    stations.map(s => (s.address === address ? {...s, host, port} : s)),
-    store,
-  );
-  return true;
+  return inTurn(async () => {
+    const stations = await loadPairedStations(store);
+    const existing = stations.find(s => s.address === address);
+    if (existing === undefined) {
+      return false;
+    }
+    await persist(
+      stations.map(s => (s.address === address ? {...s, host, port} : s)),
+      store,
+    );
+    return true;
+  });
 }
 
 /**
@@ -185,16 +194,28 @@ export async function removePairedStation(
   address: string,
   store: SecureStore = getSecureStore(),
 ): Promise<boolean> {
-  const stations = await loadPairedStations(store);
-  const remaining = stations.filter(s => s.address !== address);
-  if (remaining.length === stations.length) {
-    return false;
-  }
-  await persist(remaining, store);
-  if ((await getActiveStationAddress(store)) === address) {
+  return inTurn(async () => {
+    const stations = await loadPairedStations(store);
+    const remaining = stations.filter(s => s.address !== address);
+    if (remaining.length === stations.length) {
+      return false;
+    }
+    await persist(remaining, store);
+    if ((await getActiveStationAddress(store)) === address) {
+      await store.delete(SecureStoreKeys.ACTIVE_STATION);
+    }
+    return true;
+  });
+}
+
+/** Forgets every pairing, for a factory reset. */
+export function forgetPairedStations(
+  store: SecureStore = getSecureStore(),
+): Promise<void> {
+  return inTurn(async () => {
+    await store.delete(SecureStoreKeys.PAIRED_STATIONS);
     await store.delete(SecureStoreKeys.ACTIVE_STATION);
-  }
-  return true;
+  });
 }
 
 async function pinPreviouslyEffectiveStation(

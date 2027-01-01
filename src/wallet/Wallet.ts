@@ -29,6 +29,7 @@ import {
 import {base64ToBytes, bytesToBase64} from '../crypto/base64';
 import {SecureStoreKeys} from '../crypto/constants';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
+import {forgetPairedStations} from '../network/pairedStation';
 import {WalletGoneError, watchForDrop} from './dropped';
 import {
   isWalletFileLocked,
@@ -405,6 +406,9 @@ export async function factoryReset(
   for (const key of signingCopy) {
     await store.delete(key);
   }
+  // In turn with the pairing writers, so that one still running can't write the
+  // list back.
+  await forgetPairedStations(store);
   await Promise.all(
     Object.values(SecureStoreKeys)
       .filter(key => !signingCopy.includes(key) && !WALLET_FILE_KEYS.includes(key))
