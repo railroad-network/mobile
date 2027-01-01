@@ -200,8 +200,9 @@ async function scanAndKeep(r: Renderer): Promise<void> {
 }
 
 test.each([
-  ['a nickname', {rrn1friend: 'Sam'}, 'Keep a piece for Sam?'],
+  ['a nickname', {rrn1friend: 'Sam'}, 'Keep a piece for \u2068Sam\u2069?'],
   ['no nickname', {}, 'Keep a piece for this person?'],
+  ['a name that draws nothing', {rrn1friend: '\u3164'}, 'Keep a piece for this person?'],
 ])(
   'a first piece asks whose it is before saving (%s)',
   async (_case, nicknames, question) => {
@@ -262,8 +263,7 @@ test('the saved notice names the owner', async () => {
 test('a saved name that draws as nothing leaves the owner named by address', async () => {
   mockLoadVouchNicknames.mockResolvedValue({rrn1friend: '\u3164'});
   const r = await renderScreen();
-  await press(button(r, 'Scan a shard'));
-  await scan(encodeShardQr(SEALED));
+  await scanAndKeep(r);
 
   expect(hasText(r, 'Piece saved for rrn1friend')).toBe(true);
 });
@@ -329,7 +329,7 @@ describe('a different piece for someone already held', () => {
     const r = await scanConflicting();
 
     expectWholeAddress(r, OWNER);
-    expect(hasText(r, 'Two different pieces for Sam')).toBe(true);
+    expect(hasText(r, 'Two different pieces for \u2068Sam\u2069')).toBe(true);
     expect(hasText(r, '3-of-5 recovery')).toBe(true);
     expect(hasText(r, 'Just scanned: 2-of-4')).toBe(true);
     expect(mockSaveHeldShard).not.toHaveBeenCalled();

@@ -94,13 +94,14 @@ export function HeldShards({navigation}: MainStackScreenProps<'HeldShards'>) {
       .catch(() => setNicknames({}));
   }, []);
 
-  const ownerName = (address: string) => {
+  const savedName = (address: string) => {
     const nickname = nicknames[address] ?? '';
-    return cleanMemberText(nickname) === '' ? shortAddress(address) : isolateMemberText(nickname);
+    return cleanMemberText(nickname) === '' ? undefined : isolateMemberText(nickname);
   };
+  const ownerName = (address: string) => savedName(address) ?? shortAddress(address);
 
   const pendingName =
-    (pending === null ? undefined : nicknames[pending.incoming.originalAddress]) ??
+    (pending === null ? undefined : savedName(pending.incoming.originalAddress)) ??
     'this person';
 
   // Held rows sealed to another identity — kept and flagged, never used here.
