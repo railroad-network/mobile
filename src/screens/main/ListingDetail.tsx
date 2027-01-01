@@ -60,6 +60,7 @@ import {StationClientError, type StationListingDetail} from '../../network/Stati
 import {FailureNotice} from '../../components/FailureNotice';
 import type {Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
+import {isolateMemberText} from '../../text/memberText';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
 
@@ -539,7 +540,7 @@ function ProviderCard({theme, listing}: {theme: Theme; listing: StationListingDe
               {shortAddress(listing.provider)}
             </Text>
             <Text variant="caption" color={theme.colors.textSecondary}>
-              in {listing.community}
+              in {isolateMemberText(listing.community)}
             </Text>
           </View>
           <Badge variant={bandVariant(listing.provider_band)}>{listing.provider_band}</Badge>
@@ -571,7 +572,7 @@ function RequirementsCard({theme, listing}: {theme: Theme; listing: StationListi
         )}
         {listing.community_member_only && (
           <Text variant="body" color={theme.colors.text}>
-            • A member of {listing.community}
+            • A member of {isolateMemberText(listing.community)}
           </Text>
         )}
         <Text variant="caption" color={theme.colors.textMuted}>

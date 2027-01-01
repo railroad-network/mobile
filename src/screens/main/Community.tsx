@@ -15,6 +15,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Card, Heading, Text} from '../../components';
 import {useIdentity, useReputation, useVouchCounts} from '../../ledger';
 import {useActiveStation} from '../../network/useStation';
+import {isolateMemberText} from '../../text/memberText';
 import type {StationReputation} from '../../network/StationClient';
 import {useTheme, type Theme} from '../../theme';
 import type {MainTabScreenProps} from '../../navigation/types';
@@ -41,7 +42,7 @@ export function Community({navigation}: MainTabScreenProps<'Community'>) {
         <Heading level="headingLarge">Community</Heading>
         <Text variant="body" color={theme.colors.textSecondary}>
           {identity?.community !== undefined
-            ? `You’re a member of ${identity.community}.`
+            ? `You’re a member of ${isolateMemberText(identity.community)}.`
             : needsChoice
               ? 'Choose a station to see its community.'
               : 'Pair with a station to join a community.'}

@@ -213,9 +213,18 @@ test('the saved notice names the owner', async () => {
   await press(button(r, 'Scan a shard'));
   await scan(encodeShardQr(SEALED));
 
-  expect(hasText(r, 'Piece saved for Sam')).toBe(true);
+  expect(hasText(r, 'Piece saved for \u2068Sam\u2069')).toBe(true);
   expect(hasText(r, 'recovery piece for rrn1friend.')).toBe(true);
   expect(hasText(r, 'any 3 of their 5 holders')).toBe(true);
+});
+
+test('a saved name that draws as nothing leaves the owner named by address', async () => {
+  mockLoadVouchNicknames.mockResolvedValue({rrn1friend: '\u3164'});
+  const r = await renderScreen();
+  await press(button(r, 'Scan a shard'));
+  await scan(encodeShardQr(SEALED));
+
+  expect(hasText(r, 'Piece saved for rrn1friend')).toBe(true);
 });
 
 test('a shard addressed to another identity is refused', async () => {
@@ -320,7 +329,7 @@ describe('scanning a new piece for a held owner asks before replacing', () => {
     const [shard, , opts] = mockSaveHeldShard.mock.calls[1];
     expect(shard).toEqual(expect.objectContaining({originalAddress: OWNER, total: 4}));
     expect(opts).toEqual({replace: true});
-    expect(hasText(r, 'Piece saved for Sam')).toBe(true);
+    expect(hasText(r, 'Piece saved for \u2068Sam\u2069')).toBe(true);
   });
 });
 

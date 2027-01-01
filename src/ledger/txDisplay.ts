@@ -52,8 +52,8 @@ export function paymentRole(tx: {direction: TransactionDirection; amountCenti: n
 
 /** The direction-verb wording for one {@link PaymentRole}. */
 export interface PaymentCopy {
-  /** The list-row line under the title, e.g. `from Ana` / `request from Ana`. */
-  caption: string;
+  /** A list row's bold line, e.g. `From Ana` / `Request from Ana`. */
+  rowTitle: string;
   /** The confirm screen's line above the amount, e.g. `Ana is asking you to pay`. */
   heading: string;
   /** The detail screen's line above the amount, e.g. `Requested by Ana`. */
@@ -78,7 +78,7 @@ export function paymentCopy(role: PaymentRole, counterparty: string, centi: numb
   switch (role) {
     case 'paying_you':
       return {
-        caption: `from ${counterparty}`,
+        rowTitle: `From ${counterparty}`,
         heading: `${counterparty} is paying you`,
         detailTitle: `Received from ${counterparty}`,
         directionLabel: 'Incoming credit',
@@ -86,7 +86,7 @@ export function paymentCopy(role: PaymentRole, counterparty: string, centi: numb
       };
     case 'requesting_from_you':
       return {
-        caption: `request from ${counterparty}`,
+        rowTitle: `Request from ${counterparty}`,
         heading: `${counterparty} is asking you to pay`,
         detailTitle: `Requested by ${counterparty}`,
         directionLabel: 'Payment request — you pay',
@@ -94,7 +94,7 @@ export function paymentCopy(role: PaymentRole, counterparty: string, centi: numb
       };
     case 'you_paid':
       return {
-        caption: `to ${counterparty}`,
+        rowTitle: `To ${counterparty}`,
         heading: `You paid ${counterparty}`,
         detailTitle: `Sent to ${counterparty}`,
         directionLabel: 'Outgoing debit',
@@ -102,7 +102,7 @@ export function paymentCopy(role: PaymentRole, counterparty: string, centi: numb
       };
     case 'you_requested':
       return {
-        caption: `request to ${counterparty}`,
+        rowTitle: `Request to ${counterparty}`,
         heading: `You asked ${counterparty} to pay`,
         detailTitle: `Requested from ${counterparty}`,
         directionLabel: 'Payment request — they pay',

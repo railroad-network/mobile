@@ -13,12 +13,12 @@
 import {useCallback, useEffect, useMemo, useState} from 'react';
 import {Pressable, StyleSheet, View} from 'react-native';
 import {FlashList} from '@shopify/flash-list';
-import {useFocusEffect} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Field, Heading, Identicon, ScreenHeader, Text} from '../../components';
 import {formatCommons, relativeTime, shortAddress, useVouches} from '../../ledger';
-import {loadVouchNicknames, type VouchNicknames} from '../../wallet/vouchNicknames';
+import {cleanMemberText, isolateMemberText} from '../../text/memberText';
+import {useVouchNicknames} from '../../wallet/useVouchNicknames';
 import type {StationVouchListRow} from '../../network/StationClient';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps, VouchDirection} from '../../navigation/types';
@@ -33,21 +33,8 @@ export function VouchList({route, navigation}: MainStackScreenProps<'VouchList'>
   const [tab, setTab] = useState<VouchDirection>(route.params.initial);
   const [query, setQuery] = useState('');
   const [visible, setVisible] = useState(PAGE);
-  const [nicknames, setNicknames] = useState<VouchNicknames>({});
 
-  // Reload the local nickname map whenever the screen refocuses, so a name
-  // edited elsewhere (or a vouch just made) is reflected.
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      loadVouchNicknames()
-        .then(m => active && setNicknames(m))
-        .catch(() => active && setNicknames({}));
-      return () => {
-        active = false;
-      };
-    }, []),
-  );
+  const nicknames = useVouchNicknames();
 
   const rows = useMemo(
     () => (tab === 'given' ? data?.given ?? [] : data?.received ?? []),
@@ -130,7 +117,7 @@ export function VouchList({route, navigation}: MainStackScreenProps<'VouchList'>
               theme={theme}
               row={item}
               address={address}
-              label={label}
+              counterpartyLabel={label}
               onPress={() => navigation.navigate('VouchDetail', {vouch: item, mode: tab})}
             />
           );
@@ -164,13 +151,13 @@ function VouchRow({
   theme,
   row,
   address,
-  label,
+  counterpartyLabel,
   onPress,
 }: {
   theme: Theme;
   row: StationVouchListRow;
   address: string;
-  label: string;
+  counterpartyLabel: string;
   onPress: () => void;
 }) {
   const [pressed, setPressed] = useState(false);
@@ -180,7 +167,7 @@ function VouchRow({
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={`Vouch with ${label}`}
+      accessibilityLabel={`Vouch with ${counterpartyLabel}`}
       style={[
         styles.row,
         {
@@ -192,10 +179,13 @@ function VouchRow({
       <Identicon seed={address} size={40} radius={11} />
       <View style={styles.rowMain}>
         <Text variant="label" color={theme.colors.text} numberOfLines={1} style={styles.rowLabel}>
-          {label}
+          {counterpartyLabel}
         </Text>
         <Text variant="caption" color={theme.colors.textSecondary} numberOfLines={1}>
-          {row.statement.trim().length > 0 ? row.statement.trim() : 'No statement'} · {relativeTime(row.issued_at)}
+          {cleanMemberText(row.statement) !== ''
+            ? `“${isolateMemberText(row.statement)}”`
+            : 'No statement'}{' '}
+          · {relativeTime(row.issued_at)}
         </Text>
       </View>
       {row.stake_centi > 0 && (

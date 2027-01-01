@@ -47,6 +47,7 @@ import {
   useSubmitVouch,
   useVouchCounts,
 } from '../../ledger';
+import {isolateMemberText} from '../../text/memberText';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -423,7 +424,7 @@ function VouchSuccess({
 
         {statement.length > 0 && (
           <Text variant="body" color={theme.colors.textSecondary} style={styles.centered}>
-            “{statement}”
+            “{isolateMemberText(statement)}”
           </Text>
         )}
 
@@ -455,8 +456,13 @@ function VouchSuccess({
 
         <View style={{gap: theme.spacing.xs, alignItems: 'center'}}>
           <Text variant="caption" color={theme.colors.textMuted} style={styles.centered}>
-            On the {community} record{stakeCenti > 0 ? ` · ${formatCommons(stakeCenti)} staked` : ''}
+            On the {isolateMemberText(community)} record
           </Text>
+          {stakeCenti > 0 && (
+            <Text variant="caption" color={theme.colors.textMuted} style={styles.centered}>
+              {formatCommons(stakeCenti)} staked
+            </Text>
+          )}
           {vouchId.length > 0 && (
             <Text variant="caption" color={theme.colors.textMuted} style={styles.centered}>
               Vouch {shortId(vouchId)}

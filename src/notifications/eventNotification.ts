@@ -13,6 +13,10 @@
  * renders), the vouch row for `vouch_received` — so amounts and counterparties
  * read consistently with the rest of the app.
  *
+ * Only the amount and the short address go in. A notification appears under the
+ * app's name, on a locked screen too, so it never carries what someone else
+ * wrote (a note, a statement) or the private name saved for them.
+ *
  * Wording follows who pays whom ({@link paymentRole}), not just the row's
  * direction: a proposal with a negative amount is a payment request the member
  * would pay, and is announced as one.
@@ -34,24 +38,17 @@ const COPY: Partial<Record<StationEventKind, Copy>> = {
     if (event.transaction === undefined) {
       return null;
     }
-    const {amount_centi, counterparty_address, direction, memo} = event.transaction;
+    const {amount_centi, counterparty_address, direction} = event.transaction;
     const who = shortAddress(counterparty_address);
     if (paymentRole({direction, amountCenti: amount_centi}) === 'requesting_from_you') {
       const magnitude = paymentCopy('requesting_from_you', who, amount_centi).magnitude;
       return {
         title: 'Payment request',
-        body: memo
-          ? `${who} asks you to pay ${magnitude} ${COMMONS} — ${memo}. Tap to review.`
-          : `${who} asks you to pay ${magnitude} ${COMMONS}. Tap to review.`,
+        body: `${who} asks you to pay ${magnitude} ${COMMONS}. Tap to review.`,
       };
     }
     const amount = `${formatCommons(amount_centi)} ${COMMONS}`;
-    return {
-      title: 'Incoming payment',
-      body: memo
-        ? `${amount} from ${who} — ${memo}. Tap to confirm.`
-        : `${amount} from ${who}. Tap to confirm.`,
-    };
+    return {title: 'Incoming payment', body: `${amount} from ${who}. Tap to confirm.`};
   },
   confirmation_received: event => {
     if (event.transaction === undefined) {
@@ -106,12 +103,8 @@ const COPY: Partial<Record<StationEventKind, Copy>> = {
     if (event.vouch === undefined) {
       return null;
     }
-    const {voucher_address, statement} = event.vouch;
-    const who = shortAddress(voucher_address);
-    return {
-      title: 'Someone vouched for you',
-      body: statement.trim().length > 0 ? `${who}: “${statement.trim()}”` : `${who} vouched for you.`,
-    };
+    const who = shortAddress(event.vouch.voucher_address);
+    return {title: 'Someone vouched for you', body: `${who} vouched for you.`};
   },
 };
 

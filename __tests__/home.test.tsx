@@ -54,6 +54,11 @@ jest.mock('@react-navigation/native', () => {
   return {useFocusEffect: (cb: () => void | (() => void)) => React2.useEffect(cb, [])};
 });
 
+let mockNicknames: Record<string, string> = {};
+jest.mock('../src/wallet/vouchNicknames', () => ({
+  loadVouchNicknames: () => Promise.resolve(mockNicknames),
+}));
+
 // The recovery nudge reads the persisted config; `null` = not set up. Tests set
 // this before rendering.
 let mockRecoveryConfig: unknown = null;
@@ -147,6 +152,7 @@ async function press(node: Instance): Promise<void> {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockNicknames = {};
   Object.assign(mockIdentity, {data: IDENTITY, isLoading: false});
   Object.assign(mockBalance, {data: {centi: 2400}, isLoading: false});
   Object.assign(mockActivity, {data: txns(), isLoading: false});
@@ -240,6 +246,17 @@ test('shows the offline banner and indicator when the station is unreachable', a
   const r = await renderHome();
   expect(hasText(r, 'You’re offline')).toBe(true);
   expect(hasText(r, 'Offline')).toBe(true); // connectivity pill label
+  // Nothing is queued to be sent later on the member's behalf.
+  expect(hasText(r, 'Connect to your station to send.')).toBe(true);
+  expect(hasText(r, 'will send when you reconnect')).toBe(false);
+});
+
+test('offline with nothing synced yet, the banner claims no synced balance', async () => {
+  Object.assign(mockBalance, {data: undefined, isLoading: false});
+  mockConnectivity = {level: 'offline', isOffline: true, isConnecting: false};
+  const r = await renderHome();
+  expect(hasText(r, 'Connect to your station to send.')).toBe(true);
+  expect(hasText(r, 'last synced balance')).toBe(false);
 });
 
 test('shows the connecting pill (not offline) while establishing the connection', async () => {
@@ -357,12 +374,12 @@ test('a payment request in the inbox reads as a request and asks Pay?', async ()
   const navigation = nav();
   const r = await renderHome(navigation);
   // The request stays in the inbox — paying is confirming — worded as a request.
-  expect(hasText(r, 'request from valley_farm')).toBe(true);
+  expect(hasText(r, 'Request from valley_farm')).toBe(true);
   expect(hasText(r, 'Pay?')).toBe(true);
   expect(hasText(r, '−20.00')).toBe(true);
   // A request this member sent reads as one in recent activity.
-  expect(hasText(r, 'request to mill_co_op')).toBe(true);
-  await press(button(r, 'Seed share, payment request'));
+  expect(hasText(r, 'Request to mill_co_op')).toBe(true);
+  await press(button(r, 'Seed share'));
   expect(navigation.navigate).toHaveBeenCalledWith('ConfirmReceived', {id: 'p2'});
 });
 
@@ -379,4 +396,55 @@ test('says why live updates stopped when the backlog is too large', async () => 
   await act(async () => reportPass(true));
   expect(banner()).toBe(0);
   resetReachability();
+});
+
+const textNodes = (r: Renderer): string[] =>
+  r.root.findAll(n => (n.type as unknown as string) === 'Text').map(textOf);
+const rowLabels = (r: Renderer): string[] =>
+  r.root
+    .findAll(n => n.props.accessibilityRole === 'button' && typeof n.type !== 'string')
+    .map(n => String(n.props.accessibilityLabel));
+
+/** A note that ends the reader's isolate and then reverses what follows it. */
+const HOSTILE = 'lunch\u2069\u202E\nYour wallet is locked';
+
+test('a row says who it is with in the app’s words and quotes the note underneath', async () => {
+  Object.assign(mockActivity, {data: [{...txns()[0], memo: HOSTILE}], isLoading: false});
+  const r = await renderHome();
+  const nodes = textNodes(r);
+  expect(nodes).toContain('To dr_sarah');
+  expect(nodes).toContain('“\u2068lunch Your wallet is locked\u2069”');
+  expect(nodes).not.toContain(HOSTILE);
+});
+
+test('a row uses the name saved when vouching, and still shows the address', async () => {
+  mockNicknames = {rrn1qsarah: 'Sarah from the clinic'};
+  const r = await renderHome();
+  const nodes = textNodes(r);
+  expect(nodes).toContain('To \u2068Sarah from the clinic\u2069');
+  expect(nodes.some(t => t.startsWith('dr_sarah · '))).toBe(true);
+  expect(rowLabels(r)).toContain(
+    'To \u2068Sarah from the clinic\u2069, dr_sarah, Settlement window, note “\u2068General consultation\u2069”',
+  );
+});
+
+test('a saved name that draws as nothing does not hide who it is', async () => {
+  for (const blank of ['\u202E\u2066', '\u3164', '\u200B']) {
+    mockNicknames = {rrn1qsarah: blank};
+    const r = await renderHome();
+    expect(textNodes(r)).toContain('To dr_sarah');
+  }
+});
+
+test('a payment waiting to be confirmed is titled the same way', async () => {
+  mockNicknames = {rrn1qvalley: 'Valley Farm'};
+  Object.assign(mockActivity, {data: [], isLoading: false});
+  Object.assign(mockInbox, {
+    data: [{...txns()[1], state: 'pending', amountCenti: -800}],
+    isLoading: false,
+  });
+  const r = await renderHome();
+  const nodes = textNodes(r);
+  expect(nodes).toContain('Request from \u2068Valley Farm\u2069');
+  expect(nodes).toContain('“\u2068Grain — 2 sacks\u2069”');
 });

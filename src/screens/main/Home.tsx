@@ -29,7 +29,6 @@ import {
 import {
   isExpired,
   paymentRole,
-  relativeTime,
   shortAddress,
   stateBadge,
   useActivity,
@@ -39,12 +38,15 @@ import {
   useIdentity,
   useInbox,
   useRefreshLedger,
-  txPaymentCopy,
   type Transaction,
 } from '../../ledger';
 import {useActiveStation} from '../../network/useStation';
+import {ActivityText, activityLabel} from './ActivityText';
 import {ChooseStationBanner} from './ChooseStationBanner';
+import {offlineSentence} from '../../errors/copy';
 import {loadRecoveryConfig} from '../../wallet/recoveryConfig';
+import {useVouchNicknames} from '../../wallet/useVouchNicknames';
+import type {VouchNicknames} from '../../wallet/vouchNicknames';
 import {useTheme, type Theme} from '../../theme';
 import type {MainTabScreenProps} from '../../navigation/types';
 
@@ -62,6 +64,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
   const connectivity = useConnectivity();
   const updatesTooLarge = useUpdatesTooLarge();
   const refreshLedger = useRefreshLedger();
+  const nicknames = useVouchNicknames();
   const {station, isLoading: stationLoading, needsChoice} = useActiveStation();
   // No station paired yet: the reads have nothing to talk to. Prompt to pair
   // rather than leave the balance an unexplained dash.
@@ -169,7 +172,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
         ) : connectivity.isOffline ? (
           <View style={{paddingHorizontal: theme.spacing.lg}}>
             <Banner variant="warning" title="You’re offline">
-              Showing your last synced balance. New payments will send when you reconnect.
+              {offlineSentence(balance.data !== undefined)}
             </Banner>
           </View>
         ) : (
@@ -282,6 +285,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
               <InboxRow
                 key={tx.id}
                 tx={tx}
+                nicknames={nicknames}
                 onPress={() => navigation.navigate('ConfirmReceived', {id: tx.id})}
               />
             ))}
@@ -317,6 +321,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
               <ActivityRow
                 key={tx.id}
                 tx={tx}
+                nicknames={nicknames}
                 onPress={() => navigation.navigate('TransactionDetail', {id: tx.id})}
               />
             ))}
@@ -327,7 +332,9 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
   );
 }
 
-function ActivityRow({tx, onPress}: {tx: Transaction; onPress: () => void}) {
+type RowProps = {tx: Transaction; nicknames: VouchNicknames; onPress: () => void};
+
+function ActivityRow({tx, nicknames, onPress}: RowProps) {
   const theme = useTheme();
   const badge = stateBadge(tx.state);
   // NativeWind drops a function-form `style` on Pressable, so track the pressed
@@ -339,7 +346,7 @@ function ActivityRow({tx, onPress}: {tx: Transaction; onPress: () => void}) {
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={`${tx.memo ?? tx.counterparty}, ${badge.label}`}
+      accessibilityLabel={activityLabel(tx, nicknames, badge.label)}
       style={[
         styles.row,
         {
@@ -350,12 +357,7 @@ function ActivityRow({tx, onPress}: {tx: Transaction; onPress: () => void}) {
       ]}>
       <Identicon seed={tx.counterpartyAddress} size={40} radius={11} />
       <View style={styles.rowMain}>
-        <Text variant="label" color={theme.colors.text} numberOfLines={1} style={styles.rowLabel}>
-          {tx.memo ?? tx.counterparty}
-        </Text>
-        <Text variant="caption" color={theme.colors.textSecondary} numberOfLines={1}>
-          {txPaymentCopy(tx).caption} · {relativeTime(tx.timestamp)}
-        </Text>
+        <ActivityText tx={tx} nicknames={nicknames} />
       </View>
       <View style={styles.rowRight}>
         <Amount centi={tx.amountCenti} size="sm" />
@@ -367,7 +369,7 @@ function ActivityRow({tx, onPress}: {tx: Transaction; onPress: () => void}) {
   );
 }
 
-function InboxRow({tx, onPress}: {tx: Transaction; onPress: () => void}) {
+function InboxRow({tx, nicknames, onPress}: RowProps) {
   const theme = useTheme();
   const expired = isExpired(tx);
   // A payment request is kept in the inbox — confirming it is how the member
@@ -381,9 +383,11 @@ function InboxRow({tx, onPress}: {tx: Transaction; onPress: () => void}) {
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={`${tx.memo ?? tx.counterparty}, ${
-        expired ? 'expired' : isRequest ? 'payment request' : 'confirm'
-      }`}
+      accessibilityLabel={activityLabel(
+        tx,
+        nicknames,
+        expired ? 'expired' : isRequest ? 'payment request' : 'confirm',
+      )}
       style={[
         styles.row,
         {
@@ -394,12 +398,7 @@ function InboxRow({tx, onPress}: {tx: Transaction; onPress: () => void}) {
       ]}>
       <Identicon seed={tx.counterpartyAddress} size={40} radius={11} />
       <View style={styles.rowMain}>
-        <Text variant="label" color={theme.colors.text} numberOfLines={1} style={styles.rowLabel}>
-          {tx.memo ?? tx.counterparty}
-        </Text>
-        <Text variant="caption" color={theme.colors.textSecondary} numberOfLines={1}>
-          {txPaymentCopy(tx).caption} · {relativeTime(tx.timestamp)}
-        </Text>
+        <ActivityText tx={tx} nicknames={nicknames} />
       </View>
       <View style={styles.rowRight}>
         <Amount centi={tx.amountCenti} size="sm" />
@@ -453,7 +452,6 @@ const styles = StyleSheet.create({
   },
   row: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: 1},
   rowMain: {flex: 1, minWidth: 0},
-  rowLabel: {fontWeight: '700'},
   rowRight: {alignItems: 'flex-end', gap: 4},
   empty: {alignItems: 'center', paddingVertical: 40},
   emptyTitle: {marginBottom: 6},

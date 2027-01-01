@@ -332,3 +332,16 @@ test('a proposal addressed to someone else is not confirmable', async () => {
   expect(buttons(r, 'All good — I received this')).toHaveLength(0);
   expect(mockConfirmProposal).not.toHaveBeenCalled();
 });
+
+test('after confirming, the note is quoted apart from the amount', async () => {
+  const memo = 'seed\u2029share\u202E';
+  mockVerified.data = verifiedProposal({amountCenti: -2000, memo});
+  const r = await renderScreen();
+  await press(button(r, 'Pay 20.00'));
+
+  const nodes = r.root
+    .findAll(n => (n.type as unknown as string) === 'Text')
+    .map(textOf);
+  expect(nodes).toContain('You signed to pay 20.00 to rrn1qvalley.');
+  expect(nodes).toContain('“\u2068seed share\u2069”');
+});

@@ -10,7 +10,11 @@
  * Permission is requested lazily (when the user enables notifications), not at
  * launch.
  */
-import notifee, {AndroidImportance, AuthorizationStatus} from '@notifee/react-native';
+import notifee, {
+  AndroidImportance,
+  AndroidVisibility,
+  AuthorizationStatus,
+} from '@notifee/react-native';
 
 import type {NotificationContent, Notifier} from './Notifications';
 
@@ -50,6 +54,9 @@ class NotifeeNotifier implements Notifier {
       body: content.body,
       android: {
         channelId: CHANNEL_ID,
+        // A phone set to hide sensitive notifications hides the amount and the
+        // address on its lock screen.
+        visibility: AndroidVisibility.PRIVATE,
         pressAction: {id: 'default'},
         smallIcon: 'ic_launcher',
       },

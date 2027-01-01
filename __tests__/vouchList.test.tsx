@@ -169,3 +169,16 @@ test('the browser can be left again', async () => {
   await press(r.root.findAll(n => n.props.accessibilityLabel === 'Back')[0]);
   expect(navigation.goBack).toHaveBeenCalled();
 });
+
+test('a statement is quoted and cannot reorder the line it sits in', async () => {
+  mockVouches = {
+    data: {
+      given: [],
+      received: [{...LISTS.received[0], statement: 'kind\u2069\u202Eneighbour'}],
+    },
+    isLoading: false,
+  };
+  const r = await renderList('received');
+  expect(hasText(r, '“\u2068kindneighbour\u2069” · ')).toBe(true);
+  expect(hasText(r, '\u202E')).toBe(false);
+});

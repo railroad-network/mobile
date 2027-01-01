@@ -18,16 +18,18 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Amount, Badge, Heading, Identicon, Text} from '../../components';
 import {
   dayLabel,
-  relativeTime,
   stateBadge,
   tierBadge,
-  txPaymentCopy,
   useActivity,
+  useToday,
   type Transaction,
   type TransactionState,
 } from '../../ledger';
 import {useTheme, type Theme} from '../../theme';
+import {useVouchNicknames} from '../../wallet/useVouchNicknames';
+import type {VouchNicknames} from '../../wallet/vouchNicknames';
 import type {MainTabScreenProps} from '../../navigation/types';
+import {ActivityText, activityLabel} from './ActivityText';
 
 /**
  * A history filter: everything, by money flow, or by a specific state. "Sent"
@@ -67,12 +69,15 @@ type ListEntry = {type: 'header'; title: string} | {type: 'row'; tx: Transaction
  * single-array shape FlashList wants. Returns the entries plus the indices of
  * the headers (for `stickyHeaderIndices`).
  */
-function groupByDay(txs: Transaction[]): {entries: ListEntry[]; headerIndices: number[]} {
+function groupByDay(
+  txs: Transaction[],
+  now: number,
+): {entries: ListEntry[]; headerIndices: number[]} {
   const entries: ListEntry[] = [];
   const headerIndices: number[] = [];
   let lastTitle: string | undefined;
   for (const tx of txs) {
-    const title = dayLabel(tx.timestamp);
+    const title = dayLabel(tx.timestamp, now);
     if (title !== lastTitle) {
       headerIndices.push(entries.length);
       entries.push({type: 'header', title});
@@ -88,11 +93,13 @@ export function History({navigation}: MainTabScreenProps<'History'>) {
   const insets = useSafeAreaInsets();
   const {data, isLoading} = useActivity();
   const [activeKey, setActiveKey] = useState('all');
+  const nicknames = useVouchNicknames();
+  const today = useToday();
 
   const active = FILTERS.find(f => f.key === activeKey) ?? FILTERS[0];
   const {entries, headerIndices} = useMemo(
-    () => groupByDay((data ?? []).filter(tx => matches(tx, active.filter))),
-    [data, active.filter],
+    () => groupByDay((data ?? []).filter(tx => matches(tx, active.filter)), today),
+    [data, active.filter, today],
   );
 
   return (
@@ -129,6 +136,7 @@ export function History({navigation}: MainTabScreenProps<'History'>) {
             item.type === 'header' ? `h:${item.title}` : item.tx.id + index
           }
           getItemType={item => item.type}
+          extraData={nicknames}
           stickyHeaderIndices={headerIndices}
           contentContainerStyle={{paddingBottom: insets.bottom + theme.spacing.xl}}
           ListEmptyComponent={<EmptyHistory theme={theme} filtered={activeKey !== 'all'} />}
@@ -147,6 +155,7 @@ export function History({navigation}: MainTabScreenProps<'History'>) {
               <HistoryRow
                 theme={theme}
                 tx={item.tx}
+                nicknames={nicknames}
                 onPress={() => navigation.navigate('TransactionDetail', {id: item.tx.id})}
               />
             )
@@ -188,7 +197,17 @@ function FilterChip({
   );
 }
 
-function HistoryRow({theme, tx, onPress}: {theme: Theme; tx: Transaction; onPress: () => void}) {
+function HistoryRow({
+  theme,
+  tx,
+  nicknames,
+  onPress,
+}: {
+  theme: Theme;
+  tx: Transaction;
+  nicknames: VouchNicknames;
+  onPress: () => void;
+}) {
   const badge = stateBadge(tx.state);
   const tier = tierBadge(tx.oracleTier);
   const [pressed, setPressed] = useState(false);
@@ -198,7 +217,7 @@ function HistoryRow({theme, tx, onPress}: {theme: Theme; tx: Transaction; onPres
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={`${tx.memo ?? tx.counterparty}, ${badge.label}`}
+      accessibilityLabel={activityLabel(tx, nicknames, badge.label)}
       style={[
         styles.row,
         {
@@ -209,12 +228,7 @@ function HistoryRow({theme, tx, onPress}: {theme: Theme; tx: Transaction; onPres
       ]}>
       <Identicon seed={tx.counterpartyAddress} size={40} radius={11} />
       <View style={styles.rowMain}>
-        <Text variant="label" color={theme.colors.text} numberOfLines={1} style={styles.rowLabel}>
-          {tx.memo ?? tx.counterparty}
-        </Text>
-        <Text variant="caption" color={theme.colors.textSecondary} numberOfLines={1}>
-          {txPaymentCopy(tx).caption} · {relativeTime(tx.timestamp)}
-        </Text>
+        <ActivityText tx={tx} nicknames={nicknames} />
       </View>
       <View style={styles.rowRight}>
         <Amount centi={tx.amountCenti} size="sm" />
@@ -277,7 +291,6 @@ const styles = StyleSheet.create({
   dayHeader: {paddingTop: 10, paddingBottom: 6, fontWeight: '700', letterSpacing: 0.6},
   row: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: 1},
   rowMain: {flex: 1, minWidth: 0, gap: 4},
-  rowLabel: {fontWeight: '700'},
   rowRight: {alignItems: 'flex-end', gap: 4},
   empty: {alignItems: 'center', paddingVertical: 60, paddingHorizontal: 32},
   emptyTitle: {marginBottom: 6},

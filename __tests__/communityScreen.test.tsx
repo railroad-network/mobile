@@ -63,7 +63,7 @@ beforeEach(() => {
 
 test('shows the community when paired', async () => {
   const r = await renderCommunity({navigate: jest.fn()});
-  expect(hasText(r, 'member of rrn-phase0')).toBe(true);
+  expect(hasText(r, 'member of \u2068rrn-phase0\u2069')).toBe(true);
 });
 
 test('prompts to pair when there is no community yet', async () => {

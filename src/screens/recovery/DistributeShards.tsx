@@ -14,6 +14,7 @@ import {Pressable, StyleSheet, View} from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 
 import {Button, Card, Heading, Text} from '../../components';
+import {isolateMemberText} from '../../text/memberText';
 import {useTheme} from '../../theme';
 import type {RecoveryScreenProps} from '../../navigation/types';
 import {encodeShardQr} from '../../wallet/recoveryShard';
@@ -93,7 +94,9 @@ export function DistributeShards({navigation}: RecoveryScreenProps<'DistributeSh
           variant="body"
           color={theme.colors.textSecondary}
           style={styles.centerText}>
-          Have {holder?.nickname ?? 'this holder'} scan this with their wallet.
+          Have{' '}
+          {holder?.nickname !== undefined ? isolateMemberText(holder.nickname) : 'this holder'}{' '}
+          scan this with their wallet.
           They hold one piece — they can never see your key alone.
         </Text>
 
