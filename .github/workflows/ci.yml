@@ -341,6 +341,12 @@ jobs:
           bundled=../node_modules/@notifee/react-native/android/libs/app/notifee/core
           shipped=$(basename "$bundled"/*/)
           takes app.notifee:core "$shipped"
+          # Gradle reads a folder repository in place, so a copy in its cache
+          # came from somewhere else, whatever its version.
+          if [ -d ~/.gradle/caches/modules-2/files-2.1/app.notifee ]; then
+            echo "::error::app.notifee was downloaded, not taken from its package"
+            exit 1
+          fi
           sha256sum "$bundled/$shipped/core-$shipped.aar"
 
   gate:
@@ -362,6 +368,16 @@ jobs:
       # own check.
       - name: Check that yarn.lock takes only registry packages
         run: python3 scripts/ci/check-lock.py
+      # Yarn installs from .yarn/cache before it asks the registry, and the
+      # checksum it compares with is the pull request's own.
+      - name: Check that no package archive is committed
+        run: |
+          set -euo pipefail
+          committed=$(git ls-files -- .yarn/cache)
+          if [ -n "$committed" ]; then
+            echo "::error::package archives are committed: $committed"
+            exit 1
+          fi
       # GitHub ignores a lock file it cannot read, so check the file itself.
       - name: Check actions.lock against the workflows and the action repositories
         uses: github/gh-actions-lock@verify/v0.5.1

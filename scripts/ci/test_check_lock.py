@@ -24,6 +24,14 @@ __metadata:
 "typescript@patch:typescript@npm%3A^5.8.3#optional!builtin<compat/typescript>":
   version: 5.9.3
   resolution: "typescript@patch:typescript@npm%3A5.9.3#optional!builtin<compat/typescript>::version=5.9.3&hash=5786d5"
+  checksum: 10/def
+  linkType: hard
+
+"@scope/thing-linux-x64@npm:1.2.3":
+  version: 1.2.3
+  resolution: "@scope/thing-linux-x64@npm:1.2.3"
+  conditions: os=linux & cpu=x64
+  languageName: node
   linkType: hard
 """
 
@@ -34,7 +42,7 @@ class CheckLock(unittest.TestCase):
     def check(self, lock):
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory) / "yarn.lock"
-            path.write_text(lock)
+            path.write_text(lock, encoding="utf-8")
             return subprocess.run(
                 [sys.executable, str(HERE / "check-lock.py"), str(path)],
                 capture_output=True,
@@ -81,6 +89,20 @@ class CheckLock(unittest.TestCase):
         ):
             with self.subTest(line):
                 self.assert_fails(line, says="@scope/thing@npm:^1.0.0")
+
+    def test_a_line_that_only_python_would_split(self):
+        # YAML does not break a line at U+0085, so this is one `resolution`
+        # with an address in it and one line nested under `bin`.
+        self.assert_fails(
+            '  resolution: "@scope/thing@npm:1.2.3::__archiveUrl=x&y=\x85    "\n'
+            '  bin:\n    z\x85  resolution: "@scope/thing@npm:1.2.3"\n',
+            says="::__archiveUrl",
+        )
+
+    def test_a_registry_package_without_its_checksum(self):
+        run = self.check(LOCK.replace("  checksum: 10/abc\n", ""))
+        self.assertNotEqual(run.returncode, 0, run.stdout)
+        self.assertIn("has no `checksum`", run.stdout)
 
     def test_an_entry_written_on_one_line(self):
         run = self.check(LOCK + '\nthing: {resolution: "thing@https://example.com/x.tgz"}\n')

@@ -46,7 +46,8 @@ def entries(lines):
 
 
 def check(lock):
-    for header, body in entries(lock.splitlines()):
+    # Not splitlines(), which also breaks lines where Yarn does not.
+    for header, body in entries(lock.split("\n")):
         if not HEADER.fullmatch(header):
             yield f"{header}: not an entry Yarn would write"
         for line in body:
@@ -57,17 +58,23 @@ def check(lock):
         resolutions = [m[1] for line in body if (m := RESOLUTION.fullmatch(line))]
         if len(resolutions) != 1:
             yield f"{header} needs exactly one plain `resolution` line"
+        # Yarn records no checksum for a package built for one platform.
+        unverified = not any(
+            line.startswith(("  checksum: ", "  conditions: ")) for line in body
+        )
         for resolution in resolutions:
-            if resolution not in FROM_THIS_REPOSITORY and not any(
-                form.fullmatch(resolution) for form in FROM_THE_REGISTRY
-            ):
+            if resolution in FROM_THIS_REPOSITORY:
+                continue
+            if not any(form.fullmatch(resolution) for form in FROM_THE_REGISTRY):
                 yield f"not a registry package under its own name and version: {resolution}"
+            elif unverified:
+                yield f"{header} has no `checksum`, so its download would not be verified"
 
 
 def main():
     default = pathlib.Path(__file__).resolve().parents[2] / "yarn.lock"
     path = pathlib.Path(sys.argv[1]) if len(sys.argv) > 1 else default
-    problems = list(check(path.read_text()))
+    problems = list(check(path.read_text(encoding="utf-8")))
     print("\n".join(problems) or "lock ok")
     return 1 if problems else 0
 
