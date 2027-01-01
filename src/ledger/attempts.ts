@@ -297,6 +297,30 @@ export async function confirmOnce(
   return {ok: true, confirmedAt};
 }
 
+/**
+ * Writes signed anew on every try, so that a second one that gets through is a
+ * second record. Each is keyed by what it would make.
+ */
+const inDoubt = new Map<string, Failure>();
+
+/**
+ * What to report for a try at `what`. Once a try may have landed, a later one
+ * that fails says nothing about it, so the doubt stays until one succeeds.
+ */
+export function keepingDoubt<T>(what: readonly unknown[], result: WriteResult<T>): WriteResult<T> {
+  const key = JSON.stringify(what);
+  if (result.ok) {
+    inDoubt.delete(key);
+    return result;
+  }
+  if (result.failure.outcome === 'unknown') {
+    inDoubt.set(key, result.failure);
+    return result;
+  }
+  const earlier = inDoubt.get(key);
+  return earlier === undefined ? result : {ok: false, failure: earlier};
+}
+
 export function hasUnansweredPayment(): boolean {
   return [...unansweredByStation.values()].some(payment => payment.unanswered);
 }
@@ -310,4 +334,5 @@ export function clearAttempts(): void {
   unansweredByProposal.clear();
   arrived.clear();
   sendingByStation.clear();
+  inDoubt.clear();
 }

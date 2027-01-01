@@ -82,6 +82,7 @@ import {
   type PaymentHandle,
   type PaymentRequest,
   type PayResult,
+  keepingDoubt,
 } from './attempts';
 import {applyDecisions, recordDecision, type Decision} from './decisions';
 import {shortAddress} from './format';
@@ -1196,6 +1197,7 @@ export function useSubmitVouch(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
+      const vouching = ['vouch', client.stationAddress, subjectAddress];
       try {
         const {community} = await client.whoami();
         if (community === undefined) {
@@ -1219,9 +1221,13 @@ export function useSubmitVouch(): (
         if (nickname !== undefined) {
           await saveVouchNickname(subjectAddress, nickname).catch(() => {});
         }
-        return {ok: true, vouchId: vouchId.length > 0 ? vouchId : vouch.vouchId, community};
+        return keepingDoubt(vouching, {
+          ok: true,
+          vouchId: vouchId.length > 0 ? vouchId : vouch.vouchId,
+          community,
+        });
       } catch (e) {
-        return asWriteError(e);
+        return keepingDoubt(vouching, asWriteError(e));
       }
     },
     [client, wallet],

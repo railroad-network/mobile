@@ -45,6 +45,7 @@ import {
   type ContractTermsInput,
 } from '../wallet/contract';
 import {appFailure, type Failure} from '../errors/failure';
+import {keepingDoubt} from '../ledger/attempts';
 import {asWriteError} from '../ledger/useLedger';
 import {
   type StationContractDetail,
@@ -189,6 +190,7 @@ export function useCreateListing(): (
       if (client === null || wallet === null) {
         return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
+      const what = ['listing', client.stationAddress, draft];
       try {
         const {community} = await client.whoami();
         if (community === undefined) {
@@ -198,9 +200,12 @@ export function useCreateListing(): (
         const signed = await createSignedListing(wallet, community, draft, createdAt);
         const {listingId} = await client.submitListing(signed.payloadBytes, signed.signature);
         await queryClient.invalidateQueries({queryKey: marketplaceKeys.root});
-        return {ok: true, listingId: listingId.length > 0 ? listingId : signed.listingId};
+        return keepingDoubt(what, {
+          ok: true,
+          listingId: listingId.length > 0 ? listingId : signed.listingId,
+        });
       } catch (e) {
-        return asWriteError(e);
+        return keepingDoubt(what, asWriteError(e));
       }
     },
     [client, wallet, queryClient],
@@ -315,6 +320,7 @@ export function useOpenInquiry(): (args: {
       if (client === null || wallet === null) {
         return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
+      const what = ['inquiry', client.stationAddress, listingId, message, offerCenti];
       try {
         const openedAt = Math.floor(Date.now() / 1000);
         const signed = await createSignedInquiryOpened(
@@ -326,9 +332,12 @@ export function useOpenInquiry(): (args: {
         );
         const {inquiryId} = await client.submitInquiry(signed.payloadBytes, signed.signature);
         await queryClient.invalidateQueries({queryKey: marketplaceKeys.inquiries(client.stationAddress)});
-        return {ok: true, inquiryId: inquiryId.length > 0 ? inquiryId : signed.inquiryId};
+        return keepingDoubt(what, {
+          ok: true,
+          inquiryId: inquiryId.length > 0 ? inquiryId : signed.inquiryId,
+        });
       } catch (e) {
-        return asWriteError(e);
+        return keepingDoubt(what, asWriteError(e));
       }
     },
     [client, wallet, queryClient],
@@ -352,6 +361,7 @@ export function useSendInquiryMessage(): (args: {
       if (client === null || wallet === null) {
         return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
+      const what = ['message', client.stationAddress, inquiryId, body, counterOfferCenti];
       try {
         const sentAt = Math.floor(Date.now() / 1000);
         const signed = await createSignedInquiryMessage(
@@ -363,9 +373,9 @@ export function useSendInquiryMessage(): (args: {
         );
         await client.submitInquiryMessage(signed.payloadBytes, signed.signature);
         await refreshInquiry(queryClient, client.stationAddress, inquiryId);
-        return {ok: true};
+        return keepingDoubt(what, {ok: true});
       } catch (e) {
-        return asWriteError(e);
+        return keepingDoubt(what, asWriteError(e));
       }
     },
     [client, wallet, queryClient],

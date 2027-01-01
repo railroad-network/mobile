@@ -214,9 +214,9 @@ export function recordSentence(
 export function noAnswerSentence(action: Action): string {
   switch (action) {
     case 'pay':
-      return 'Your station didn’t answer, so this may have gone through. Checking again can’t send it twice.';
+      return 'Your station didn’t confirm this, so it may have gone through. Checking again can’t send it twice.';
     case 'confirm':
-      return 'Your station didn’t answer, so your confirmation may have gone through. Checking again can’t confirm it twice.';
+      return 'Your station didn’t confirm this, so your confirmation may have gone through. Checking again can’t confirm it twice.';
     default:
       return 'Your station didn’t confirm this, so it may have gone through. Check before you try again.';
   }
@@ -234,7 +234,7 @@ export function mayHaveSentence(action: Action): string {
 }
 
 export const EARLIER_UNANSWERED_SENTENCE =
-  'Your earlier payment may still go through. Your station didn’t answer about it, so this one was not sent.';
+  'Your earlier payment may still go through. Your station didn’t confirm it, so this one was not sent.';
 export const EARLIER_MAY_GO_THROUGH =
   'Your earlier payment may still go through';
 export const OTHER_STATION_SENTENCE =

@@ -1,0 +1,151 @@
+/**
+ * @format
+ *
+ * Vouches, listings, inquiries and messages are signed anew on every try, so
+ * one that may have landed stays in doubt until the same thing gets through.
+ */
+import React from 'react';
+import ReactTestRenderer, {act} from 'react-test-renderer';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+
+import {clearAttempts} from '../src/ledger/attempts';
+import {useSubmitVouch} from '../src/ledger/useLedger';
+import {
+  useCreateListing,
+  useOpenInquiry,
+  useSendInquiryMessage,
+} from '../src/marketplace/useMarketplace';
+import {StationClientError} from '../src/network/StationClient';
+import type {ListingDraft} from '../src/wallet/listing';
+
+const mockClient = {
+  stationAddress: 'rrn1station',
+  whoami: jest.fn(async () => ({community: 'northern-forest'})),
+  submitVouch: jest.fn(),
+  submitListing: jest.fn(),
+  submitInquiry: jest.fn(),
+  submitInquiryMessage: jest.fn(),
+};
+
+jest.mock('../src/network/useStation', () => ({
+  ...jest.requireActual('../src/network/useStation'),
+  useStationClient: () => mockClient,
+}));
+jest.mock('../src/wallet/WalletSession', () => ({
+  useWalletSession: () => ({wallet: {address: 'rrn1self'}}),
+}));
+jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
+
+const mockSigned = {
+  payloadBytes: new Uint8Array(),
+  signature: new Uint8Array(),
+};
+jest.mock('../src/wallet/vouch', () => ({
+  createSignedVouch: async () => mockSigned,
+}));
+jest.mock('../src/wallet/listing', () => ({
+  createSignedListing: async () => mockSigned,
+}));
+jest.mock('../src/wallet/inquiry', () => ({
+  createSignedInquiryOpened: async () => mockSigned,
+  createSignedInquiryMessage: async () => mockSigned,
+}));
+
+let hooks: {
+  vouch: ReturnType<typeof useSubmitVouch>;
+  publish: ReturnType<typeof useCreateListing>;
+  inquire: ReturnType<typeof useOpenInquiry>;
+  message: ReturnType<typeof useSendInquiryMessage>;
+};
+
+function Probe() {
+  hooks = {
+    vouch: useSubmitVouch(),
+    publish: useCreateListing(),
+    inquire: useOpenInquiry(),
+    message: useSendInquiryMessage(),
+  };
+  return null;
+}
+
+beforeAll(() => {
+  act(() => {
+    ReactTestRenderer.create(
+      <QueryClientProvider client={new QueryClient()}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+  });
+});
+
+const lost = () =>
+  Object.assign(new StationClientError('unreachable', 'Aborted'), {
+    writeAttempted: true,
+  });
+const offline = () => new StationClientError('unreachable', 'Aborted');
+const refused = () =>
+  Object.assign(new StationClientError('method-error', 'no', -32602), {
+    writeAttempted: true,
+  });
+
+const draft = (title: string) => ({title} as ListingDraft);
+
+type Write = (what: string) => Promise<unknown>;
+const writes: [string, keyof typeof mockClient, Write][] = [
+  ['a vouch', 'submitVouch', who => hooks.vouch(who, 'I know them', 0)],
+  ['a listing', 'submitListing', title => hooks.publish(draft(title))],
+  [
+    'an inquiry',
+    'submitInquiry',
+    listingId => hooks.inquire({listingId, message: 'hi', offerCenti: null}),
+  ],
+  [
+    'a message',
+    'submitInquiryMessage',
+    body => hooks.message({inquiryId: 'i1', body, counterOfferCenti: null}),
+  ],
+];
+
+describe.each(writes)('%s', (_name, method, write) => {
+  const submit = mockClient[method] as jest.Mock;
+  const outcomeOf = async (what: string) => {
+    let result: any;
+    await act(async () => {
+      result = await write(what);
+    });
+    return result.ok ? 'done' : result.failure.outcome;
+  };
+
+  beforeEach(() => {
+    clearAttempts();
+    submit.mockReset().mockResolvedValue({
+      vouchId: 'v',
+      listingId: 'l',
+      inquiryId: 'i',
+    });
+  });
+
+  test('stays in doubt when a later try fails', async () => {
+    submit.mockRejectedValueOnce(lost());
+    expect(await outcomeOf('one')).toBe('unknown');
+    submit.mockRejectedValueOnce(offline());
+    expect(await outcomeOf('one')).toBe('unknown');
+    submit.mockRejectedValueOnce(refused());
+    expect(await outcomeOf('one')).toBe('unknown');
+  });
+
+  test('says nothing about a different one', async () => {
+    submit.mockRejectedValueOnce(lost());
+    await outcomeOf('one');
+    submit.mockRejectedValueOnce(offline());
+    expect(await outcomeOf('two')).toBe('not-sent');
+  });
+
+  test('is settled by a try that gets through', async () => {
+    submit.mockRejectedValueOnce(lost());
+    await outcomeOf('one');
+    expect(await outcomeOf('one')).toBe('done');
+    submit.mockRejectedValueOnce(offline());
+    expect(await outcomeOf('one')).toBe('not-sent');
+  });
+});

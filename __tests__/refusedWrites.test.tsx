@@ -7,6 +7,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {recordError} from '../src/diagnostics/crashLog';
+import {clearAttempts} from '../src/ledger/attempts';
 import {StationClientError} from '../src/network/StationClient';
 import {Send} from '../src/screens/main/Send';
 import {SignCharter} from '../src/screens/main/SignCharter';
@@ -178,6 +179,7 @@ async function vouch(): Promise<Renderer> {
 }
 
 beforeEach(() => {
+  clearAttempts();
   mockClient.submitSignedRecord.mockReset();
   mockClient.signedRecord.mockReset();
   mockClient.submitVouch.mockReset();
@@ -262,7 +264,7 @@ test('what went wrong is kept for the Diagnostics screen, without the addresses'
   );
 });
 
-test('a second try that never leaves the phone does not call the first one unsent', async () => {
+test('a second press that never leaves the phone does not call the first one unsent', async () => {
   mockClient.submitVouch.mockRejectedValue(
     Object.assign(new StationClientError('unreachable', 'Aborted'), {
       writeAttempted: true,
@@ -310,4 +312,12 @@ test('a failure the app decides itself is logged too', async () => {
     'failure',
     'not-sent: app station-too-old',
   );
+});
+
+test('a storage fault answered as a bad request may still have stored the vouch', async () => {
+  mockClient.submitVouch.mockRejectedValue(
+    answered(-32602, 'database is locked', {reason: 'station.internal'}),
+  );
+  const shown = screenText(await vouch());
+  expect(shown).toContain('may already have gone through');
 });

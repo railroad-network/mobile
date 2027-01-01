@@ -357,7 +357,7 @@ test('an unanswered payment offers to check again', async () => {
   mockSettle.mockResolvedValueOnce({...lost(), unanswered});
   const r = await render();
   await press(button(r, 'Send 43.00 payment'));
-  expect(hasText(r, 'this may have gone through')).toBe(true);
+  expect(hasText(r, 'may have gone through')).toBe(true);
   // The check succeeds, and the activity refresh brings nothing back.
   await press(button(r, 'Check again'));
   expect(mockSettle).toHaveBeenLastCalledWith(expect.objectContaining({checking: unanswered}));

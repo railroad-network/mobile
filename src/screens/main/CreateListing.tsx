@@ -34,7 +34,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Amount, Badge, Banner, Button, Card, Field, ScreenHeader, Text} from '../../components';
 import {FailureNotice} from '../../components/FailureNotice';
-import {afterAnotherTry, type Failure} from '../../errors/failure';
+import type {Failure} from '../../errors/failure';
 import {parseCommons} from '../../ledger';
 import {formatCommonsMagnitude, ungroupAmount} from '../../ledger/format';
 import {
@@ -234,10 +234,7 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
     if (result.ok) {
       navigation.goBack();
     } else {
-      setFailed({
-        failure: afterAnotherTry(failed?.failure, result.failure),
-        action: 'publish-listing',
-      });
+      setFailed({failure: result.failure, action: 'publish-listing'});
     }
   };
 

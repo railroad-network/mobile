@@ -59,7 +59,7 @@ import {
   type StationInquiryThread,
 } from '../../network/StationClient';
 import {FailureNotice} from '../../components/FailureNotice';
-import {afterAnotherTry, type Failure} from '../../errors/failure';
+import type {Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -590,8 +590,7 @@ function Composer({
     const result = await write();
     setBusy(false);
     if (!result.ok) {
-      const earlier = failed?.action === action ? failed.failure : undefined;
-      setFailed({failure: afterAnotherTry(earlier, result.failure), action});
+      setFailed({failure: result.failure, action});
     }
   };
 

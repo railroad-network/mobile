@@ -144,28 +144,15 @@ export function paymentHeldBack(
 export function failureFrom(error: unknown): Failure {
   if (error instanceof StationClientError && error.writeAttempted) {
     if (error.kind === 'method-error') {
-      // A station that failed may have stored the record before it did.
-      return recordFailure(
-        error.code === INTERNAL_ERROR ? 'unknown' : 'refused',
-        error,
-      );
+      // A station that failed may have stored the record before it did. It
+      // answers a storage fault with the reason and not always the number.
+      const atFault =
+        error.code === INTERNAL_ERROR || error.reason === 'station.internal';
+      return recordFailure(atFault ? 'unknown' : 'refused', error);
     }
     if (!turnedAway(error.status, error.refusal)) {
       return recordFailure('unknown', error);
     }
   }
   return recordFailure('not-sent', error);
-}
-
-/**
- * What to show after another try. A try that never left the phone does not
- * settle an earlier one that may have gone through, so that one stays in view.
- */
-export function afterAnotherTry(
-  earlier: Failure | null | undefined,
-  next: Failure,
-): Failure {
-  return earlier?.outcome === 'unknown' && next.outcome === 'not-sent'
-    ? earlier
-    : next;
 }
