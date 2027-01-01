@@ -611,7 +611,6 @@ test.each([
   expect(hasText(r, 'isn’t yours to see')).toBe(says === 'isn’t yours to see');
 });
 
-/** A fixed-price thread opened when the listing said 5.00. */
 const fixedAtFive = () =>
   thread({listed_amount_centi: 500, negotiable: false, initial_offer_centi: undefined, messages: []});
 const listingSays = (amount_centi: number, over: Partial<StationListingDetail> = {}) => ({

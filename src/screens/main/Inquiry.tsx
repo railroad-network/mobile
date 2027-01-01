@@ -191,11 +191,7 @@ function ThreadBody({
   );
 }
 
-/**
- * Tells the buyer that the listing's price has dropped since they asked. A
- * thread keeps the price it was opened at (ADR-0010, clarification of
- * 2027-01-01).
- */
+/** A thread keeps the price it was opened at (ADR-0010, clarification of 2027-01-01). */
 function LowerPrice({theme, thread}: {theme: Theme; thread: StationInquiryThread}) {
   const {data, isError} = useListingDetail(thread.listing_id);
   if (isError || data === undefined || data.state !== 'active') {
@@ -726,10 +722,11 @@ function Composer({
         Send
       </Button>
 
+      {canAccept && <BuyerStanding theme={theme} buyer={thread.buyer} />}
+
       {/* Ending the conversation. Only the provider accepts, and only the
           buyer's standing offer; either party can step away — the provider
           declines, the buyer withdraws their own inquiry. */}
-      {canAccept && <BuyerStanding theme={theme} buyer={thread.buyer} />}
       {canAccept ? (
         <View style={styles.actionsRow}>
           <Button
