@@ -12,16 +12,17 @@ import {Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Badge, Card, ScreenHeader, Text} from '../../components';
+import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {shortAddress, useEquivocationCases, useIdentity} from '../../ledger';
 import type {EquivocationCaseView} from '../../network/StationClient';
 import type {MainStackScreenProps} from '../../navigation/types';
 import {useTheme, type Theme} from '../../theme';
-import {BASIS_LABEL, RESOLUTION_BADGE} from './equivocationDisplay';
+import {BASIS_LABEL, equivocationCopy, RESOLUTION_BADGE} from './equivocationDisplay';
 
 export function EquivocationCases({navigation}: MainStackScreenProps<'EquivocationCases'>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
-  const {data: cases, isLoading, isError} = useEquivocationCases();
+  const {data: cases, error, isLoading, isError} = useEquivocationCases();
   const ownAddress = useIdentity().data?.address;
 
   return (
@@ -35,14 +36,12 @@ export function EquivocationCases({navigation}: MainStackScreenProps<'Equivocati
       }}>
       <ScreenHeader title="Equivocation cases" onBack={() => navigation.goBack()} />
 
-      {cases === undefined ? (
+      {cases === undefined && isError ? (
+        <LoadErrorCard error={error} recordNoun="list" offline={equivocationCopy.offline} />
+      ) : cases === undefined ? (
         <Card>
           <Text variant="body" color={theme.colors.textSecondary}>
-            {isLoading
-              ? 'Reading cases from the station…'
-              : isError
-                ? 'Your station can’t be reached right now.'
-                : 'Pair with a station to see its cases.'}
+            {isLoading ? 'Reading cases from the station…' : 'Pair with a station to see its cases.'}
           </Text>
         </Card>
       ) : cases.length === 0 ? (

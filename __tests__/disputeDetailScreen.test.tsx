@@ -7,7 +7,9 @@
  * juror may rule, and the raiser or an onlooker is read-only. It also checks that
  * a verdict is a deliberate two-tap action, that the station's rejection of a
  * duplicate is surfaced as plain language, and that a terminal outcome closes the
- * actions off entirely.
+ * actions off entirely. What it says is held to the station's rules: withheld
+ * votes are never a zero, each side's words are shown only once checked, no
+ * juror is named, and a station of the older rules is not described by the newer.
  */
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
@@ -19,6 +21,8 @@ import type {DisputeDetail as DisputeDetailData} from '../src/network/StationCli
 import {RecordUnverifiedError, type VerifiedProposal} from '../src/wallet/verifiedRecord';
 import {asWriteError} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
+import {registerRrnCryptoFfi} from '../src/crypto/ffi';
+import {bytesToHex} from '../src/crypto/hex';
 
 const answered = (message: string, reason?: string) =>
   asWriteError(
@@ -33,10 +37,11 @@ const JUROR2 = 'rrn1juror2000000000000000000000000000000';
 
 const mockDispute: {
   data?: DisputeDetailData;
+  error: Error | null;
   isLoading: boolean;
   isError: boolean;
   refetch: jest.Mock;
-} = {isLoading: false, isError: false, refetch: jest.fn()};
+} = {error: null, isLoading: false, isError: false, refetch: jest.fn()};
 
 const mockRespondFn = jest.fn();
 const mockCastVerdictFn = jest.fn();
@@ -68,6 +73,27 @@ type Instance = ReactTestRenderer.ReactTestInstance;
 
 const TX_ID = 'bb'.repeat(32);
 
+/** What the core makes of each signed body; any other is refused. */
+const signed = new Map<string, {author: string; text: string}>();
+
+registerRrnCryptoFfi({
+  disputeStatementOpen: (body: Uint8Array) => {
+    const opened = signed.get(bytesToHex(body));
+    if (opened === undefined) {
+      throw new Error('BadSignature');
+    }
+    return {...opened, evidenceHash: undefined, signedAt: Math.floor(Date.now() / 1000) - 60};
+  },
+} as any);
+
+/** A statement the station serves, which opens as `author` writing `text`. */
+function statement(body: string, author: string, text: string) {
+  signed.set(body, {author, text});
+  return {body_hex: body, signer_hex: '11', signature_hex: '22'};
+}
+
+const GRIEVANCE = () => statement('a0', OTHER, 'goods never arrived');
+
 function detail(overrides: Partial<DisputeDetailData> = {}): DisputeDetailData {
   const now = Math.floor(Date.now() / 1000);
   return {
@@ -78,20 +104,40 @@ function detail(overrides: Partial<DisputeDetailData> = {}): DisputeDetailData {
     reason: 'goods never arrived',
     opened_at: now - 3600,
     window_ends_at: now + 3600,
-    tally: {uphold: 0, reject: 0, awaiting: 3, panel_size: 3},
+    tally: {uphold: 0, reject: 0, awaiting: 3, panel_size: 3, votes_hidden: true},
     resolution: 'pending',
     responses: [],
     panel: [],
     eligible_pool_size: 8,
+    statements: [GRIEVANCE()],
     ...overrides,
   };
 }
+
+/** The same dispute as a station of the older rules serves it. */
+function olderStation(overrides: Partial<DisputeDetailData> = {}): DisputeDetailData {
+  const data = detail({
+    tally: {uphold: 0, reject: 0, awaiting: 3, panel_size: 3},
+    ...overrides,
+  });
+  delete data.statements;
+  return data;
+}
+
+/** A tally the station shows once the jury has ruled. */
+const ruled = (uphold: number, reject: number) => ({
+  uphold,
+  reject,
+  awaiting: 3 - uphold - reject,
+  panel_size: 3,
+  votes_hidden: false,
+});
 
 function verifiedRequest(overrides: Partial<VerifiedProposal> = {}): VerifiedProposal {
   return {
     id: TX_ID,
     sender: OTHER,
-    receiver: JUROR2,
+    receiver: SELF,
     amountCenti: -2000,
     memo: 'Firewood delivery',
     effectiveTier: 1,
@@ -160,7 +206,9 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  signed.clear();
   mockDispute.data = detail();
+  mockDispute.error = null;
   mockDispute.isLoading = false;
   mockDispute.isError = false;
   mockDispute.refetch = jest.fn();
@@ -194,7 +242,7 @@ test('the counterparty (a party who did not raise it) is offered a response', as
   // SELF is the receiver; OTHER raised it — so SELF is the counterparty.
   const r = await renderDetail();
   expect(hasText(r, 'Respond to this dispute')).toBe(true);
-  expect(hasText(r, 'You’ve been drawn onto the jury')).toBe(false);
+  expect(hasText(r, 'You’ve been called to this jury')).toBe(false);
 });
 
 test('filing a response types, submits, and confirms', async () => {
@@ -232,7 +280,7 @@ test('a seated juror is offered a verdict — not a response', async () => {
     ],
   });
   const r = await renderDetail();
-  expect(hasText(r, 'You’ve been drawn onto the jury')).toBe(true);
+  expect(hasText(r, 'You’ve been called to this jury')).toBe(true);
   expect(hasText(r, 'Respond to this dispute')).toBe(false);
 });
 
@@ -249,8 +297,8 @@ test('casting a verdict takes two taps and records success', async () => {
   // Disabled until a ruling is picked.
   expect(pressableByLabel(r, 'Pick a verdict').onPress).toBeUndefined();
 
-  await press(pressableByLabel(r, 'Uphold').onPress);
-  await press(pressableByLabel(r, 'Cast “Uphold”').onPress);
+  await press(pressableByLabel(r, 'Cancel the payment').onPress);
+  await press(pressableByLabel(r, 'Cast “Cancel the payment”').onPress);
 
   expect(mockCastVerdictFn).toHaveBeenCalledWith(mockVerified.data, true);
   expect(hasText(r, 'Verdict cast')).toBe(true);
@@ -267,8 +315,8 @@ test('a duplicate verdict is surfaced in plain language', async () => {
     panel: [{juror: SELF, seated_at: 1, verdict: 'awaiting'}],
   });
   const r = await renderDetail();
-  await press(pressableByLabel(r, 'Reject').onPress);
-  await press(pressableByLabel(r, 'Cast “Reject”').onPress);
+  await press(pressableByLabel(r, 'Let the payment stand').onPress);
+  await press(pressableByLabel(r, 'Cast “Let the payment stand”').onPress);
   expect(hasText(r, 'You’ve already voted.')).toBe(true);
 });
 
@@ -277,7 +325,7 @@ test('the raiser is read-only — no response, no verdict', async () => {
   const r = await renderDetail();
   expect(hasText(r, 'Now with the jury')).toBe(true);
   expect(hasText(r, 'Respond to this dispute')).toBe(false);
-  expect(hasText(r, 'You’ve been drawn onto the jury')).toBe(false);
+  expect(hasText(r, 'You’ve been called to this jury')).toBe(false);
 });
 
 test('a terminal outcome closes the actions and shows the result', async () => {
@@ -292,8 +340,8 @@ test('a terminal outcome closes the actions and shows the result', async () => {
   });
   const r = await renderDetail();
   expect(hasText(r, 'This dispute has reached an outcome')).toBe(true);
-  expect(hasText(r, 'You’ve been drawn onto the jury')).toBe(false);
-  expect(hasText(r, 'Upheld')).toBe(true);
+  expect(hasText(r, 'You’ve been called to this jury')).toBe(false);
+  expect(hasText(r, 'Payment cancelled')).toBe(true);
 });
 
 test('a party can appeal a jury ruling in its appeal window', async () => {
@@ -313,9 +361,9 @@ test('a party can escalate when the jury pool is too small to seat a panel', asy
   mockOpenEscalationFn.mockResolvedValue({ok: true});
   mockDispute.data = detail({resolution: 'pending', eligible_pool_size: 1});
   const r = await renderDetail();
-  expect(hasText(r, 'The jury pool is too small')).toBe(true);
+  expect(hasText(r, 'Too few members for a jury')).toBe(true);
 
-  await press(pressableByLabel(r, 'Escalate to the community').onPress);
+  await press(pressableByLabel(r, 'Ask the community').onPress);
   expect(mockOpenEscalationFn).toHaveBeenCalledWith(TX_ID, 'cannot_seat');
 });
 
@@ -334,8 +382,8 @@ test('an eligible non-party member is offered an escalation ballot', async () =>
 
   // Two taps, like a juror verdict.
   expect(pressableByLabel(r, 'Pick a ballot').onPress).toBeUndefined();
-  await press(pressableByLabel(r, 'Uphold').onPress);
-  await press(pressableByLabel(r, 'Cast “Uphold”').onPress);
+  await press(pressableByLabel(r, 'Cancel the payment').onPress);
+  await press(pressableByLabel(r, 'Cast “Cancel the payment”').onPress);
 
   expect(mockCastBallotFn).toHaveBeenCalledWith(mockVerified.data, true);
   expect(hasText(r, 'Ballot cast')).toBe(true);
@@ -379,7 +427,7 @@ test('an appeal that overturns the jury reads as won', async () => {
   // Jury rejected (2–1); the community upheld the dispute — the appeal overturned it.
   mockDispute.data = detail({
     resolution: 'escalation_upheld',
-    panel: panel('reject', 'reject', 'uphold'),
+    tally: ruled(1, 2),
     escalation: escalation({reason: 'appeal', uphold: 3, reject: 1, quorum_met: true}),
   });
   const r = await renderDetail();
@@ -390,31 +438,208 @@ test('an appeal the community agrees with reads as lost', async () => {
   // Jury rejected; the community also rejected — the appeal did not change the ruling.
   mockDispute.data = detail({
     resolution: 'escalation_rejected',
-    panel: panel('reject', 'reject', 'uphold'),
+    tally: ruled(1, 2),
     escalation: escalation({reason: 'appeal', uphold: 1, reject: 3, quorum_met: true}),
   });
   const r = await renderDetail();
   expect(hasText(r, 'Appeal lost — the jury’s ruling stands')).toBe(true);
 });
 
-test('a lapsed appeal reads as lost', async () => {
+test('a lapsed vote says the payment stands', async () => {
   mockDispute.data = detail({
     resolution: 'escalation_lapsed',
-    panel: panel('uphold', 'uphold', 'reject'),
-    escalation: escalation({reason: 'appeal', uphold: 0, reject: 0, quorum_met: false}),
+    escalation: escalation({reason: 'cannot_seat', uphold: 1, reject: 0, quorum_met: false}),
   });
   const r = await renderDetail();
-  expect(hasText(r, 'Appeal lapsed — no community majority, the jury’s ruling gives way')).toBe(true);
+  expect(hasText(r, 'The vote didn’t cancel the payment')).toBe(true);
+  expect(hasText(r, 'gives way')).toBe(false);
 });
 
-test('an open escalation shows its live standing at a glance', async () => {
-  // SELF is a party, so recused — but the standing badge still shows the leaning.
+const appealUnderWay = (overrides: Partial<NonNullable<DisputeDetailData['escalation']>>) =>
+  detail({
+    resolution: 'escalation_pending',
+    tally: ruled(2, 1),
+    escalation: escalation({eligible: 20, ...overrides}),
+  });
+
+test('a vote under way says what it takes and what closing now would do', async () => {
+  // Three against three: a tie leaves the ruling that cancels.
+  mockDispute.data = appealUnderWay({uphold: 3, reject: 6, quorum_met: true});
+  let r = await renderDetail();
+  expect(hasText(r, 'at least 6 votes to let it stand')).toBe(true);
+  expect(hasText(r, 'If the vote closed now, the payment would stand.')).toBe(true);
+  act(() => r.unmount());
+
+  mockDispute.data = appealUnderWay({uphold: 6, reject: 6, quorum_met: true});
+  r = await renderDetail();
+  expect(hasText(r, 'If the vote closed now, the payment would be cancelled.')).toBe(true);
+  expect(hasText(r, 'Leaning')).toBe(false);
+  expect(hasText(r, 'Quorum')).toBe(false);
+  expect(hasText(r, 'Vote closes in')).toBe(true);
+  expect(hasText(r, 'The jury has until')).toBe(false);
+});
+
+test('a vote too small to change anything says so', async () => {
   mockDispute.data = detail({
     resolution: 'escalation_pending',
-    escalation: escalation({uphold: 3, reject: 1, quorum_met: true, approval_met: true}),
+    escalation: escalation({reason: 'cannot_seat', eligible: 1, uphold: 0, reject: 0}),
   });
   const r = await renderDetail();
-  expect(hasText(r, 'Leaning: uphold')).toBe(true);
+  expect(hasText(r, 'Too few members can vote to change anything.')).toBe(true);
+  expect(hasText(r, 'Too few members could be called to form a jury.')).toBe(true);
+  expect(hasText(r, 'Votes are hidden')).toBe(false);
+});
+
+test('a vote on a station of the older rules is counted, not judged', async () => {
+  mockDispute.data = olderStation({
+    resolution: 'escalation_pending',
+    escalation: escalation({uphold: 3, reject: 1, quorum_met: true}),
+  });
+  const r = await renderDetail();
+  expect(hasText(r, '3 to cancel · 1 to let it stand · 5 can vote')).toBe(true);
+  expect(hasText(r, 'If the vote closed now')).toBe(false);
+  expect(hasText(r, 'Leaning')).toBe(false);
+  expect(hasText(r, 'Quorum')).toBe(false);
+});
+
+test('withheld votes read as hidden, never as none', async () => {
+  mockDispute.data = detail({
+    sender: OTHER,
+    receiver: JUROR2,
+    tally: {uphold: 0, reject: 0, awaiting: 0, panel_size: 3, votes_hidden: true},
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'Votes are hidden until the jury has ruled.')).toBe(true);
+  expect(hasText(r, 'to cancel')).toBe(false);
+  expect(hasText(r, 'still to rule')).toBe(false);
+  expect(hasText(r, 'No jurors')).toBe(false);
+});
+
+test('no juror is named, even by a station that sends them all', async () => {
+  mockDispute.data = olderStation({
+    sender: OTHER,
+    receiver: JUROR2,
+    tally: {uphold: 1, reject: 0, awaiting: 2, panel_size: 3},
+    panel: [
+      {juror: SELF, seated_at: 1, verdict: 'awaiting'},
+      {juror: 'rrn1zzzzzzz00000000000000000000zzzzzzz', seated_at: 1, verdict: 'uphold'},
+    ],
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'zzzz')).toBe(false);
+  expect(hasText(r, 'You')).toBe(true);
+  expect(hasText(r, '1 to cancel the payment · 0 to let it stand · 2 still to rule')).toBe(true);
+});
+
+test('each side’s words are shown from the signed statements, quoted', async () => {
+  mockDispute.data = detail({
+    reason: 'what the station says',
+    responses: [{responder: SELF, statement: 'station says too', responded_at: 1}],
+    statements: [
+      statement('a1', OTHER, 'the crate\u202E never arrived'),
+      statement('b2', SELF, 'I left it on the porch'),
+    ],
+  });
+  const r = await renderDetail();
+  expect(hasText(r, '“\u2068the crate never arrived\u2069”')).toBe(true);
+  expect(hasText(r, '“\u2068I left it on the porch\u2069”')).toBe(true);
+  expect(hasText(r, 'The payee wrote')).toBe(true);
+  expect(hasText(r, 'You wrote')).toBe(true);
+  expect(hasText(r, 'station says')).toBe(false);
+});
+
+const NOT_CHECKED = 'This couldn’t be checked on this phone, so it isn’t shown.';
+
+test('a statement that fails the check is not shown as theirs', async () => {
+  const forged = {body_hex: 'ff', signer_hex: '11', signature_hex: '22'};
+  const byAStranger = statement('c3', JUROR2, 'a stranger’s words');
+  for (const served of [forged, byAStranger]) {
+    mockDispute.data = detail({reason: 'unchecked words', statements: [served]});
+    const r = await renderDetail();
+    expect(hasText(r, NOT_CHECKED)).toBe(true);
+    expect(hasText(r, 'unchecked words')).toBe(false);
+    expect(hasText(r, 'a stranger’s words')).toBe(false);
+    act(() => r.unmount());
+  }
+});
+
+test('no words are shown before the payment they are about is checked', async () => {
+  mockVerified = {data: undefined, isError: true, error: new RecordUnverifiedError('BadSignature')};
+  const r = await renderDetail();
+  expect(hasText(r, NOT_CHECKED)).toBe(true);
+  expect(hasText(r, 'goods never arrived')).toBe(false);
+});
+
+test('a station that sends no signed words has none shown as theirs', async () => {
+  mockDispute.data = olderStation({
+    reason: 'unsigned grievance',
+    responses: [{responder: SELF, statement: 'unsigned answer', responded_at: 1}],
+  });
+  const r = await renderDetail();
+  expect(hasText(r, NOT_CHECKED)).toBe(true);
+  expect(hasText(r, 'unsigned')).toBe(false);
+});
+
+test('the jury’s limit is not shown as the end of an appeal', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  const r = await renderDetail();
+  expect(hasText(r, 'closes in')).toBe(false);
+  expect(hasText(r, 'The jury has until')).toBe(false);
+  expect(hasText(r, 'You have two days from the ruling')).toBe(true);
+  expect(hasText(r, 'at least three of them (two where fewer than five members can vote)')).toBe(true);
+  expect(hasText(r, 'at least 30%')).toBe(true);
+  expect(hasText(r, 'The vote runs five days.')).toBe(true);
+});
+
+test('a station of the older rules is not described by the newer ones', async () => {
+  mockDispute.data = olderStation({resolution: 'awaiting_appeal'});
+  let r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(true);
+  expect(hasText(r, 'two days')).toBe(false);
+  expect(hasText(r, '30%')).toBe(false);
+  act(() => r.unmount());
+
+  mockDispute.data = olderStation({eligible_pool_size: 1});
+  r = await renderDetail();
+  expect(hasText(r, 'Ask the community')).toBe(true);
+  expect(hasText(r, 'at least two vote')).toBe(false);
+  act(() => r.unmount());
+
+  mockDispute.data = olderStation({resolution: 'upheld'});
+  r = await renderDetail();
+  expect(hasText(r, 'The payment will be cancelled.')).toBe(true);
+  expect(hasText(r, 'standing')).toBe(false);
+});
+
+test('asking the community says what it cannot do', async () => {
+  mockDispute.data = detail({eligible_pool_size: 1});
+  const r = await renderDetail();
+  expect(
+    hasText(r, 'It can’t cancel the payment unless at least two vote to.'),
+  ).toBe(true);
+  expect(hasText(r, 'Now with the jury')).toBe(false);
+});
+
+test('a cancelled payment names who may lose standing', async () => {
+  mockDispute.data = detail({resolution: 'upheld', tally: ruled(2, 0)});
+  const r = await renderDetail();
+  expect(
+    hasText(r, 'Whoever accepted the payment may lose some standing, unless they raised the dispute.'),
+  ).toBe(true);
+  expect(hasText(r, 'confirmer')).toBe(false);
+});
+
+test('a dispute the station will not show says so without claiming it is over', async () => {
+  mockDispute.data = undefined;
+  mockDispute.isError = true;
+  mockDispute.error = new StationClientError('method-error', 'no live dispute', -32602);
+  let r = await renderDetail();
+  expect(hasText(r, 'no open dispute for you')).toBe(true);
+  act(() => r.unmount());
+
+  mockDispute.error = new StationClientError('method-error', 'read-replica', -32010);
+  r = await renderDetail();
+  expect(hasText(r, 'This station only shows records, so it can’t show this.')).toBe(true);
 });
 
 const jurorDetail = () =>
@@ -437,6 +662,7 @@ const voterDetail = () =>
 test('a juror sees the verified amount before ruling', async () => {
   mockCastVerdictFn.mockResolvedValue({ok: true});
   mockDispute.data = jurorDetail();
+  mockVerified.data = verifiedRequest({receiver: JUROR2});
   const r = await renderDetail();
 
   expect(hasText(r, 'What this dispute is about')).toBe(true);
@@ -452,8 +678,8 @@ test('a juror sees the verified amount before ruling', async () => {
   expect(textOf(row('Payer'))).toContain('rrn1juror');
   expect(textOf(row('Payee'))).toContain('rrn1other');
 
-  await press(pressableByLabel(r, 'Reject').onPress);
-  await press(pressableByLabel(r, 'Cast “Reject”').onPress);
+  await press(pressableByLabel(r, 'Let the payment stand').onPress);
+  await press(pressableByLabel(r, 'Cast “Let the payment stand”').onPress);
   expect(mockCastVerdictFn).toHaveBeenCalledWith(mockVerified.data, false);
 });
 
@@ -477,7 +703,7 @@ test('no verdict or ballot without a verified record', async () => {
       const r = await renderDetail();
       expect(hasText(r, 'This couldn’t be checked')).toBe(true);
       expect(hasText(r, 'What this dispute is about')).toBe(false);
-      expect(pressableByLabel(r, 'Uphold').onPress).toBeUndefined();
+      expect(pressableByLabel(r, 'Cancel the payment').onPress).toBeUndefined();
       expect(pressableByLabel(r, 'Pick a verdict').onPress).toBeUndefined();
       expect(pressableByLabel(r, 'Pick a ballot').onPress).toBeUndefined();
       act(() => r.unmount());
@@ -492,8 +718,8 @@ test('while the record is being checked, a ruling cannot be cast', async () => {
   mockDispute.data = jurorDetail();
   const r = await renderDetail();
   expect(hasText(r, 'Checking the signed transaction')).toBe(true);
-  await press(pressableByLabel(r, 'Uphold').onPress);
-  expect(pressableByLabel(r, 'Cast “Uphold”').onPress).toBeUndefined();
+  await press(pressableByLabel(r, 'Cancel the payment').onPress);
+  expect(pressableByLabel(r, 'Cast “Cancel the payment”').onPress).toBeUndefined();
 });
 
 test('a response past 2,048 bytes is stopped at the field', async () => {

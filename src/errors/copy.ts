@@ -89,8 +89,9 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   'ledger.already_responded': 'You’ve already responded to this dispute.',
   'ledger.invalid_certificate_cap': 'general',
   'ledger.too_many_certificates': 'general',
-  'dispute.not_disputed': 'This dispute is no longer open.',
-  'dispute.not_seated': 'You don’t hold a seat on this panel.',
+  'dispute.not_disputed':
+    'There’s no open dispute here for you. It may be over, or your part in it may have ended.',
+  'dispute.not_seated': 'You haven’t been called to this case.',
   'dispute.window_closed': 'The time for this has passed.',
   'dispute.already_voted': 'You’ve already voted.',
   'dispute.not_escalatable': 'This dispute can’t be escalated right now.',
@@ -145,6 +146,8 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
 export const refusedSentence = (action: Action) =>
   `${COULD_NOT[action]} Your station refused it.`;
 
+export const READ_ONLY_LOAD_SENTENCE =
+  'This station only shows records, so it can’t show this. Connect to your community’s main station.';
 export const UNREACHABLE_SENTENCE =
   'Couldn’t reach your station. Connect to it and try again.';
 export const TOO_LARGE_SENTENCE =

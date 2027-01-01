@@ -1,8 +1,10 @@
 /**
  * One equivocation case (ADR-0025). The top card is the station-signed record
  * the phone fetched and opened through the core: who is accused, on what
- * basis, and the subject-signed evidence. Below it are the current round's
- * panel and window, read from the station's view.
+ * basis, and the subject-signed evidence. The station keeps that record from a
+ * member with no part in the case (ADR-0044 §4), and the card then says so and
+ * gives the station's word for who and why. Below it are this member's own
+ * seat and the round's window, read from the station's view.
  *
  * - **A seated juror whose ballot is awaited →** picks confirm or overturn,
  *   then casts it on a second tap. A ballot is final.
@@ -10,11 +12,12 @@
  *   new jury. Whether they may is the station's call.
  * - **The subject, or anyone else →** read-only.
  *
- * Both actions sign over the opened record's id, so they are offered only
- * once that record has opened. `round` comes from the view, and the station
- * refuses a ballot or re-seat in the wrong round.
+ * A ballot signs over the opened record's id, so it is offered only once that
+ * record has opened. A re-seat is also offered where the record is kept from
+ * the member. `round` comes from the view, and the station refuses a ballot or
+ * re-seat in the wrong round.
  */
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {UseQueryResult} from '@tanstack/react-query';
@@ -30,16 +33,22 @@ import {
   useReseatEquivocation,
   useVerifiedEquivocation,
 } from '../../ledger';
-import type {EquivocationCaseView} from '../../network/StationClient';
+import {
+  READ_REPLICA,
+  StationClientError,
+  type EquivocationCaseView,
+} from '../../network/StationClient';
 import type {MainStackScreenProps} from '../../navigation/types';
 import {FailureNotice} from '../../components/FailureNotice';
+import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {failureTitle} from '../../errors/copy';
-import type {Failure} from '../../errors/failure';
+import {isUnknownId, type Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import type {EquivocationDecision} from '../../wallet/dispute';
 import type {VerifiedEquivocation} from '../../wallet/verifiedRecord';
 import {
   BASIS_LABEL,
+  equivocationCopy as copy,
   evidenceKindLabel,
   RESOLUTION_BADGE,
   SEAT_BADGE,
@@ -53,6 +62,20 @@ export function EquivocationCase({route, navigation}: MainStackScreenProps<'Equi
   const view = useEquivocationCase(caseId);
   const verified = useVerifiedEquivocation(caseId);
   const ownAddress = useIdentity().data?.address;
+  // A station that withholds seats also withholds evidence (ADR-0044), and says
+  // of a record it withholds what it says of an unknown id.
+  const keptPrivate = view.data?.votes_hidden === true && isUnknownId(verified.error);
+
+  // A refusal stays cached. Ask again once a round seats this member.
+  const seated = view.data?.panel.some(s => s.juror === ownAddress) === true;
+  const round = view.data?.round;
+  const askedIn = useRef<number>(undefined);
+  useEffect(() => {
+    if (seated && keptPrivate && askedIn.current !== round) {
+      askedIn.current = round;
+      verified.refetch();
+    }
+  });
 
   return (
     <ScrollView
@@ -76,25 +99,36 @@ export function EquivocationCase({route, navigation}: MainStackScreenProps<'Equi
         </View>
       )}
 
-      <CaseRecord theme={theme} verified={verified} />
+      {keptPrivate ? (
+        <PrivateRecord theme={theme} view={view.data!} />
+      ) : (
+        <CaseRecord theme={theme} verified={verified} />
+      )}
 
-      {view.data === undefined ? (
+      {view.data === undefined && view.isError ? (
+        <LoadErrorCard
+          error={view.error}
+          recordNoun="case"
+          missing={copy.noCase}
+          offline={copy.offline}
+        />
+      ) : view.data === undefined ? (
         <Card>
           <Text variant="body" color={theme.colors.textSecondary}>
-            {view.isError
-              ? 'Your station can’t be reached, or no longer knows this case.'
-              : 'Reading the case from the station…'}
+            Reading the case from the station…
           </Text>
         </Card>
       ) : (
         <>
           <Panel theme={theme} view={view.data} ownAddress={ownAddress} />
-          {!verified.isError && (
+          {(!verified.isError || keptPrivate) && (
             <CaseAction
               key={view.data.round}
               theme={theme}
+              caseId={caseId}
               view={view.data}
               verified={verified.data}
+              keptPrivate={keptPrivate}
               ownAddress={ownAddress}
               onActed={() => view.refetch()}
             />
@@ -114,7 +148,11 @@ function CaseRecord({
   verified: UseQueryResult<VerifiedEquivocation>;
 }) {
   if (verified.isError) {
-    return <UnverifiedRecordBanner error={verified.error} />;
+    // A replica cannot tell who may see a case; the card below says so.
+    const {error} = verified;
+    return error instanceof StationClientError && error.code === READ_REPLICA ? null : (
+      <UnverifiedRecordBanner error={error} />
+    );
   }
   const v = verified.data;
   if (v === undefined) {
@@ -190,7 +228,37 @@ function CaseRecord({
   );
 }
 
-/** The current round's seated jury and, while it sits, its window. */
+/** What stands in for a record the station keeps from this member. */
+function PrivateRecord({theme, view}: {theme: Theme; view: EquivocationCaseView}) {
+  return (
+    <Card style={{gap: theme.spacing.sm}}>
+      <Text variant="label" color={theme.colors.text}>
+        {copy.private.heading}
+      </Text>
+      <Text variant="body" color={theme.colors.textSecondary}>
+        {copy.private.detail}
+      </Text>
+      <View style={styles.subject}>
+        <Text variant="caption" color={theme.colors.textMuted}>
+          {copy.accused}
+        </Text>
+        <Text variant="mono" color={theme.colors.text} selectable>
+          {view.subject}
+        </Text>
+      </View>
+      <View style={styles.metaRow}>
+        <Text variant="body" color={theme.colors.textSecondary}>
+          {copy.basis}
+        </Text>
+        <Text variant="body" color={theme.colors.text} style={styles.metaValue}>
+          {BASIS_LABEL[view.basis]}
+        </Text>
+      </View>
+    </Card>
+  );
+}
+
+/** This member's seat and, while the round sits, its window. */
 function Panel({
   theme,
   view,
@@ -200,27 +268,28 @@ function Panel({
   view: EquivocationCaseView;
   ownAddress: string | undefined;
 }) {
+  // A station of the older rules sends the whole jury. No other juror is named.
+  const seat = view.panel.find(s => s.juror === ownAddress);
   return (
     <>
       <Card style={{gap: theme.spacing.sm}}>
         <Text variant="label" color={theme.colors.text}>
           The jury
         </Text>
-        {view.panel.length === 0 ? (
-          <Text variant="body" color={theme.colors.textSecondary}>
-            No jurors seated this round.
-          </Text>
-        ) : (
-          view.panel.map(seat => (
-            <View key={seat.juror} style={styles.metaRow}>
-              <Text variant="mono" color={theme.colors.text}>
-                {seat.juror === ownAddress ? 'You' : shortAddress(seat.juror)}
-              </Text>
-              <Badge variant={SEAT_BADGE[seat.verdict].variant} size="sm">
-                {SEAT_BADGE[seat.verdict].label}
-              </Badge>
-            </View>
-          ))
+        <Text variant="body" color={theme.colors.textSecondary}>
+          {view.panel.length === 0 && view.votes_hidden !== true
+            ? copy.noJurors
+            : copy.othersNotShown}
+        </Text>
+        {seat !== undefined && (
+          <View style={styles.metaRow}>
+            <Text variant="body" color={theme.colors.text}>
+              You
+            </Text>
+            <Badge variant={SEAT_BADGE[seat.verdict].variant} size="sm">
+              {SEAT_BADGE[seat.verdict].label}
+            </Badge>
+          </View>
         )}
       </Card>
       {view.resolution === 'pending' && (
@@ -254,18 +323,23 @@ type Reseat = {step: 'idle'; failure?: Failure} | {step: 'sending'} | {step: 'se
 
 /**
  * The viewer's action, if any. `verified` is undefined while the record is
- * still being opened: the buttons show, disabled, until it has.
+ * still being opened, and where it is `keptPrivate`. A ballot waits for it; a
+ * re-seat does not wait for a record this member will never be shown.
  */
 function CaseAction({
   theme,
+  caseId,
   view,
   verified,
+  keptPrivate,
   ownAddress,
   onActed,
 }: {
   theme: Theme;
+  caseId: string;
   view: EquivocationCaseView;
   verified: VerifiedEquivocation | undefined;
+  keptPrivate: boolean;
   ownAddress: string | undefined;
   onActed: () => void;
 }) {
@@ -352,9 +426,9 @@ function CaseAction({
 
   const nextRound = view.next_reseat_round;
   if (view.resolution === 'lapsed' && nextRound !== null) {
-    const send = async (v: VerifiedEquivocation, round: number) => {
+    const send = async () => {
       setReseating({step: 'sending'});
-      const result = await reseat(v, round);
+      const result = await reseat(caseId, nextRound);
       if (result.ok) {
         setReseating({step: 'sent'});
         onActed();
@@ -376,13 +450,18 @@ function CaseAction({
           The penalty stands until a jury rules. Any established member other than
           the accused can ask for a new jury.
         </Text>
+        {keptPrivate && (
+          <Text variant="caption" color={theme.colors.textMuted}>
+            {copy.reseatUnseen}
+          </Text>
+        )}
         <Button
           variant="secondary"
           size="lg"
           fullWidth
           loading={reseating.step === 'sending'}
-          disabled={verified === undefined}
-          onPress={() => verified !== undefined && send(verified, nextRound)}>
+          disabled={verified === undefined && !keptPrivate}
+          onPress={send}>
           Seat a new jury
         </Button>
       </View>

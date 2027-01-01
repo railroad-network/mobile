@@ -57,8 +57,12 @@ over a record the phone has verified. The phone fetches the signed bytes, the
 Rust core recomputes the id and checks the author's signature, and the screen
 shows the decoded fields. Raising a dispute, responding to one and opening an
 escalation still commit to a transaction id whose meaning comes from the
-station's reply; for those three, a member trusts their station operator at
-signing time.
+station's reply, and so does asking for a new jury on an equivocation case whose
+evidence the station keeps from the member (ADR-0044); for those four, a member
+trusts their station operator at signing time. Each side's words in a dispute
+are shown only after the core has checked their signature and payment and their
+author is a party to it. Who raised the dispute, the jury's counts and the
+community's vote are the station's word.
 
 Which of two secure-store slots holds the wallet records whether the biometric
 lock is on, and a change of lock writes the other slot and reads it back

@@ -612,7 +612,7 @@ export function useSignFoundingCharter(): (
 
 /**
  * One dispute in full (T1.10.6) for the detail screen: the summary, both parties'
- * responses, and the seated jury with each juror's verdict. Keyed by the disputed
+ * responses, the jury's tally and this member's own seat. Keyed by the disputed
  * transaction id; fetched fresh so an action the member just took is reflected
  * when they return to it, and **polls** (every {@link DISPUTE_POLL_MS}) while it
  * is on screen so the panel and tally track the community acting in near-real
@@ -926,18 +926,20 @@ export function useCastEquivocationBallot(): (
 
 /**
  * Returns a function that asks the station to seat a new jury for a lapsed
- * equivocation case, signed over the verified record's id. `round` is the
- * view's `next_reseat_round`; the station refuses any other. Online-only.
+ * equivocation case, signed over `caseId`. `round` is the view's
+ * `next_reseat_round`; the station refuses any other. Online-only. Unlike a
+ * ballot it needs no opened record: a member the evidence is kept from may
+ * still ask (ADR-0044 §4).
  */
 export function useReseatEquivocation(): (
-  v: VerifiedEquivocation,
+  caseId: string,
   round: number,
 ) => Promise<WriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
   return useCallback(
-    async (v, round) => {
+    async (caseId, round) => {
       if (client === null || wallet === null) {
         return notSent('locked');
       }
@@ -945,9 +947,9 @@ export function useReseatEquivocation(): (
       const result = await writeOnce({
         signer: wallet.address,
         station: client.stationAddress,
-        target: ['reseat', v.id, round],
+        target: ['reseat', caseId, round],
         choice: [],
-        sign: () => createSignedEquivocationReseat(wallet, v.id, round, nowSecs()),
+        sign: () => createSignedEquivocationReseat(wallet, caseId, round, nowSecs()),
         submit: reseat =>
           client.submitEquivocationReseat(reseat.payloadBytes, reseat.signature),
       });

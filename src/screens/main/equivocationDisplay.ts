@@ -10,6 +10,21 @@ import type {
   EquivocationSeatVerdict,
 } from '../../network/StationClient';
 
+export const equivocationCopy = {
+  private: {
+    heading: 'The evidence is private',
+    detail:
+      'Only the accused, the members who were to be paid and the jurors called to this case can read it, so your phone hasn’t checked it. Who it names and on what basis are your station’s word.',
+  },
+  accused: 'Accused member',
+  basis: 'Basis',
+  reseatUnseen: 'You’d be asking for a new jury without having seen the evidence.',
+  othersNotShown: 'The other jurors and how they rule are not shown.',
+  noJurors: 'No jurors seated this round.',
+  noCase: {title: 'No such case', detail: 'Your station no longer knows this case.'},
+  offline: 'Your station can’t be reached right now.',
+};
+
 export const BASIS_LABEL: Record<EquivocationBasis, string> = {
   cert_overspend: 'Spent past a headroom certificate',
   cert_return: 'Spent past what a certificate return declared',

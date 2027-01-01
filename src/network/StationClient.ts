@@ -786,10 +786,10 @@ export class StationClient {
   }
 
   /**
-   * `dispute` — one disputed transaction in full (T1.10.6), for the detail
-   * screen: the summary fields plus every party response, the seated jury with
-   * each juror's verdict, and any open escalation. Throws a `method-error` when
-   * there is no live dispute for the id.
+   * `dispute` — one disputed transaction in full, as this member may read it
+   * (ADR-0044): the parties, a juror who was called and a voter while the vote
+   * is open. Throws a `method-error` when there is no live dispute for the id,
+   * and in the same words when the member has no part in it.
    */
   async dispute(txId: string): Promise<DisputeDetail> {
     const result = await this.call('dispute', {tx_id: txId});
@@ -1518,10 +1518,21 @@ export interface DisputeTallyView {
   awaiting: number;
   /** The panel size a majority is measured against (3 in Phase 1). */
   panel_size: number;
+  /** The three counts are withheld, sent as zeros: the jury has not ruled
+   * (ADR-0044). Absent from a station of the older rules. */
+  votes_hidden?: boolean;
 }
 
-/** One disputed transaction as a browse row (T1.10.6). */
-export interface DisputeSummary {
+/** A dispute or a response as its author signed it, for
+ * `disputeStatementOpen` to check. */
+export interface SignedStatement {
+  body_hex: string;
+  signer_hex: string;
+  signature_hex: string;
+}
+
+/** One disputed transaction in full: the summary, responses and jury. */
+export interface DisputeDetail {
   /** The disputed transaction's content address, hex. */
   tx_id: string;
   /** The transaction's sender `rrn1…` address. */
@@ -1536,12 +1547,25 @@ export interface DisputeSummary {
   evidence_hash?: string;
   /** Unix seconds the dispute was opened — the start of its window. */
   opened_at: number;
-  /** Unix seconds the resolution window closes; past it an unresolved dispute lapses. */
+  /** Unix seconds the jury's window closes. An appeal and a vote can run past
+   * it (ADR-0045). */
   window_ends_at: number;
   /** The seated jury's counts so far. */
   tally: DisputeTallyView;
   /** The outcome a resolve pass would enact right now. */
   resolution: StationDisputeResolution;
+  /** The responses each party filed, in the order they were made. */
+  responses: DisputeResponseView[];
+  /** The reader's own seat, if any. A station of the older rules sends the
+   * whole jury. */
+  panel: PanelSeatView[];
+  /** How many members were eligible for the draw (the pool the jury was seated from). */
+  eligible_pool_size: number;
+  /** The escalation to the electorate, if a party has opened one. */
+  escalation?: EscalationView;
+  /** The signed dispute, then the signed responses in the order they were
+   * made. Absent from a station of the older rules. */
+  statements?: SignedStatement[];
 }
 
 /** A party's filed response to a dispute (T1.10.6). */
@@ -1591,18 +1615,6 @@ export interface EscalationView {
   approval_met: boolean;
 }
 
-/** One disputed transaction in full (T1.10.6) — the summary plus responses and jury. */
-export interface DisputeDetail extends DisputeSummary {
-  /** The responses each party filed, in the order they were made. */
-  responses: DisputeResponseView[];
-  /** The jury as seated right now, each juror with their verdict if cast. */
-  panel: PanelSeatView[];
-  /** How many members were eligible for the draw (the pool the jury was seated from). */
-  eligible_pool_size: number;
-  /** The escalation to the electorate, if a party has opened one. */
-  escalation?: EscalationView;
-}
-
 /** What proved an equivocation (ADR-0021 §5), as the station and the core spell it. */
 export type EquivocationBasis = 'cert_overspend' | 'cert_return' | 'outbox_fork';
 
@@ -1629,7 +1641,8 @@ export interface EquivocationSeatView {
  * One equivocation case as the station renders it. The phone signs over
  * nothing here but `round` / `next_reseat_round`, which the station's gate
  * checks again; the case's subject, basis and evidence are read from the
- * signed record instead.
+ * signed record instead, unless the station keeps that record from this
+ * member.
  */
 export interface EquivocationCaseView {
   /** The case handle: the opening record's id, hex. */
@@ -1649,13 +1662,17 @@ export interface EquivocationCaseView {
   round_opened_at: number;
   /** Unix seconds the current round's window closes. */
   round_closes_at: number;
-  /** The current round's seated jury. */
+  /** The reader's own seat, if any. A station of the older rules sends the
+   * whole jury. */
   panel: EquivocationSeatView[];
   /** How many members were eligible for the current round's draw. */
   eligible_pool_size: number;
   resolution: EquivocationResolution;
   /** The round a re-seat must name while the case is lapsed, else `null`. */
   next_reseat_round: number | null;
+  /** The other seats are withheld from `panel`, before and after the jury has
+   * ruled (ADR-0044). Absent from a station of the older rules. */
+  votes_hidden?: boolean;
 }
 
 /** A marketplace surface tag (T1.7.0): which of the three catalogues a listing sits in. */

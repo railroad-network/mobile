@@ -10,6 +10,7 @@ import {
   mayHaveSentence,
   noAnswerSentence,
   OTHER_STATION_SENTENCE,
+  READ_ONLY_LOAD_SENTENCE,
   recordSentence,
   refusalSentence,
   refusedSentence,
@@ -71,6 +72,10 @@ function channelSentence(cause: ChannelCause, action: Action): string {
 function causeSentence(cause: Cause, action: Action): string {
   switch (cause.from) {
     case 'station':
+      // The station's read-only sentence is worded for something sent.
+      if (action === 'load' && cause.code === READ_REPLICA) {
+        return READ_ONLY_LOAD_SENTENCE;
+      }
       return (
         reasonSentence(cause) ??
         numberSentence(cause.code) ??
