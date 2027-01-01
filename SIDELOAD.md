@@ -175,5 +175,6 @@ above.
 
 A member who did install a file the thief made has an identity key that someone
 else may hold. Do not recover that identity. The operator unpairs it and retires
-it with `station enroll <address> --retire-key`, and the member creates a new
-wallet. The station's guide covers this in section 4.3, "The disaster table".
+it with `station enroll <address> --retire-key`. The member uninstalls that app,
+installs the file signed with the new app signing key, and only then creates a
+new wallet. The station's guide covers this in section 4.3, "The disaster table".

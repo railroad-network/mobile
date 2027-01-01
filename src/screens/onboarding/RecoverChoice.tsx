@@ -36,7 +36,6 @@ export function RecoverChoice({
   const theme = useTheme();
   const {replacing, setRecoveredWallet} = useOnboarding();
   const [answer, setAnswer] = useState<'nobody' | 'somebody'>();
-  // A wallet restored from the lock screen is on the phone in the member's hand.
   const shown =
     replacing || answer === 'nobody' ? 'ways' : answer === undefined ? 'question' : 'advice';
 
