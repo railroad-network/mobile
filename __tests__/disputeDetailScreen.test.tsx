@@ -52,7 +52,11 @@ let mockVerified: {data?: VerifiedProposal; isError: boolean; error: unknown} = 
   isError: false,
   error: null,
 };
-let mockCases: {data?: {cards: CaseCard[]; more: number}; isError: boolean};
+let mockCases: {
+  data?: {cards: CaseCard[]; more: number};
+  error?: Error;
+  isError: boolean;
+};
 const mockRefreshCases = jest.fn();
 
 jest.mock('../src/ledger', () => ({
@@ -1084,6 +1088,18 @@ test('no appeal is offered before the cases are first read', async () => {
   expect(hasText(r, 'Appeal to the community')).toBe(false);
 });
 
+test('only a station that lists no cases leaves the appeal to the screen', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: true, error: new StationClientError('unreachable', 'timeout')};
+  let r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+  act(() => r.unmount());
+
+  mockCases = {isError: true, error: new StationClientError('method-error', 'no', -32601)};
+  r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(true);
+});
+
 test('a later failed read of the cases does not bring back an appeal not asked for', async () => {
   mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
   mockCases = {isError: true, data: {cards: [ruledCard(null)], more: 0}};
@@ -1092,16 +1108,24 @@ test('a later failed read of the cases does not bring back an appeal not asked f
 });
 
 test('an answer asked for during a vote is for the community, not a jury', async () => {
-  mockRespondFn.mockResolvedValue({ok: true});
-  mockDispute.data = detail({
-    resolution: 'escalation_pending',
+  const voting = {
+    resolution: 'escalation_pending' as const,
     escalation: escalation({reason: 'cannot_seat'}),
+  };
+  mockDispute.data = detail(voting);
+  mockRespondFn.mockImplementation(async () => {
+    mockDispute.data = detail({
+      ...voting,
+      responses: [{responder: SELF, statement: 'it was on the porch', responded_at: 1}],
+    });
+    return {ok: true};
   });
   const r = await renderDetail();
   expect(hasText(r, 'Give the community your side.')).toBe(true);
 
   await type(r, 'it was on the porch');
   await press(pressableByLabel(r, 'File response').onPress);
+  await act(async () => r.update(element()));
 
   expect(hasText(r, 'on the record for the voters to read')).toBe(true);
   expect(hasText(r, 'for the jury to weigh')).toBe(false);

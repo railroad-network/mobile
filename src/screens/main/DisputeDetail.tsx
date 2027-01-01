@@ -48,6 +48,7 @@ import {
 } from '../../ledger';
 import type {VerifiedProposal} from '../../wallet/verifiedRecord';
 import {ruleByLine} from './caseCopy';
+import {predatesCases} from './CaseList';
 import {openSides, Statements} from './DisputeStatements';
 import {RespondForm} from './RespondForm';
 import {RulingForm} from './RulingForm';
@@ -173,7 +174,7 @@ function DisputeBody({
   // A station that lists no cases leaves the offer to this screen.
   const appealAsked =
     known === undefined
-      ? cases.data !== undefined || cases.isError
+      ? cases.data !== undefined || predatesCases(cases.error)
       : known.your_move === 'appeal';
   const appealNotAsked =
     isParty && known?.stage === 'ruled' && known.your_move !== 'appeal';
@@ -265,8 +266,12 @@ function DisputeBody({
                   still wanted. */}
               {dispute.escalation.reason === 'cannot_seat' &&
                 isCounterparty &&
-                !hasResponded &&
-                !terminal && (
+                !terminal &&
+                (hasResponded ? (
+                  <Banner variant="success" title={copy.filed.heading}>
+                    {copy.filedForVoters}
+                  </Banner>
+                ) : (
                   <RespondForm
                     forVoters
                     theme={theme}
@@ -275,7 +280,7 @@ function DisputeBody({
                     onDraft={setDraft}
                     onActed={onActed}
                   />
-                )}
+                ))}
             </>
           ) : (
             <DisputeAction
