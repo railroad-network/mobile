@@ -16,6 +16,15 @@ import {ThemeProvider} from '../src/theme';
 import {GovProposalDetail} from '../src/screens/main/GovProposalDetail';
 import type {StationProposalDetail} from '../src/network/StationClient';
 import {RecordUnverifiedError, type VerifiedGovProposal} from '../src/wallet/verifiedRecord';
+import {asWriteError} from '../src/ledger/useLedger';
+import {StationClientError} from '../src/network/StationClient';
+
+const answered = (message: string, reason?: string) =>
+  asWriteError(
+    Object.assign(new StationClientError('method-error', message, -32602), {writeAttempted: true, reason}),
+  );
+
+jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 
 const mockProposal: {
   data?: StationProposalDetail;
@@ -220,11 +229,9 @@ test('casting a vote takes two taps and records success', async () => {
 });
 
 test('a duplicate vote is surfaced in plain language', async () => {
-  mockCastVoteFn.mockResolvedValue({
-    ok: false,
-    error: 'rejected',
-    message: 'voter has already voted on this proposal',
-  });
+  mockCastVoteFn.mockResolvedValue(
+    answered('rrn1me has already voted on proposal ab', 'governance.vote.already_voted'),
+  );
   const r = await renderDetail();
   await press(pressableByLabel(r, 'No').onPress);
   await press(pressableByLabel(r, 'Cast “No”').onPress);

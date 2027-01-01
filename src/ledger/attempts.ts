@@ -3,14 +3,16 @@
  * back. The signed bytes are kept so that pressing again presents the same
  * record, which the station admits at most once.
  */
+import {paymentHeldBack, recordFailure, type Failure} from '../errors/failure';
 import {StationClientError, type StationClient} from '../network/StationClient';
+import {turnedAway} from '../network/stationHttp';
 import {createConfirmation} from '../wallet/confirmation';
 import {createSendProposal} from '../wallet/proposal';
 import {confirmRefusal, RecordUnverifiedError, type VerifiedProposal} from '../wallet/verifiedRecord';
 import type {Wallet} from '../wallet/Wallet';
-import {formatCommons, shortAddress} from './format';
+import {shortAddress} from './format';
 import type {Transaction} from './types';
-import type {WriteErrorKind, WriteResult} from './useLedger';
+import type {WriteResult} from './useLedger';
 
 /** How long, in seconds, a freshly-sent proposal stays valid before auto-cancel. */
 const PROPOSAL_EXPIRY_SECS = 24 * 3600;
@@ -45,7 +47,7 @@ export interface PaymentHandle {
 
 export type PayResult =
   | {ok: true; id: string; repeat: boolean}
-  | {ok: false; error: WriteErrorKind; message: string; unanswered?: PaymentHandle};
+  | {ok: false; failure: Failure; unanswered?: PaymentHandle};
 
 const unansweredByStation = new Map<string, Payment>();
 const unansweredByProposal = new Map<string, Confirmation>();
@@ -55,30 +57,8 @@ const sendingByStation = new Map<string, {requestKey: string; result: Promise<Pa
 
 type Answer =
   | {kind: 'held'}
-  | {kind: 'refused'; message: string}
-  | {kind: 'no-answer'; reason?: string};
-
-/**
- * Whether the station turned the request away before acting on it, as it does
- * with a 4xx. Not so for a replay: that is also its answer to a request the
- * transport sent twice, and a 401 that does not say why may be one. A busy
- * status (429, 503) can follow a write.
- */
-function turnedAway(e: unknown): e is StationClientError {
-  if (!(e instanceof StationClientError) || e.status === undefined) {
-    return false;
-  }
-  if (e.status === 401 && !e.refusal) {
-    return false;
-  }
-  return e.status >= 400 && e.status < 500 && e.refusal !== 'busy' && e.refusal !== 'replayed';
-}
-
-/** The app's words for why the station did not settle it, where it has some. */
-function reasonFrom(e: unknown): string | undefined {
-  const known = e instanceof StationClientError && (e.refusal === 'busy' || turnedAway(e));
-  return known ? e.message : undefined;
-}
+  | {kind: 'refused'; error: unknown}
+  | {kind: 'no-answer'; error: unknown};
 
 /**
  * Submits `record`. Throws only when the station turned away a record it cannot
@@ -96,20 +76,20 @@ async function present(
     return {kind: 'held'};
   } catch (e) {
     if (!(e instanceof StationClientError && e.kind === 'method-error')) {
-      if (!turnedAway(e)) {
-        return {kind: 'no-answer', reason: reasonFrom(e)};
-      }
-      if (sentBefore) {
-        return {kind: 'no-answer', reason: e.message};
+      if (
+        !(e instanceof StationClientError && turnedAway(e.status, e.refusal)) ||
+        sentBefore
+      ) {
+        return {kind: 'no-answer', error: e};
       }
       record.unanswered = false;
       throw e;
     }
     // A record the station already holds is also answered with an error.
     try {
-      return (await holds()) ? {kind: 'held'} : {kind: 'refused', message: e.message};
+      return (await holds()) ? {kind: 'held'} : {kind: 'refused', error: e};
     } catch (lookup) {
-      return {kind: 'no-answer', reason: reasonFrom(lookup)};
+      return {kind: 'no-answer', error: lookup};
     }
   }
 }
@@ -161,9 +141,7 @@ export function payOnce(
   if (checking !== undefined && checking.stationAddress !== key) {
     return Promise.resolve({
       ok: false,
-      error: 'other-station',
-      message:
-        'That payment went to your other station and may still go through there. Press again only to send one through this station too.',
+      failure: paymentHeldBack({outcome: 'other-station'}),
     });
   }
   // A second press while the first is in flight must not sign a second record.
@@ -173,8 +151,7 @@ export function payOnce(
       ? sending.result
       : Promise.resolve({
           ok: false,
-          error: 'busy',
-          message: 'Another payment is still being sent. Try again once it has finished.',
+          failure: paymentHeldBack({outcome: 'still-sending'}),
           unanswered: checking,
         });
   }
@@ -205,15 +182,7 @@ async function settleAndSubmit(
       if (!payment.unanswered) {
         throw e;
       }
-      const reason = reasonFrom(e);
-      return {
-        ok: false,
-        error: 'earlier-no-answer',
-        message:
-          reason === undefined
-            ? 'Your earlier payment may still go through. Your station didn’t answer about it, so this one was not sent.'
-            : `${reason} Your earlier payment may still go through, so this one was not sent.`,
-      };
+      return {ok: false, failure: recordFailure('earlier-unknown', e)};
     }
     unansweredByStation.delete(key);
     if (held) {
@@ -222,10 +191,11 @@ async function settleAndSubmit(
       const {amountCenti: earlier, counterparty} = payment.row;
       return {
         ok: false,
-        error: 'earlier-payment',
-        message: `Your earlier ${earlier > 0 ? 'request' : 'payment'} of ${formatCommons(
-          Math.abs(earlier),
-        )} to ${counterparty} did reach your station. This one was not sent. Send it again if you still mean to.`,
+        failure: paymentHeldBack({
+          outcome: 'earlier-payment',
+          amountCenti: earlier,
+          counterparty,
+        }),
       };
     }
     payment = undefined;
@@ -273,17 +243,13 @@ async function settleAndSubmit(
   if (answer.kind === 'no-answer') {
     return {
       ok: false,
-      error: 'no-answer',
-      message:
-        answer.reason === undefined
-          ? 'Your station didn’t answer, so this may have gone through. Checking again can’t send it twice.'
-          : `${answer.reason} This may already have gone through.`,
+      failure: recordFailure('unknown', answer.error),
       unanswered: {stationAddress: key, id: row.id},
     };
   }
   unansweredByStation.delete(key);
   if (answer.kind === 'refused') {
-    return {ok: false, error: 'refused', message: answer.message};
+    return {ok: false, failure: recordFailure('refused', answer.error)};
   }
   arrived.add(row.id);
   await onHeld(row);
@@ -322,20 +288,40 @@ export async function confirmOnce(
     throw e;
   });
   if (answer.kind === 'no-answer') {
-    return {
-      ok: false,
-      error: 'no-answer',
-      message:
-        answer.reason === undefined
-          ? 'Your station didn’t answer, so your confirmation may have gone through. Checking again can’t confirm it twice.'
-          : `${answer.reason} Your confirmation may already have gone through.`,
-    };
+    return {ok: false, failure: recordFailure('unknown', answer.error)};
   }
   unansweredByProposal.delete(v.id);
   if (answer.kind === 'refused') {
-    return {ok: false, error: 'refused', message: answer.message};
+    return {ok: false, failure: recordFailure('refused', answer.error)};
   }
   return {ok: true, confirmedAt};
+}
+
+/**
+ * Writes signed anew on every try, so that a second one that gets through is a
+ * second record. Each is keyed by what it would make.
+ */
+const inDoubt = new Set<string>();
+
+/**
+ * What to report for a try at `what`. Once a try may have landed, a later one
+ * that fails says nothing about it: it keeps its own reason and says that the
+ * earlier one may have gone through, until one succeeds.
+ */
+export function keepingDoubt<T>(what: readonly unknown[], result: WriteResult<T>): WriteResult<T> {
+  const key = JSON.stringify(what);
+  if (result.ok) {
+    inDoubt.delete(key);
+    return result;
+  }
+  const {failure} = result;
+  if (failure.outcome === 'unknown') {
+    inDoubt.add(key);
+    return result;
+  }
+  return inDoubt.has(key) && 'cause' in failure
+    ? {ok: false, failure: {...failure, outcome: 'earlier-unknown'}}
+    : result;
 }
 
 export function hasUnansweredPayment(): boolean {
@@ -351,4 +337,5 @@ export function clearAttempts(): void {
   unansweredByProposal.clear();
   arrived.clear();
   sendingByStation.clear();
+  inDoubt.clear();
 }

@@ -1,0 +1,290 @@
+import {formatCommons} from '../ledger/format';
+import type {StationRefusal} from '../network/stationHttp';
+import type {RecordUnverifiedReason} from '../wallet/verifiedRecord';
+import type {Outcome} from './failure';
+import type {STATION_REASONS} from './stationReasons';
+
+export const COULD_NOT = {
+  pay: 'Couldn’t send.',
+  confirm: 'Couldn’t confirm.',
+  vouch: 'Couldn’t vouch.',
+  'raise-dispute': 'Couldn’t raise the dispute.',
+  respond: 'Couldn’t file your response.',
+  verdict: 'Couldn’t cast your verdict.',
+  escalate: 'Couldn’t escalate.',
+  'community-ballot': 'Couldn’t cast your ballot.',
+  'case-ballot': 'Couldn’t cast your ballot.',
+  reseat: 'Couldn’t ask for a new jury.',
+  cosign: 'Couldn’t co-sign.',
+  vote: 'Couldn’t vote.',
+  'sign-charter': 'Couldn’t sign the charter.',
+  'publish-listing': 'Couldn’t publish the listing.',
+  'edit-listing': 'Couldn’t save your changes.',
+  'close-listing': 'Couldn’t close the listing.',
+  inquire: 'Couldn’t send your inquiry.',
+  message: 'Couldn’t send your message.',
+  accept: 'Couldn’t accept.',
+  decline: 'Couldn’t decline.',
+  'create-contract': 'Couldn’t set up the contract.',
+  'end-contract': 'Couldn’t end the contract.',
+} as const;
+
+export type Action = keyof typeof COULD_NOT;
+
+export type ReasonCode = (typeof STATION_REASONS)['reasons'][number]['reason'];
+
+type Params = Readonly<Record<string, unknown>>;
+
+type Sentence = string | ((params: Params) => string | undefined);
+
+function commons(params: Params, name: string): string | undefined {
+  const centi = params[name];
+  return Number.isSafeInteger(centi)
+    ? formatCommons(centi as number)
+    : undefined;
+}
+
+export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
+  'station.internal': 'Your station had a problem. Tell whoever runs it.',
+  'station.read_only':
+    'This station only shows records. Connect to your community’s main station to send this.',
+  'station.listing_not_on_offer': 'This listing is no longer on offer.',
+  'station.confirmation_needs_standing':
+    'Confirming a payment this large needs Member standing. Build your standing first.',
+  'station.charter_already_published':
+    'The charter already has enough signatures.',
+  'ledger.bad_nonce': 'This arrived out of order. Try again.',
+  'ledger.expired':
+    'This request has expired. Ask the sender to make it again.',
+  'ledger.tier_not_supported': 'This amount is too large for one payment.',
+  'ledger.debt_floor_exceeded': params => {
+    const projected = commons(params, 'projected_centi');
+    const floor = commons(params, 'floor_centi');
+    return projected === undefined || floor === undefined
+      ? undefined
+      : `This would take your balance to ${projected}, below the lowest allowed, ${floor}.`;
+  },
+  'ledger.not_enrolled':
+    'You’re not enrolled in this community, so you can only spend what you hold. Ask whoever runs your station.',
+  'ledger.already_confirmed': 'You’ve already confirmed this.',
+  'ledger.no_longer_open':
+    'This payment can’t be confirmed any more. It was settled, cancelled or disputed.',
+  'ledger.not_confirmed': 'This payment can’t be disputed now.',
+  'ledger.not_disputed': 'This dispute is no longer open.',
+  'ledger.dispute_window_closed':
+    'The time to dispute this payment has passed.',
+  'ledger.dispute_reason_too_long':
+    'Your text is too long. Shorten it and send it again.',
+  'ledger.already_responded': 'You’ve already responded to this dispute.',
+  'ledger.invalid_certificate_cap': 'general',
+  'ledger.too_many_certificates': 'general',
+  'dispute.not_disputed': 'This dispute is no longer open.',
+  'dispute.not_seated': 'You don’t hold a seat on this panel.',
+  'dispute.window_closed': 'The time for this has passed.',
+  'dispute.already_voted': 'You’ve already voted.',
+  'dispute.not_escalatable': 'This dispute can’t be escalated right now.',
+  'dispute.already_escalated':
+    'This dispute has already gone to the community.',
+  'dispute.voter_not_established':
+    'Only members who were established when this went to the community can vote.',
+  'dispute.not_reseatable': 'This case can’t get a new jury right now.',
+  'dispute.subject_cannot_reseat':
+    'You can’t ask for a new jury on your own case.',
+  'dispute.requester_not_established':
+    'Only established members can ask for a new jury.',
+  'marketplace.search_text_too_long':
+    'Your search is too long. Use fewer words.',
+  'marketplace.listing.title_too_long': 'The title is too long. Shorten it.',
+  'marketplace.listing.description_too_long':
+    'The description is too long. Shorten it.',
+  'marketplace.lifecycle.already_closed': 'This listing is already closed.',
+  'marketplace.inquiry.message_too_long':
+    'Your message is too long. Shorten it.',
+  'marketplace.inquiry.already_closed': 'This conversation is already closed.',
+  'marketplace.inquiry.agreed_not_buyers_offer':
+    'The buyer’s offer has changed. Check it and try again.',
+  'marketplace.contract.amount_out_of_range': params => {
+    const max = commons(params, 'max_centi');
+    return max === undefined
+      ? undefined
+      : `A recurring service can charge at most ${max} each time. Agree a lower price.`;
+  },
+  'marketplace.contract.already_contracted':
+    'This agreement already has a contract.',
+  'marketplace.contract.already_terminated': 'This contract is already ending.',
+  'governance.proposal.window_closed':
+    'Co-signing on this proposal has closed.',
+  'governance.proposal.cosigner_not_established':
+    'Only members who were established when this proposal opened can co-sign.',
+  'governance.proposal.already_cosigned':
+    'You’ve already co-signed this proposal.',
+  'governance.vote.outside_voting_window':
+    'Voting on this proposal has closed.',
+  'governance.vote.voter_not_established':
+    'Only members who were established when the voter list for this proposal was fixed can vote.',
+  'governance.vote.already_voted': 'You’ve already voted on this proposal.',
+  'governance.charter.non_founder_signer':
+    'Only the declared founders can sign this charter.',
+  'governance.charter.bad_signature':
+    'The charter you signed doesn’t match the station’s. Open it again and sign.',
+  'governance.charter.already_signed': 'You’ve already signed this charter.',
+};
+
+export const refusedSentence = (action: Action) =>
+  `${COULD_NOT[action]} Your station refused it.`;
+
+export const UNREACHABLE_SENTENCE =
+  'Couldn’t reach your station. Connect to it and try again.';
+export const TOO_LARGE_SENTENCE =
+  'The station’s reply was too large for this phone to accept.';
+
+export function refusalSentence(
+  status: number,
+  refusal: StationRefusal | null,
+): string {
+  const notAccepted = 'The station didn’t accept this request. Try again.';
+  switch (refusal) {
+    case 'clock-skew':
+      return 'This phone’s clock and the station’s are more than five minutes apart. Check the date and time on this phone, then try again.';
+    case 'not-paired':
+      return 'The station didn’t recognise this phone. If it keeps happening, ask the station’s operator whether this phone is still paired.';
+    case 'app-outdated':
+      return 'This app is too old for this station. Ask the station’s operator for the newer version.';
+    case 'busy':
+      return 'The station is busy or restarting. Try again in a moment.';
+    case 'replayed':
+    case 'no-session':
+      return notAccepted;
+    case null:
+      return status === 401
+        ? notAccepted
+        : `The station refused the request (code ${status}).`;
+  }
+}
+
+export const BUSY_SENTENCE = 'The station is busy or restarting.';
+
+export const untrustedReplySentence = (action: Action) =>
+  `${COULD_NOT[action]} Your station’s reply couldn’t be checked. Try again.`;
+
+export type AppProblem =
+  | 'locked'
+  | 'no-answer'
+  | 'own-address'
+  | 'station-too-old'
+  | 'charter-changed'
+  | 'charter-mismatch'
+  | 'unexpected';
+
+export function appSentence(problem: AppProblem, action: Action): string {
+  switch (problem) {
+    case 'locked':
+      return 'Unlock your wallet and pair a station.';
+    case 'own-address':
+      return action === 'vouch'
+        ? 'That’s your own address — you can’t vouch for yourself.'
+        : 'That’s your own address — you can’t pay yourself.';
+    case 'station-too-old':
+      return action === 'vouch'
+        ? 'Your station is too old to accept vouches — update it first.'
+        : 'Your station is too old to accept listings — update it first.';
+    case 'charter-changed':
+      return 'The charter changed on the station — read the new version before signing.';
+    case 'charter-mismatch':
+      return 'The charter on your device didn’t match the station’s. It may have changed — reopen this screen and try again.';
+    case 'no-answer':
+    case 'unexpected':
+      return `${COULD_NOT[action]} Something went wrong on this phone.`;
+  }
+}
+
+export function recordSentence(
+  problem: RecordUnverifiedReason | undefined,
+): string {
+  switch (problem) {
+    case 'not-addressed-to-you':
+      return 'This proposal is addressed to someone else, so the app won’t confirm it.';
+    case 'expired':
+      return 'This proposal has expired, so the app won’t confirm it.';
+    default:
+      return 'Your station didn’t send a signed copy that matches what it’s asking you to sign, so the app won’t sign it. Ask your operator to update the station.';
+  }
+}
+
+export function noAnswerSentence(action: Action): string {
+  switch (action) {
+    case 'pay':
+      return 'Your station didn’t confirm this, so it may have gone through. Checking again can’t send it twice.';
+    case 'confirm':
+      return 'Your station didn’t confirm this, so your confirmation may have gone through. Checking again can’t confirm it twice.';
+    default:
+      return 'Your station didn’t confirm this, so it may have gone through. Check before you try again.';
+  }
+}
+
+export function mayHaveSentence(action: Action): string {
+  switch (action) {
+    case 'pay':
+      return 'This may already have gone through.';
+    case 'confirm':
+      return 'Your confirmation may already have gone through.';
+    default:
+      return 'This may already have gone through. Check before you try again.';
+  }
+}
+
+export const EARLIER_UNANSWERED_SENTENCE =
+  'Your earlier payment may still go through. Your station didn’t confirm it, so this one was not sent.';
+export const EARLIER_MAY_GO_THROUGH =
+  'Your earlier payment may still go through';
+/** Follows the reason a try failed, when one before it was never answered. */
+export const EARLIER_TRY_SENTENCE =
+  'Your earlier try may have gone through, so check for it first.';
+export const OTHER_STATION_SENTENCE =
+  'That payment went to your other station and may still go through there. Press again only to send one through this station too.';
+export const STILL_SENDING_SENTENCE =
+  'Another payment is still being sent. Try again once it has finished.';
+
+export function earlierPaymentSentence(
+  amountCenti: number,
+  counterparty: string,
+): string {
+  const what = amountCenti > 0 ? 'request' : 'payment';
+  const amount = formatCommons(Math.abs(amountCenti));
+  return `Your earlier ${what} of ${amount} to ${counterparty} did reach your station. This one was not sent. Send it again if you still mean to.`;
+}
+
+const PAYMENT_TITLES: Record<Outcome, string> = {
+  'not-sent': 'Payment not sent',
+  refused: 'Payment refused',
+  unknown: 'This may have gone through',
+  'earlier-unknown': 'Your earlier payment may go through',
+  'earlier-payment': 'Your earlier payment went through',
+  'other-station': 'Sent to your other station',
+  'still-sending': 'Another payment is still sending',
+};
+
+export function failureTitle(outcome: Outcome, action: Action): string {
+  if (action === 'pay') {
+    return PAYMENT_TITLES[outcome];
+  }
+  if (outcome === 'unknown' || outcome === 'earlier-unknown') {
+    return PAYMENT_TITLES.unknown;
+  }
+  switch (action) {
+    case 'confirm':
+      return outcome === 'refused' ? 'Confirmation refused' : 'Not confirmed';
+    case 'vouch':
+      return 'Vouch not sent';
+    default:
+      return 'That didn’t go through';
+  }
+}
+
+export const DETAILS_LABELS = {
+  show: 'Details',
+  hide: 'Hide details',
+  code: 'Code',
+  number: 'Number',
+  text: 'What was reported',
+} as const;

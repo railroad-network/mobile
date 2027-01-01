@@ -17,6 +17,15 @@ import {ThemeProvider} from '../src/theme';
 import {ConfirmReceived} from '../src/screens/main/ConfirmReceived';
 import type {Transaction} from '../src/ledger';
 import {RecordUnverifiedError, type VerifiedProposal} from '../src/wallet/verifiedRecord';
+import {asWriteError} from '../src/ledger/useLedger';
+import {StationClientError} from '../src/network/StationClient';
+
+const unreachable = () => asWriteError(new StationClientError('unreachable', 'ECONNREFUSED'));
+
+const lost = () =>
+  asWriteError(Object.assign(new StationClientError('unreachable', 'Aborted'), {writeAttempted: true}));
+
+jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 
 const PROPOSAL_ID = 'a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeeff00';
 
@@ -216,11 +225,7 @@ test('an expired proposal cannot be confirmed', async () => {
 });
 
 test('a confirm that cannot reach the station surfaces a failure and stays on the detail', async () => {
-  mockConfirmProposal.mockResolvedValue({
-    ok: false,
-    error: 'unreachable',
-    message: 'ECONNREFUSED',
-  });
+  mockConfirmProposal.mockResolvedValue(unreachable());
   const r = await renderScreen();
   await press(button(r, 'All good — I received this'));
   expect(hasText(r, 'Not confirmed')).toBe(true);
@@ -230,11 +235,11 @@ test('a confirm that cannot reach the station surfaces a failure and stays on th
 
 test('an unanswered confirm offers to check again, and nothing that says it did not happen', async () => {
   mockVerified.data = verifiedProposal({amountCenti: -2000});
-  mockConfirmProposal.mockResolvedValue({ok: false, error: 'no-answer', message: 'No reply.'});
+  mockConfirmProposal.mockResolvedValue(lost());
   const r = await renderScreen();
   await press(button(r, 'Pay 20.00'));
   expect(hasText(r, 'This may have gone through')).toBe(true);
-  expect(hasText(r, 'No reply.')).toBe(true);
+  expect(hasText(r, 'so your confirmation may have gone through')).toBe(true);
   expect(hasText(r, 'Not confirmed')).toBe(false);
   expect(buttons(r, 'Decline')).toHaveLength(0);
 

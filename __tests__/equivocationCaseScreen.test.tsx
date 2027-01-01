@@ -16,6 +16,14 @@ import {EquivocationCase} from '../src/screens/main/EquivocationCase';
 import {shortAddress} from '../src/ledger/format';
 import {StationClientError, type EquivocationCaseView} from '../src/network/StationClient';
 import {RecordUnverifiedError, type VerifiedEquivocation} from '../src/wallet/verifiedRecord';
+import {asWriteError} from '../src/ledger/useLedger';
+
+const answered = (message: string, reason?: string) =>
+  asWriteError(
+    Object.assign(new StationClientError('method-error', message, -32602), {writeAttempted: true, reason}),
+  );
+
+jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 
 const SELF = 'rrn1selfaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaself';
 const ALICE = 'rrn1alicebbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbalice';
@@ -276,29 +284,28 @@ test('the subject sees no ballot or re-seat button', async () => {
 });
 
 test("the station's refusals read as plain language", async () => {
-  const cases: [string, string][] = [
-    ['juror has already voted on this dispute', 'You’ve already cast your ballot.'],
-    ['juror does not hold a live seat on the panel', 'You don’t hold a seat on this round’s panel.'],
-    ['no equivocation case for record caca', 'Your station doesn’t know this case.'],
-    ['station busy', 'Couldn’t send it: station busy'],
+  const cases: [string | undefined, string][] = [
+    ['dispute.already_voted', 'You’ve already voted.'],
+    ['dispute.not_seated', 'You don’t hold a seat on this panel.'],
+    ['dispute.window_closed', 'The time for this has passed.'],
+    [undefined, 'Couldn’t cast your ballot. Your station refused it.'],
   ];
-  for (const [message, copy] of cases) {
-    mockCast.mockReset().mockResolvedValue({ok: false, error: 'method-error', message});
+  for (const [reason, copy] of cases) {
+    mockCast.mockReset().mockResolvedValue(answered('the station’s words', reason));
     const r = await render();
     await press(button(r, 'Confirm')?.onPress);
     await press(button(r, 'Cast “Confirm”')?.onPress);
-    expect([message, hasText(r, copy)]).toEqual([message, true]);
+    expect([reason, hasText(r, copy)]).toEqual([reason, true]);
+    expect(hasText(r, 'the station’s words')).toBe(false);
     act(() => r.unmount());
     current = undefined;
   }
 
   mockView.data = view({resolution: 'lapsed', next_reseat_round: 1, panel: []});
-  mockReseat.mockResolvedValue({
-    ok: false,
-    error: 'method-error',
-    message: 'this equivocation case cannot be re-seated right now',
-  });
+  mockReseat.mockResolvedValue(
+    answered('this equivocation case cannot be re-seated right now', 'dispute.not_reseatable'),
+  );
   const r = await render();
   await press(button(r, 'Seat a new jury')?.onPress);
-  expect(hasText(r, 'This case can’t be re-seated right now')).toBe(true);
+  expect(hasText(r, 'This case can’t get a new jury right now.')).toBe(true);
 });

@@ -19,6 +19,8 @@ import {
   type VerifiedEquivocation,
   type VerifiedProposal,
 } from '../src/wallet/verifiedRecord';
+jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
+
 
 const mockWalletSign = jest.fn();
 const STATION_KEY = new Uint8Array(32).fill(0x55);
@@ -86,7 +88,10 @@ const renderConfirm = () => renderHook(useConfirmProposal);
 
 test('a proposal not addressed to this member is refused before signing', async () => {
   const result = await renderConfirm()(proposal({receiver: 'rrn1someoneelse'}));
-  expect(result).toMatchObject({ok: false, error: 'record-unverified'});
+  expect(result).toMatchObject({
+    ok: false,
+    failure: {outcome: 'not-sent', cause: {from: 'record', problem: 'not-addressed-to-you'}},
+  });
   expect(mockWalletSign).not.toHaveBeenCalled();
   expect(mockClient.submitSignedRecord).not.toHaveBeenCalled();
 });
@@ -94,7 +99,10 @@ test('a proposal not addressed to this member is refused before signing', async 
 test('an expired proposal is refused before signing', async () => {
   const now = Math.floor(Date.now() / 1000);
   const result = await renderConfirm()(proposal({expiresAt: now - 1}));
-  expect(result).toMatchObject({ok: false, error: 'record-unverified'});
+  expect(result).toMatchObject({
+    ok: false,
+    failure: {outcome: 'not-sent', cause: {from: 'record', problem: 'expired'}},
+  });
   expect(mockWalletSign).not.toHaveBeenCalled();
   expect(mockClient.submitSignedRecord).not.toHaveBeenCalled();
 });

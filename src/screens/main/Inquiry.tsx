@@ -51,12 +51,15 @@ import {
   type ContractTermsInput,
   type Frequency,
   type InquiryCloseOutcome,
+  type ListingWriteResult,
 } from '../../marketplace';
 import {
   StationClientError,
   type StationFrequency,
   type StationInquiryThread,
 } from '../../network/StationClient';
+import {FailureNotice} from '../../components/FailureNotice';
+import type {Failure} from '../../errors/failure';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -193,7 +196,7 @@ function SettleAction({theme, thread}: {theme: Theme; thread: StationInquiryThre
   const settle = useSettleAgreement();
   const {data: activity} = useActivity();
   const [sending, setSending] = useState(false);
-  const [error, setError] = useState<string | undefined>();
+  const [failure, setFailure] = useState<Failure | undefined>();
   const [waitingOn, setWaitingOn] = useState<PaymentHandle>();
   const [sentId, setSentId] = useState<string>();
 
@@ -211,7 +214,7 @@ function SettleAction({theme, thread}: {theme: Theme; thread: StationInquiryThre
 
   const onSend = async () => {
     setSending(true);
-    setError(undefined);
+    setFailure(undefined);
     const result = await settle({
       inquiryId: thread.inquiry_id,
       listingTitle: thread.listing_title,
@@ -227,7 +230,7 @@ function SettleAction({theme, thread}: {theme: Theme; thread: StationInquiryThre
       return;
     }
     setWaitingOn(result.unanswered);
-    setError(result.message ?? (isRequest ? 'Could not send the request.' : 'Could not send the payment.'));
+    setFailure(result.failure);
   };
 
   if (paid !== undefined || sent) {
@@ -268,10 +271,8 @@ function SettleAction({theme, thread}: {theme: Theme; thread: StationInquiryThre
             ? `Request ${formatCommons(requestedCenti)} from the provider`
             : `Send ${formatCommons(priceCenti)} payment`}
       </Button>
-      {error !== undefined && (
-        <Text variant="caption" color={theme.colors.danger}>
-          {error}
-        </Text>
+      {failure !== undefined && (
+        <FailureNotice failure={failure} action="pay" color={theme.colors.danger} />
       )}
     </View>
   );
@@ -300,7 +301,7 @@ function RecurringSettleAction({
   const create = useCreateContract();
   const {data: contracts} = useMyContracts();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | undefined>();
+  const [failure, setFailure] = useState<Failure | undefined>();
 
   if (rec === undefined) {
     return null;
@@ -310,7 +311,7 @@ function RecurringSettleAction({
 
   const onSetUp = async () => {
     setBusy(true);
-    setError(undefined);
+    setFailure(undefined);
     const terms: ContractTermsInput = {
       frequency: frequencyFromStation(rec.frequency, rec.period_secs),
       durationPeriods: rec.duration_periods,
@@ -329,7 +330,7 @@ function RecurringSettleAction({
     if (result.ok) {
       navigation.replace('Contract', {contractId: result.contractId});
     } else {
-      setError(result.message ?? 'Could not set up the contract.');
+      setFailure(result.failure);
     }
   };
 
@@ -387,10 +388,8 @@ function RecurringSettleAction({
       <Button fullWidth onPress={onSetUp} loading={busy} disabled={busy}>
         Set up recurring contract
       </Button>
-      {error !== undefined && (
-        <Text variant="caption" color={theme.colors.danger}>
-          {error}
-        </Text>
+      {failure !== undefined && (
+        <FailureNotice failure={failure} action="create-contract" color={theme.colors.danger} />
       )}
     </Card>
   );
@@ -553,7 +552,9 @@ function Composer({
   const [body, setBody] = useState('');
   const [offerText, setOfferText] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | undefined>();
+  const [failed, setFailed] = useState<
+    {failure: Failure; action: 'message' | 'accept' | 'decline'} | undefined
+  >();
 
   // A negative offer only on a listing priced below zero (a subsidy) — the
   // station's sign rule for offers.
@@ -581,20 +582,20 @@ function Composer({
   const waitingHint = composerHint(mineRole, buyersOfferOnTable);
 
   const run = async (
-    label: string,
-    action: () => Promise<{ok: boolean; message?: string}>,
+    action: 'message' | 'accept' | 'decline',
+    write: () => Promise<ListingWriteResult>,
   ) => {
     setBusy(true);
-    setError(undefined);
-    const result = await action();
+    setFailed(undefined);
+    const result = await write();
     setBusy(false);
     if (!result.ok) {
-      setError(result.message ?? `Could not ${label}.`);
+      setFailed({failure: result.failure, action});
     }
   };
 
   const onSend = () =>
-    run('send that', async () => {
+    run('message', async () => {
       const result = await send({inquiryId: thread.inquiry_id, body: body.trim(), counterOfferCenti: offerCenti});
       if (result.ok) {
         setBody('');
@@ -688,10 +689,12 @@ function Composer({
         </Text>
       )}
 
-      {error !== undefined && (
-        <Text variant="caption" color={theme.colors.danger}>
-          {error}
-        </Text>
+      {failed !== undefined && (
+        <FailureNotice
+          failure={failed.failure}
+          action={failed.action}
+          color={theme.colors.danger}
+        />
       )}
     </View>
   );

@@ -45,8 +45,10 @@ import {
   useIdentity,
   useSendProposal,
   type PaymentHandle,
-  type WriteErrorKind,
 } from '../../ledger';
+import {FailureNotice} from '../../components/FailureNotice';
+import {EARLIER_MAY_GO_THROUGH, failureTitle} from '../../errors/copy';
+import {appFailure, type Failure} from '../../errors/failure';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {useTheme, type Theme} from '../../theme';
 import type {MainTabScreenProps} from '../../navigation/types';
@@ -57,8 +59,7 @@ const MEMO_MAX = 200;
 type Step = 'recipient' | 'amount' | 'review' | 'success';
 
 interface SendFailure {
-  error?: WriteErrorKind;
-  text: string;
+  failure: Failure;
   payment: string;
   waitingOn?: PaymentHandle;
 }
@@ -66,15 +67,6 @@ interface SendFailure {
 function paymentKey(receiver: string, amountCenti: number, memo: string): string {
   return JSON.stringify([receiver, amountCenti, memo.trim()]);
 }
-
-const FAILURE_TITLES: Partial<Record<WriteErrorKind, string>> = {
-  'no-answer': 'This may have gone through',
-  'earlier-no-answer': 'Your earlier payment may go through',
-  refused: 'Payment refused',
-  'earlier-payment': 'Your earlier payment went through',
-  'other-station': 'Sent to your other station',
-  busy: 'Another payment is still sending',
-};
 
 export function Send({navigation}: MainTabScreenProps<'Send'>) {
   const theme = useTheme();
@@ -109,12 +101,12 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   const recipientLabel = recipient.trim().length > 0 ? shortAddress(recipient.trim()) : 'this neighbour';
   const unanswered =
     failure?.waitingOn !== undefined ||
-    failure?.error === 'earlier-no-answer' ||
-    failure?.error === 'other-station';
+    failure?.failure.outcome === 'earlier-unknown' ||
+    failure?.failure.outcome === 'other-station';
   const sameAsFailed = failure?.payment === paymentKey(recipient.trim(), amountCenti, memo);
   const checking = sameAsFailed ? failure?.waitingOn : undefined;
   // An edited payment is not the one in doubt.
-  const titled = unanswered && !sameAsFailed ? 'earlier-no-answer' : failure?.error;
+  const earlierInDoubt = unanswered && !sameAsFailed;
 
   function resetFlow() {
     setStep('recipient');
@@ -167,7 +159,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
     // Authoritative self-send guard against the *real* wallet address (the
     // recipient step only knows the displayed identity).
     if (wallet !== null && wallet.address === addr) {
-      setFailure({text: 'That’s your own address — you can’t pay yourself.', payment});
+      setFailure({failure: appFailure('not-sent', 'own-address'), payment});
       return;
     }
     setBusy(true);
@@ -184,12 +176,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
     }
     // Online-only: a payment that could not reach the station is not queued for
     // later — the user is told plainly and can retry when connected.
-    setFailure({
-      error: result.error,
-      text: failureText(result),
-      payment,
-      waitingOn: result.unanswered,
-    });
+    setFailure({failure: result.failure, payment, waitingOn: result.unanswered});
   }
 
   // --- Rendering ------------------------------------------------------------
@@ -334,10 +321,15 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
         {failure !== null && (
           <Banner
             variant={unanswered ? 'warning' : 'danger'}
-            title={(titled && FAILURE_TITLES[titled]) ?? 'Payment not sent'}>
-            {unanswered && !sameAsFailed
-              ? 'Your earlier payment may still go through.'
-              : failure.text}
+            title={failureTitle(
+              earlierInDoubt ? 'earlier-unknown' : failure.failure.outcome,
+              'pay',
+            )}>
+            {earlierInDoubt ? (
+              `${EARLIER_MAY_GO_THROUGH}.`
+            ) : (
+              <FailureNotice failure={failure.failure} action="pay" />
+            )}
           </Banner>
         )}
         <Button
@@ -398,21 +390,6 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   );
 }
 
-
-function failureText({error, message}: {error: WriteErrorKind; message: string}): string {
-  switch (error) {
-    case 'unreachable':
-      return 'Couldn’t reach your station. Connect to it and try again.';
-    case 'no-answer':
-    case 'earlier-no-answer':
-    case 'earlier-payment':
-    case 'other-station':
-    case 'busy':
-      return message;
-    default:
-      return `Couldn’t send: ${message}`;
-  }
-}
 
 /** A label / value row inside a review card. */
 function Row({theme, label, children}: {theme: Theme; label: string; children: React.ReactNode}) {

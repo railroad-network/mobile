@@ -33,6 +33,8 @@ import {Pressable, ScrollView, StyleSheet, Switch, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Amount, Badge, Banner, Button, Card, Field, ScreenHeader, Text} from '../../components';
+import {FailureNotice} from '../../components/FailureNotice';
+import type {Failure} from '../../errors/failure';
 import {parseCommons} from '../../ledger';
 import {formatCommonsMagnitude, ungroupAmount} from '../../ledger/format';
 import {
@@ -175,6 +177,9 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
   const [seeded, setSeeded] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [error, setError] = useState<string | undefined>();
+  const [failed, setFailed] = useState<
+    {failure: Failure; action: 'publish-listing' | 'edit-listing'} | undefined
+  >();
   const [submitting, setSubmitting] = useState(false);
 
   // Pre-fill the form from the listing once, when editing. After that the member
@@ -202,11 +207,13 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
       setError(stepError);
       return;
     }
+    setFailed(undefined);
     setError(undefined);
     setStepIndex(i => Math.min(i + 1, steps.length - 1));
   };
   const goBack = () => {
     setError(undefined);
+    setFailed(undefined);
     if (stepIndex === 0) {
       navigation.goBack();
     } else {
@@ -221,12 +228,13 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
     }
     setSubmitting(true);
     setError(undefined);
+    setFailed(undefined);
     const result = await createListing(draft.draft);
     setSubmitting(false);
     if (result.ok) {
       navigation.goBack();
     } else {
-      setError(result.message);
+      setFailed({failure: result.failure, action: 'publish-listing'});
     }
   };
 
@@ -245,12 +253,13 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
     }
     setSubmitting(true);
     setError(undefined);
+    setFailed(undefined);
     const result = await editListing(original.listing_id, built.patch);
     setSubmitting(false);
     if (result.ok) {
       navigation.goBack();
     } else {
-      setError(result.message);
+      setFailed({failure: result.failure, action: 'edit-listing'});
     }
   };
 
@@ -291,6 +300,13 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
           <Text variant="caption" color={theme.colors.danger}>
             {error}
           </Text>
+        )}
+        {failed !== undefined && (
+          <FailureNotice
+            failure={failed.failure}
+            action={failed.action}
+            color={theme.colors.danger}
+          />
         )}
       </ScrollView>
 

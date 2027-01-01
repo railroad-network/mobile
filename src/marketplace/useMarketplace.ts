@@ -44,7 +44,9 @@ import {
   type ContractTerminatedBy,
   type ContractTermsInput,
 } from '../wallet/contract';
-import {asWriteError, type WriteErrorKind} from '../ledger/useLedger';
+import {appFailure, type Failure} from '../errors/failure';
+import {keepingDoubt} from '../ledger/attempts';
+import {asWriteError} from '../ledger/useLedger';
 import {
   type StationContractDetail,
   type StationContractRow,
@@ -101,7 +103,7 @@ export const marketplaceKeys = {
 /** The outcome of a listing write. Never throws to the screen (mirrors the ledger's). */
 export type ListingWriteResult<T = unknown> =
   | ({ok: true} & T)
-  | {ok: false; error: WriteErrorKind; message: string};
+  | {ok: false; failure: Failure};
 
 /**
  * A ranked, paged browse search. Disabled when locked / unpaired. Any change to
@@ -186,24 +188,24 @@ export function useCreateListing(): (
   return useCallback(
     async draft => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
+      const what = ['listing', client.stationAddress, draft];
       try {
         const {community} = await client.whoami();
         if (community === undefined) {
-          return {
-            ok: false,
-            error: 'rejected',
-            message: 'Your station is too old to accept listings — update it first.',
-          };
+          return {ok: false, failure: appFailure('not-sent', 'station-too-old')};
         }
         const createdAt = Math.floor(Date.now() / 1000);
         const signed = await createSignedListing(wallet, community, draft, createdAt);
         const {listingId} = await client.submitListing(signed.payloadBytes, signed.signature);
         await queryClient.invalidateQueries({queryKey: marketplaceKeys.root});
-        return {ok: true, listingId: listingId.length > 0 ? listingId : signed.listingId};
+        return keepingDoubt(what, {
+          ok: true,
+          listingId: listingId.length > 0 ? listingId : signed.listingId,
+        });
       } catch (e) {
-        return asWriteError(e);
+        return keepingDoubt(what, asWriteError(e));
       }
     },
     [client, wallet, queryClient],
@@ -226,7 +228,7 @@ export function useEditListing(): (
   return useCallback(
     async (listingId, patch) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       try {
         const signed = await createSignedListingUpdate(wallet, listingId, patch);
@@ -253,7 +255,7 @@ export function useCloseListing(): (listingId: string) => Promise<ListingWriteRe
   return useCallback(
     async listingId => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       try {
         const closedAt = Math.floor(Date.now() / 1000);
@@ -303,9 +305,7 @@ export function useMyInquiries(): UseQueryResult<StationMyInquiryRow[], Error> {
 
 /**
  * Returns a function that opens an inquiry against a listing: signs the opening
- * on-device, transmits it, and refreshes the inquiry lists. A requirements
- * refusal surfaces as a typed failure carrying the station's reason, so the
- * screen can say *why* rather than a generic error.
+ * on-device, transmits it, and refreshes the inquiry lists.
  */
 export function useOpenInquiry(): (args: {
   listingId: string;
@@ -318,8 +318,9 @@ export function useOpenInquiry(): (args: {
   return useCallback(
     async ({listingId, message, offerCenti}) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
+      const what = ['inquiry', client.stationAddress, listingId, message, offerCenti];
       try {
         const openedAt = Math.floor(Date.now() / 1000);
         const signed = await createSignedInquiryOpened(
@@ -331,9 +332,12 @@ export function useOpenInquiry(): (args: {
         );
         const {inquiryId} = await client.submitInquiry(signed.payloadBytes, signed.signature);
         await queryClient.invalidateQueries({queryKey: marketplaceKeys.inquiries(client.stationAddress)});
-        return {ok: true, inquiryId: inquiryId.length > 0 ? inquiryId : signed.inquiryId};
+        return keepingDoubt(what, {
+          ok: true,
+          inquiryId: inquiryId.length > 0 ? inquiryId : signed.inquiryId,
+        });
       } catch (e) {
-        return asWriteError(e);
+        return keepingDoubt(what, asWriteError(e));
       }
     },
     [client, wallet, queryClient],
@@ -355,8 +359,9 @@ export function useSendInquiryMessage(): (args: {
   return useCallback(
     async ({inquiryId, body, counterOfferCenti}) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
+      const what = ['message', client.stationAddress, inquiryId, body, counterOfferCenti];
       try {
         const sentAt = Math.floor(Date.now() / 1000);
         const signed = await createSignedInquiryMessage(
@@ -368,9 +373,9 @@ export function useSendInquiryMessage(): (args: {
         );
         await client.submitInquiryMessage(signed.payloadBytes, signed.signature);
         await refreshInquiry(queryClient, client.stationAddress, inquiryId);
-        return {ok: true};
+        return keepingDoubt(what, {ok: true});
       } catch (e) {
-        return asWriteError(e);
+        return keepingDoubt(what, asWriteError(e));
       }
     },
     [client, wallet, queryClient],
@@ -391,7 +396,7 @@ export function useCloseInquiry(): (args: {
   return useCallback(
     async ({inquiryId, outcome}) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       try {
         const closedAt = Math.floor(Date.now() / 1000);
@@ -472,7 +477,7 @@ export function useCreateContract(): (args: {
   return useCallback(
     async ({inquiryId, listingId, providerAddress, terms}) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       try {
         const startedAt = Math.floor(Date.now() / 1000);
@@ -509,7 +514,7 @@ export function useTerminateContract(): (args: {
   return useCallback(
     async ({contractId, terminatedBy}) => {
       if (client === null || wallet === null) {
-        return {ok: false, error: 'locked', message: 'Unlock your wallet and pair a station.'};
+        return {ok: false, failure: appFailure('not-sent', 'locked')};
       }
       try {
         const requestedAt = Math.floor(Date.now() / 1000);
