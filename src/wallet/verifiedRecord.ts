@@ -141,7 +141,10 @@ export function openEquivocationRecord(
   return record.inner as VerifiedEquivocation;
 }
 
-/** One side's words, checked: `statement` is what `author` signed. */
+/**
+ * One side's words, checked. The field is `statement`, not the core's `text`,
+ * so that the member-text guard sees it wherever it is drawn.
+ */
 export interface CheckedStatement {
   author: string;
   statement: string;

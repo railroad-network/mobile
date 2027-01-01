@@ -611,14 +611,14 @@ export function useSignFoundingCharter(): (
 }
 
 /**
- * One dispute in full (T1.10.6) for the detail screen: the summary, both parties'
+ * One dispute in full for the detail screen: the summary, both parties'
  * responses, the jury's tally and this member's own seat. Keyed by the disputed
  * transaction id; fetched fresh so an action the member just took is reflected
  * when they return to it, and **polls** (every {@link DISPUTE_POLL_MS}) while it
  * is on screen so the panel and tally track the community acting in near-real
  * time. A dispute only exists while its transaction is frozen in `Disputed`, so
  * the query stays live until the station enacts the outcome (after which the read
- * errors — the screen surfaces that as "resolved").
+ * errors, and the screen keeps what it last read).
  */
 export function useDispute(txId: string): UseQueryResult<DisputeDetail> {
   const client = useStationClient();

@@ -1639,10 +1639,11 @@ export interface EquivocationSeatView {
 
 /**
  * One equivocation case as the station renders it. The phone signs over
- * nothing here but `round` / `next_reseat_round`, which the station's gate
- * checks again; the case's subject, basis and evidence are read from the
- * signed record instead, unless the station keeps that record from this
- * member.
+ * `round` / `next_reseat_round` from here, which the station's gate checks
+ * again. The case's subject, basis and evidence are read from the signed record
+ * instead, unless the station keeps that record from this member: then they are
+ * the station's word, and a re-seat is signed over the id the case was opened
+ * by.
  */
 export interface EquivocationCaseView {
   /** The case handle: the opening record's id, hex. */

@@ -66,7 +66,8 @@ export function EquivocationCase({route, navigation}: MainStackScreenProps<'Equi
   // of a record it withholds what it says of an unknown id.
   const keptPrivate = view.data?.votes_hidden === true && isUnknownId(verified.error);
 
-  // A refusal stays cached. Ask again once a round seats this member.
+  // While the screen stays open a refusal is not asked again by itself. Ask
+  // once more when a round seats this member.
   const seated = view.data?.panel.some(s => s.juror === ownAddress) === true;
   const round = view.data?.round;
   const askedIn = useRef<number>(undefined);
@@ -228,7 +229,6 @@ function CaseRecord({
   );
 }
 
-/** What stands in for a record the station keeps from this member. */
 function PrivateRecord({theme, view}: {theme: Theme; view: EquivocationCaseView}) {
   return (
     <Card style={{gap: theme.spacing.sm}}>

@@ -1,5 +1,5 @@
 /**
- * One dispute in full (T1.10.6), pushed from {@link TransactionDetail} when a
+ * One dispute in full, pushed from {@link TransactionDetail} when a
  * confirmed transaction has been contested. It shows each side's words, the
  * jury and, once a party has asked it, the community's vote, and it is where
  * the member acts, gated by their role in *this* dispute:
@@ -14,9 +14,7 @@
  * - **Anyone else the station shows it to →** read-only.
  *
  * The words shown are those of the signed statements, once checked against the
- * signed payment (ADR-0044 §3). No juror but the member is ever named. A
- * station that sends no signed statements keeps the older rules, so what the
- * newer ones promise is not said of it.
+ * signed payment (ADR-0044 §3). No juror but the member is ever named.
  */
 import {useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
@@ -148,11 +146,11 @@ function DisputeBody({
   // A party may appeal a ruling in its appeal window, or ask the community at
   // once when fewer members than a majority needs can be called. Once it has
   // been asked, its vote takes over from the jury-phase actions.
-  const cannotSeatYet =
+  const tooFewToCall =
     dispute.resolution === 'pending' && dispute.eligible_pool_size < majority(dispute);
   const canAppeal =
     isParty && dispute.escalation === undefined && dispute.resolution === 'awaiting_appeal';
-  const canEscalate = isParty && dispute.escalation === undefined && cannotSeatYet;
+  const canEscalate = isParty && dispute.escalation === undefined && tooFewToCall;
 
   return (
     <>
@@ -894,12 +892,14 @@ function terminalNote(res: StationDisputeResolution, newRules: boolean): string 
     : note;
 }
 
-/** Only a station that keeps ADR-0043 to 0046 serves signed statements. */
+/**
+ * No reply names the station's rules. Signed statements stand for them: the
+ * station of the previous pin sends none and keeps none of ADR-0043 to 0046.
+ */
 function keepsNewerRules(dispute: DisputeDetailData): boolean {
   return dispute.statements !== undefined;
 }
 
-/** How many of the jury must agree. */
 function majority(dispute: DisputeDetailData): number {
   return Math.floor(dispute.tally.panel_size / 2) + 1;
 }

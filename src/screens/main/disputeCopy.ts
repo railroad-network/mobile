@@ -1,6 +1,6 @@
 /**
- * Every sentence of the dispute screen. The screen says what ADR-0044 to 0046
- * added only to a station that keeps those rules.
+ * Every sentence of the dispute screen. Some are true only of a station that
+ * keeps ADR-0043 to 0046, and the screen chooses.
  */
 import type {BadgeVariant} from '../../components';
 import type {

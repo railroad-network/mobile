@@ -1,7 +1,7 @@
 /**
  * @format
  *
- * Dispute detail (T1.10.6, Slice A). The assertions here pin the role→action
+ * Dispute detail. The assertions here pin the role→action
  * matrix — the whole point of the screen — so it can never offer the wrong action
  * for the viewer's role in a dispute: the counterparty may respond, a seated
  * juror may rule, and the raiser or an onlooker is read-only. It also checks that
@@ -463,7 +463,7 @@ const appealUnderWay = (overrides: Partial<NonNullable<DisputeDetailData['escala
   });
 
 test('a vote under way says what it takes and what closing now would do', async () => {
-  // Three against three: a tie leaves the ruling that cancels.
+  // Enough against the ruling that cancels, and then a tie, which leaves it.
   mockDispute.data = appealUnderWay({uphold: 3, reject: 6, quorum_met: true});
   let r = await renderDetail();
   expect(hasText(r, 'at least 6 votes to let it stand')).toBe(true);
