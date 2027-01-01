@@ -19,6 +19,7 @@
 import {SecureStoreKeys} from '../crypto/constants';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {bytesToUtf8, utf8ToBytes} from '../crypto/utf8';
+import {serialQueue} from './serialQueue';
 
 /** The stored shape: station address → highest nonce sent. */
 type NonceMap = Record<string, number>;
@@ -53,24 +54,7 @@ async function persist(map: NonceMap, store: SecureStore): Promise<void> {
   });
 }
 
-/**
- * The tail of the serialization chain. Every nonce mutation appends to it, so an
- * operation's load→modify→persist runs to completion before the next one starts,
- * even when callers overlap. A rejected op does not poison the chain: the `catch`
- * keeps the tail resolved so later reservations still proceed.
- */
-let queue: Promise<unknown> = Promise.resolve();
-
-function withLock<T>(op: () => Promise<T>): Promise<T> {
-  const run = queue.then(op, op);
-  // Keep the chain alive regardless of this op's outcome; the caller still sees
-  // the real result/rejection through `run`.
-  queue = run.then(
-    () => undefined,
-    () => undefined,
-  );
-  return run;
-}
+const withLock = serialQueue();
 
 /**
  * Reserves and returns the next nonce for the station at `address`,
