@@ -21,19 +21,22 @@ export interface NotificationContent {
   title: string;
   /** The body line. */
   body: string;
+  /** Replaces what is shown without sounding or popping up again. */
+  quiet?: boolean;
 }
 
-/**
- * What the app needs from a notification backend. Kept tiny: request permission,
- * make sure the Android channel exists, and display one notification.
- */
 export interface Notifier {
   /** Asks the OS for notification permission; resolves to whether it is granted. */
   requestPermission(): Promise<boolean>;
   /** Idempotently creates the Android notification channel (no-op on iOS). */
   ensureChannel(): Promise<void>;
+  /** Whether the phone lets the app show notifications. Asks for nothing. */
+  allowed(): Promise<boolean>;
   /** Displays a local notification. */
   display(content: NotificationContent): Promise<void>;
+  /** The words of the notification of this id, if it is still on screen. */
+  shown(id: string): Promise<{title?: string; body?: string} | undefined>;
+  withdraw(id: string): Promise<void>;
 }
 
 let notifier: Notifier | null = null;

@@ -39,6 +39,7 @@ import {
 import {loadPairedStations} from '../../network/pairedStation';
 import {requestBatteryExemption} from '../../notifications/batteryOptimization';
 import {useWalletSession} from '../../wallet/WalletSession';
+import {casesCopy} from './caseCopy';
 
 /** Friendly row labels for each notifiable kind. */
 const KIND_LABEL: Record<string, string> = {
@@ -145,18 +146,23 @@ export function NotificationSettings({navigation}: MainStackScreenProps<'Notific
         />
       </Group>
 
-      <Group theme={theme} label="Notify me about">
-        {NOTIFIABLE_KINDS.map(kind => (
-          <ToggleRow
-            key={kind}
-            theme={theme}
-            label={KIND_LABEL[kind] ?? kind}
-            value={kindEnabled(prefs, kind)}
-            disabled={!prefs.notificationsEnabled}
-            onValueChange={next => toggleKind(kind, next)}
-          />
-        ))}
-      </Group>
+      <View style={{gap: theme.spacing.sm}}>
+        <Group theme={theme} label="Notify me about">
+          {NOTIFIABLE_KINDS.map(kind => (
+            <ToggleRow
+              key={kind}
+              theme={theme}
+              label={KIND_LABEL[kind] ?? kind}
+              value={kindEnabled(prefs, kind)}
+              disabled={!prefs.notificationsEnabled}
+              onValueChange={next => toggleKind(kind, next)}
+            />
+          ))}
+        </Group>
+        <Text variant="caption" color={theme.colors.textSecondary}>
+          {casesCopy.notificationNote}
+        </Text>
+      </View>
 
       <View style={{gap: theme.spacing.sm}}>
         <Group theme={theme} label="Background sync">

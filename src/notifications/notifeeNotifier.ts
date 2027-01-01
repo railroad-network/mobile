@@ -22,14 +22,29 @@ import type {NotificationContent, Notifier} from './Notifications';
 const CHANNEL_ID = 'rrn-ledger';
 const CHANNEL_NAME = 'Payments';
 
+function isAuthorized({
+  authorizationStatus,
+}: {
+  authorizationStatus: AuthorizationStatus;
+}): boolean {
+  return (
+    authorizationStatus === AuthorizationStatus.AUTHORIZED ||
+    authorizationStatus === AuthorizationStatus.PROVISIONAL
+  );
+}
+
 class NotifeeNotifier implements Notifier {
   private channelReady = false;
 
   async requestPermission(): Promise<boolean> {
-    const settings = await notifee.requestPermission();
+    return isAuthorized(await notifee.requestPermission());
+  }
+
+  async allowed(): Promise<boolean> {
+    // The settings speak for the whole app; a member can also block the channel.
     return (
-      settings.authorizationStatus === AuthorizationStatus.AUTHORIZED ||
-      settings.authorizationStatus === AuthorizationStatus.PROVISIONAL
+      isAuthorized(await notifee.getNotificationSettings()) &&
+      !(await notifee.isChannelBlocked(CHANNEL_ID))
     );
   }
 
@@ -59,8 +74,19 @@ class NotifeeNotifier implements Notifier {
         visibility: AndroidVisibility.PRIVATE,
         pressAction: {id: 'default'},
         smallIcon: 'ic_launcher',
+        onlyAlertOnce: content.quiet === true,
       },
+      ios: content.quiet ? {interruptionLevel: 'passive'} : undefined,
     });
+  }
+
+  async shown(id: string): Promise<{title?: string; body?: string} | undefined> {
+    const all = await notifee.getDisplayedNotifications();
+    return all.find(displayed => displayed.id === id)?.notification;
+  }
+
+  async withdraw(id: string): Promise<void> {
+    await notifee.cancelNotification(id);
   }
 }
 

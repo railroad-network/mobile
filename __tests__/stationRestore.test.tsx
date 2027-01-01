@@ -189,7 +189,10 @@ async function backgroundPassNoticesRestore(): Promise<void> {
     loadStations: async () => [
       {address: STATION, host: '10.0.0.5', port: 7500, pairedAt: 1},
     ],
-    makeClient: () => ({subscribe: async () => ({lastSeenEventId: 4, events: []})}),
+    makeClient: () => ({
+      myCases: async () => ({cards: [], more: 0}),
+      subscribe: async () => ({lastSeenEventId: 4, events: []}),
+    }),
   });
 }
 
