@@ -53,7 +53,7 @@ let mockVerified: {data?: VerifiedProposal; isError: boolean; error: unknown} = 
   error: null,
 };
 let mockCases: {
-  data?: {cards: CaseCard[]; more: number};
+  data?: {cards: CaseCard[]; more: number; allAskingRead?: boolean};
   error?: Error;
   isError: boolean;
 };
@@ -1085,6 +1085,22 @@ test('no appeal is offered before the cases are first read', async () => {
   mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
   mockCases = {isError: false};
   const r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+});
+
+test('a case past the replies that were read is asked for nothing', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: false, data: {cards: [], more: 3, allAskingRead: true}};
+  const r = await renderDetail();
+  expect(hasText(r, 'Appeal to the community')).toBe(false);
+  expect(hasText(r, 'There is no appeal for you')).toBe(true);
+});
+
+test('a read of the cases that failed does not say there is no appeal', async () => {
+  mockDispute.data = detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)});
+  mockCases = {isError: true, data: {cards: [], more: 3, allAskingRead: true}};
+  const r = await renderDetail();
+  expect(hasText(r, 'There is no appeal for you')).toBe(false);
   expect(hasText(r, 'Appeal to the community')).toBe(false);
 });
 

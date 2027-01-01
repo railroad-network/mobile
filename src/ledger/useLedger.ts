@@ -33,7 +33,6 @@ import {
 } from '../network/useStation';
 import {
   StationClientError,
-  type MyCases,
   type DisputeDetail,
   type EquivocationCaseView,
   type StationCharter,
@@ -47,6 +46,7 @@ import {
   type StationVouchCounts,
   type StationVouchLists,
 } from '../network/StationClient';
+import {keepMissed, readCases, type CasesRead} from '../network/readCases';
 import {
   createSignedDispute,
   createSignedDisputeResponse,
@@ -622,24 +622,39 @@ export function useSignFoundingCharter(): (
   );
 }
 
-export function useMyCases(): {
-  data: MyCases | undefined;
-  error: Error | null;
-  isError: boolean;
-} {
+export function useMyCases(minReplies = 1) {
   const client = useStationClient();
   const {wallet} = useWalletSession();
+  const queryClient = useQueryClient();
   const station = client?.stationAddress ?? null;
-  const query = useQuery({
-    queryKey: [...caseKeys.list(station), wallet?.address],
-    enabled: client !== null && wallet !== null,
-    queryFn: (): Promise<MyCases> => client!.myCases(),
-    staleTime: 0,
-    retry: (failures, error) => !isMethodError(error) && failures < 3,
-  });
+  const keyFor = (count: number) => [...caseKeys.list(station), wallet?.address, count];
   // Asking again clears the error of a read that never had an answer, which
   // would then look like having no cases.
   const unanswered = useRef<{station: string | null; error: Error}>(undefined);
+  const query = useQuery({
+    queryKey: keyFor(minReplies),
+    enabled: client !== null && wallet !== null,
+    queryFn: async (): Promise<CasesRead> => {
+      const read = await readCases(client!, {minReplies});
+      if (read.failure !== undefined && !read.allAskingRead) {
+        throw read.failure;
+      }
+      let before: CasesRead | undefined;
+      for (let count = minReplies; count > 0 && before === undefined; count--) {
+        before = queryClient.getQueryData<CasesRead>(keyFor(count));
+      }
+      return keepMissed(read, before);
+    },
+    placeholderData: (previous, previousQuery) => {
+      // Asking again after a failed read must not put the shorter list back.
+      const failed = unanswered.current?.station === station;
+      const sameMember =
+        previousQuery?.queryKey[1] === station && previousQuery.queryKey[2] === wallet?.address;
+      return sameMember && !failed ? previous : undefined;
+    },
+    staleTime: 0,
+    retry: (failures, error) => !isMethodError(error) && failures < 3,
+  });
   const failure = query.error ?? query.failureReason;
   if (query.data !== undefined) {
     unanswered.current = undefined;
@@ -651,7 +666,8 @@ export function useMyCases(): {
       ? unanswered.current.error
       : null;
   const error = query.error ?? kept;
-  return {data: query.data, error, isError: error !== null};
+  const {data, isFetching, isPlaceholderData, refetch} = query;
+  return {data, error, isError: error !== null, isFetching, isPlaceholderData, refetch};
 }
 
 export function useRefreshCases(): () => void {

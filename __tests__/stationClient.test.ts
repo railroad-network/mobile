@@ -338,6 +338,20 @@ describe('StationClient', () => {
     expect(seen).toEqual({method: 'transactions', params: JSON.stringify({address: 'rrn1me', limit: 25})});
   });
 
+  test('my_cases names skip only when some cards are to be left out', async () => {
+    const store = await pairedStore();
+    const seen: string[] = [];
+    const fetchImpl = (async (_url: string, init: {body: Uint8Array}) => {
+      seen.push(readRequest(init.body).params);
+      return okResponse(stationReply(init.body, () => ({result: JSON.stringify({cards: [], more: 0})})));
+    }) as unknown as typeof fetch;
+
+    const client = clientWith(store, fetchImpl);
+    await client.myCases();
+    await client.myCases({skip: 50});
+    expect(seen).toEqual(['{}', '{"skip":50}']);
+  });
+
   test('nonces strictly increase across calls', async () => {
     const store = await pairedStore();
     const nonces: number[] = [];

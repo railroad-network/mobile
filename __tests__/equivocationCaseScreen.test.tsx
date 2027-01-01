@@ -11,6 +11,7 @@
  */
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
+import {StyleSheet} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
@@ -122,19 +123,21 @@ function record(overrides: Partial<VerifiedEquivocation> = {}): VerifiedEquivoca
 
 let current: Renderer | undefined;
 
+const element = () => (
+  <SafeAreaProvider initialMetrics={metrics}>
+    <ThemeProvider>
+      <EquivocationCase
+        navigation={{goBack: jest.fn()} as any}
+        route={{params: {caseId: CASE_ID}} as any}
+      />
+    </ThemeProvider>
+  </SafeAreaProvider>
+);
+
 async function render(): Promise<Renderer> {
   let r!: Renderer;
   await act(async () => {
-    r = ReactTestRenderer.create(
-      <SafeAreaProvider initialMetrics={metrics}>
-        <ThemeProvider>
-          <EquivocationCase
-            navigation={{goBack: jest.fn()} as any}
-            route={{params: {caseId: CASE_ID}} as any}
-          />
-        </ThemeProvider>
-      </SafeAreaProvider>,
-    );
+    r = ReactTestRenderer.create(element());
   });
   current = r;
   return r;
@@ -143,9 +146,17 @@ async function render(): Promise<Renderer> {
 function textOf(node: Instance): string {
   return node.children.map(c => (typeof c === 'string' ? c : textOf(c))).join('');
 }
+function hidden(node: Instance): boolean {
+  for (let n: Instance | null = node; n !== null; n = n.parent) {
+    if (StyleSheet.flatten(n.props.style)?.display === 'none') {
+      return true;
+    }
+  }
+  return false;
+}
 const allText = (r: Renderer): string =>
   r.root
-    .findAll(n => (n.type as unknown as string) === 'Text')
+    .findAll(n => (n.type as unknown as string) === 'Text' && !hidden(n))
     .map(textOf)
     .join('\n');
 const hasText = (r: Renderer, text: string): boolean => allText(r).includes(text);
@@ -476,4 +487,33 @@ test('a juror is told they were drawn by lot, by when, and who sees the votes', 
     hasText(r, 'Rule by Fri, Jan 1 at 14:30. That is the last day a ruling can be given.'),
   ).toBe(true);
   expect(hasText(r, 'The person who runs your station can see the votes.')).toBe(true);
+});
+
+const readFails = () => {
+  mockView.isError = true;
+  mockView.error = new StationClientError('unreachable', 'timeout');
+};
+
+test('a read that fails takes the old case off the screen', async () => {
+  const r = await render();
+  readFails();
+  await act(async () => r.update(element()));
+
+  expect(hasText(r, 'Can’t reach your station')).toBe(true);
+  for (const old of ['round 0', BOB, 'Round closes in', 'You’ve been drawn onto the jury']) {
+    expect([old, hasText(r, old)]).toEqual([old, false]);
+  }
+});
+
+test('a ruling picked outlasts a read that fails and then works', async () => {
+  const r = await render();
+  await press(button(r, 'Confirm')?.onPress);
+
+  readFails();
+  await act(async () => r.update(element()));
+  mockView.isError = false;
+  mockView.error = null;
+  await act(async () => r.update(element()));
+
+  expect(hasText(r, 'Cast “Confirm”')).toBe(true);
 });

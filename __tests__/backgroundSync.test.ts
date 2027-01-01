@@ -294,4 +294,47 @@ describe('runBackgroundSync', () => {
 
     expect(await getCursor(station.address, store)).toBe(4);
   });
+
+  test('with notifications blocked on the phone the events are kept until they are allowed', async () => {
+    const store = new MemStore();
+    withPrefs(store, {});
+    const {notifier, shown} = collectingNotifier();
+    let permitted = false;
+    notifier.allowed = async () => permitted;
+    const asked: number[] = [];
+    const client: SubscribeClient = {
+      myCases: noCases,
+      subscribe: async (lastSeen: number) => {
+        asked.push(lastSeen);
+        const events = lastSeen < 9 ? [event(9, 'proposal_received')] : [];
+        return {lastSeenEventId: 9, events};
+      },
+    };
+
+    await runBackgroundSync(baseDeps(store, client, notifier));
+    expect(await getCursor(station.address, store)).toBe(0);
+    expect(shown).toHaveLength(0);
+
+    permitted = true;
+    await runBackgroundSync(baseDeps(store, client, notifier));
+
+    expect(asked).toEqual([0, 0]);
+    expect(shown.map(n => n.id)).toEqual(['proposal_received-tx']);
+    expect(await getCursor(station.address, store)).toBe(9);
+  });
+
+  test('blocked notifications do not hold events nobody asked to be told of', async () => {
+    const store = new MemStore();
+    withPrefs(store, {});
+    const {notifier} = collectingNotifier();
+    notifier.allowed = async () => false;
+    const client: SubscribeClient = {
+      myCases: noCases,
+      subscribe: async () => ({lastSeenEventId: 9, events: [event(9, 'cancellation')]}),
+    };
+
+    await runBackgroundSync(baseDeps(store, client, notifier));
+
+    expect(await getCursor(station.address, store)).toBe(9);
+  });
 });

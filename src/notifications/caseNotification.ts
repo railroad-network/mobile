@@ -3,7 +3,8 @@ import type {SecureStore} from '../crypto/SecureStore';
 import {bytesToUtf8, utf8ToBytes} from '../crypto/utf8';
 import {deadlineLabel} from '../ledger/format';
 import {serialQueue} from '../network/serialQueue';
-import type {CaseCard, MyCases} from '../network/StationClient';
+import type {CasesRead} from '../network/readCases';
+import type {CaseCard} from '../network/StationClient';
 import {casesCopy} from '../screens/main/caseCopy';
 import type {NotificationContent, Notifier} from './Notifications';
 
@@ -11,27 +12,33 @@ const NOTIFICATION_ID = 'cases';
 
 interface Announced {
   keysByStation: Record<string, string[]>;
+  missedOnceByStation: Record<string, string[]>;
   shownFor?: string;
 }
 
 const inTurn = serialQueue();
 
+const lists = (byStation: Record<string, unknown> | undefined) =>
+  Object.fromEntries(
+    Object.entries(byStation ?? {}).filter((entry): entry is [string, string[]] =>
+      Array.isArray(entry[1]),
+    ),
+  );
+
 async function load(store: SecureStore): Promise<Announced> {
   const bytes = await store.load(SecureStoreKeys.ANNOUNCED_CASES);
   if (bytes === null) {
-    return {keysByStation: {}};
+    return {keysByStation: {}, missedOnceByStation: {}};
   }
   try {
     const parsed = JSON.parse(bytesToUtf8(bytes)) as Partial<Announced> | null;
-    const entries = Object.entries(parsed?.keysByStation ?? {}).filter(entry =>
-      Array.isArray(entry[1]),
-    );
     return {
-      keysByStation: Object.fromEntries(entries),
+      keysByStation: lists(parsed?.keysByStation),
+      missedOnceByStation: lists(parsed?.missedOnceByStation),
       shownFor: typeof parsed?.shownFor === 'string' ? parsed.shownFor : undefined,
     };
   } catch {
-    return {keysByStation: {}};
+    return {keysByStation: {}, missedOnceByStation: {}};
   }
 }
 
@@ -50,7 +57,7 @@ function contentFor(asking: CaseCard[]): NotificationContent {
 }
 
 export function announceCases(
-  {cards, more}: MyCases,
+  {cards, allAskingRead, replies}: CasesRead,
   station: string,
   notifier: Notifier,
   store: SecureStore,
@@ -63,6 +70,7 @@ export function announceCases(
     if (shownFor !== undefined && shownFor !== station) {
       await notifier.withdraw(NOTIFICATION_ID);
       delete announced.keysByStation[shownFor];
+      delete announced.missedOnceByStation[shownFor];
       delete announced.shownFor;
     }
     const before = announced.keysByStation[station] ?? [];
@@ -88,8 +96,17 @@ export function announceCases(
         }
       }
     }
-    // A case left off a cut list has not ended.
-    announced.keysByStation[station] = more > 0 ? [...new Set([...before, ...keys])] : keys;
+    const listed = new Set(cards.map(card => card.case_id));
+    const unlisted = before.filter(key => !listed.has(key.slice(0, key.indexOf(':'))));
+    const missedBefore = announced.missedOnceByStation[station] ?? [];
+    // A case left off a cut read has not ended. Nor has one that a read of
+    // several replies missed once: it may have moved from one to another.
+    const ended = (key: string) => allAskingRead && (replies < 2 || missedBefore.includes(key));
+    const kept = unlisted.filter(key => !ended(key));
+    announced.keysByStation[station] = [...keys, ...kept];
+    announced.missedOnceByStation[station] = allAskingRead
+      ? kept
+      : kept.filter(key => missedBefore.includes(key));
     await persist(announced, store);
   });
 }

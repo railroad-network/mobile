@@ -72,6 +72,8 @@ export function EquivocationCase({route, navigation}: MainStackScreenProps<'Equi
   // of a record it withholds what it says of an unknown id.
   const keptPrivate = view.data?.votes_hidden === true && isUnknownId(verified.error);
 
+  const stale = view.isError && view.data !== undefined;
+
   // While the screen stays open a refusal is not asked again by itself. Ask
   // once more when a round seats this member.
   const seated = view.data?.panel.some(s => s.juror === ownAddress) === true;
@@ -95,53 +97,59 @@ export function EquivocationCase({route, navigation}: MainStackScreenProps<'Equi
       }}>
       <ScreenHeader title="Equivocation case" onBack={() => navigation.goBack()} />
 
-      {view.data !== undefined && (
-        <View style={styles.badges}>
-          <Badge variant={RESOLUTION_BADGE[view.data.resolution].variant} size="sm">
-            {RESOLUTION_BADGE[view.data.resolution].label}
-          </Badge>
-          <Text variant="caption" color={theme.colors.textMuted}>
-            round {view.data.round}
-          </Text>
-        </View>
-      )}
+      <View style={stale ? styles.hidden : {gap: theme.spacing.lg}}>
+        {view.data !== undefined && (
+          <View style={styles.badges}>
+            <Badge variant={RESOLUTION_BADGE[view.data.resolution].variant} size="sm">
+              {RESOLUTION_BADGE[view.data.resolution].label}
+            </Badge>
+            <Text variant="caption" color={theme.colors.textMuted}>
+              round {view.data.round}
+            </Text>
+          </View>
+        )}
 
-      {keptPrivate && view.data !== undefined ? (
-        <PrivateRecord theme={theme} view={view.data} />
-      ) : (
-        <CaseRecord theme={theme} verified={verified} />
-      )}
+        {keptPrivate && view.data !== undefined ? (
+          <PrivateRecord theme={theme} view={view.data} />
+        ) : (
+          <CaseRecord theme={theme} verified={verified} />
+        )}
 
-      {view.data === undefined && view.isError ? (
+        {view.data === undefined ? (
+          !view.isError && (
+            <Card>
+              <Text variant="body" color={theme.colors.textSecondary}>
+                Reading the case from the station…
+              </Text>
+            </Card>
+          )
+        ) : (
+          <>
+            <Panel theme={theme} view={view.data} ownAddress={ownAddress} />
+            {(!verified.isError || keptPrivate) && (
+              <CaseAction
+                key={view.data.round}
+                theme={theme}
+                caseId={caseId}
+                view={view.data}
+                verified={verified.data}
+                keptPrivate={keptPrivate}
+                ownAddress={ownAddress}
+                dueLine={card === undefined ? undefined : ruleByLine(card)}
+                onActed={() => view.refetch()}
+              />
+            )}
+          </>
+        )}
+      </View>
+
+      {view.isError && (
         <LoadErrorCard
           error={view.error}
           recordNoun="case"
           missing={copy.noCase}
           offline={copy.offline}
         />
-      ) : view.data === undefined ? (
-        <Card>
-          <Text variant="body" color={theme.colors.textSecondary}>
-            Reading the case from the station…
-          </Text>
-        </Card>
-      ) : (
-        <>
-          <Panel theme={theme} view={view.data} ownAddress={ownAddress} />
-          {(!verified.isError || keptPrivate) && (
-            <CaseAction
-              key={view.data.round}
-              theme={theme}
-              caseId={caseId}
-              view={view.data}
-              verified={verified.data}
-              keptPrivate={keptPrivate}
-              ownAddress={ownAddress}
-              dueLine={card === undefined ? undefined : ruleByLine(card)}
-              onActed={() => view.refetch()}
-            />
-          )}
-        </>
       )}
     </ScrollView>
   );
@@ -501,4 +509,5 @@ const styles = StyleSheet.create({
   subject: {gap: 2},
   evidence: {gap: 2},
   choice: {gap: 4},
+  hidden: {display: 'none'},
 });

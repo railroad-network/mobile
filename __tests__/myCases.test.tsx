@@ -42,7 +42,7 @@ jest.mock('../src/network/useStation', () => ({
 
 const mockWallet = {address: 'rrn1self'};
 
-const mockCases = jest.fn<Promise<MyCases>, []>();
+const mockCases = jest.fn<Promise<MyCases>, [{skip?: number}?]>();
 const mockSubscribe = jest.fn();
 const mockClient = {
   stationAddress: 'rrn1station',
@@ -61,7 +61,7 @@ const mockClient = {
       },
     ],
   }),
-  myCases: () => mockCases(),
+  myCases: (opts?: {skip?: number}) => mockCases(opts),
   subscribe: (...args: unknown[]) => mockSubscribe(...args),
 };
 
@@ -361,4 +361,196 @@ test('asking a replica again does not blank what it said', async () => {
   await flush();
 
   expect(hasText(r, 'Connect to your community’s main station.')).toBe(true);
+});
+
+const asking = (case_id: string) => card({case_id, your_move: 'vote', move_by: DUE});
+const decided = (case_id: string, outcome: CaseCard['outcome']) =>
+  card({case_id, stage: 'closed', outcome});
+
+const paged = (replies: Record<number, MyCases | Error>) =>
+  mockCases.mockImplementation(async opts => {
+    const reply = replies[opts?.skip ?? 0];
+    if (reply === undefined || reply instanceof Error) {
+      throw reply ?? new Error(`no reply for skip ${opts?.skip}`);
+    }
+    return reply;
+  });
+
+const refresh = async () => {
+  await act(async () => {
+    await queries.invalidateQueries();
+  });
+  await flush();
+};
+
+const skips = () => mockCases.mock.calls.map(([opts]) => opts?.skip ?? 0);
+const rows = (r: Renderer, text: string) =>
+  r.root.findAll(n => (n.type as unknown as string) === 'Text' && textOf(n) === text).length;
+
+test('Your cases loads the rest when the member asks', async () => {
+  paged({
+    0: {cards: [asking('aa'), decided('bb', 'stood')], more: 1},
+    2: {cards: [decided('cc', 'cancelled')], more: 0},
+  });
+  const r = await renderCases();
+  expect(hasText(r, 'The payment was cancelled')).toBe(false);
+  expect(skips()).toEqual([0]);
+
+  await press(button(r, 'Show more'));
+
+  expect(hasText(r, 'The payment was cancelled')).toBe(true);
+  expect(hasText(r, 'The payment stood')).toBe(true);
+  expect(button(r, 'Show more')).toBeUndefined();
+});
+
+test('Home reads on until every case that asks is listed', async () => {
+  paged({
+    0: {cards: [asking('aa')], more: 2},
+    1: {cards: [card({case_id: 'bb', your_move: 'answer', move_by: DUE})], more: 1},
+    2: {cards: [decided('cc', 'stood')], more: 0},
+  });
+  const r = await renderHome();
+
+  expect(hasText(r, `Vote by ${DUE_LABEL}`)).toBe(true);
+  expect(hasText(r, `Give your side by ${DUE_LABEL}`)).toBe(true);
+  expect(hasText(r, '2 waiting')).toBe(true);
+  expect(skips()).toEqual([0, 1, 2]);
+});
+
+test('Home says there is more and stops once nothing more asks', async () => {
+  paged({0: {cards: [asking('aa'), decided('bb', 'stood')], more: 3}});
+  const r = await renderHome();
+
+  expect(hasText(r, '3 more are not listed')).toBe(true);
+  expect(button(r, 'Your cases')).toBeDefined();
+  expect(skips()).toEqual([0]);
+});
+
+test('a station that ignores skip is not asked for more than once', async () => {
+  listed([asking('aa'), decided('bb', 'stood')], 2);
+  const r = await renderCases();
+
+  await press(button(r, 'Show more'));
+
+  expect(skips()).toEqual([0, 0, 2]);
+  expect(rows(r, `Vote by ${DUE_LABEL}`)).toBe(1);
+  expect(hasText(r, '2 more are not listed')).toBe(true);
+  expect(button(r, 'Show more')).toBeUndefined();
+});
+
+test('a case that moved between two replies is dropped only at the second miss', async () => {
+  paged({
+    0: {cards: [asking('aa')], more: 1},
+    1: {cards: [card({case_id: 'bb', your_move: 'answer', move_by: DUE})], more: 0},
+  });
+  const r = await renderHome();
+  paged({
+    0: {cards: [asking('aa')], more: 1},
+    1: {cards: [card({case_id: 'cc', your_move: 'appeal', move_by: DUE})], more: 0},
+  });
+
+  await refresh();
+  expect(hasText(r, `Give your side by ${DUE_LABEL}`)).toBe(true);
+
+  await refresh();
+  expect(hasText(r, `Give your side by ${DUE_LABEL}`)).toBe(false);
+});
+
+test('a case missing from a single reply is gone at once', async () => {
+  listed([asking('aa'), card({case_id: 'bb', your_move: 'answer', move_by: DUE})]);
+  const r = await renderHome();
+
+  listed([asking('aa')]);
+  await refresh();
+
+  expect(hasText(r, `Give your side by ${DUE_LABEL}`)).toBe(false);
+});
+
+test('when a later case that asks cannot be read, the older list is not left up', async () => {
+  paged({
+    0: {cards: [asking('aa')], more: 1},
+    1: {cards: [card({case_id: 'bb', your_move: 'answer', move_by: DUE})], more: 0},
+  });
+  const r = await renderHome();
+  paged({
+    0: {cards: [asking('aa')], more: 1},
+    1: new StationClientError('unreachable', 'timeout'),
+  });
+
+  await refresh();
+  await refresh();
+
+  expect(hasText(r, `Vote by ${DUE_LABEL}`)).toBe(false);
+  expect(hasText(r, 'Can’t reach your station')).toBe(true);
+});
+
+test('when more cases cannot be read, those just read stay and the member can try again', async () => {
+  paged({
+    0: {cards: [asking('aa'), decided('bb', 'stood')], more: 1},
+    2: new StationClientError('unreachable', 'timeout'),
+  });
+  const r = await renderCases();
+
+  await press(button(r, 'Show more'));
+  expect(hasText(r, 'The payment stood')).toBe(true);
+  expect(hasText(r, 'Can’t reach your station')).toBe(true);
+
+  paged({
+    0: {cards: [asking('aa'), decided('bb', 'stood')], more: 1},
+    2: {cards: [decided('cc', 'cancelled')], more: 0},
+  });
+  await press(button(r, 'Show more'));
+  expect(hasText(r, 'The payment was cancelled')).toBe(true);
+  expect(hasText(r, 'Can’t reach your station')).toBe(false);
+});
+
+test('asking again after Show more failed does not bring the old list back', async () => {
+  listed([asking('aa'), decided('bb', 'stood')], 1);
+  const r = await renderCases();
+  answeredWith(-32010);
+  await press(button(r, 'Show more'));
+  expect(hasText(r, 'Connect to your community’s main station.')).toBe(true);
+
+  mockCases.mockReturnValue(new Promise(() => {}));
+  await act(async () => {
+    queries.invalidateQueries().catch(() => {});
+  });
+  await flush();
+
+  expect(hasText(r, 'The payment stood')).toBe(false);
+  expect(hasText(r, 'Connect to your community’s main station.')).toBe(true);
+});
+
+test('a case that moves while more are asked for is kept, however long the first read was', async () => {
+  const appealed = card({case_id: 'bb', your_move: 'appeal', move_by: DUE});
+  paged({
+    0: {cards: [asking('aa')], more: 2},
+    1: {cards: [appealed, decided('cc', 'stood')], more: 1},
+  });
+  const r = await renderCases();
+  paged({
+    0: {cards: [asking('aa')], more: 2},
+    1: {cards: [decided('cc', 'stood')], more: 1},
+    2: {cards: [decided('dd', 'cancelled')], more: 0},
+  });
+
+  await press(button(r, 'Show more'));
+
+  expect(hasText(r, 'The payment was cancelled')).toBe(true);
+  expect(hasText(r, `Appeal by ${DUE_LABEL}`)).toBe(true);
+});
+
+test('a Show more that failed on an earlier visit does not blank the list on the next', async () => {
+  listed([asking('aa'), decided('bb', 'stood')], 1);
+  const first = await renderCases();
+  answeredWith(-32010);
+  await press(button(first, 'Show more'));
+  act(() => first.unmount());
+
+  listed([asking('aa'), decided('bb', 'stood')], 1);
+  const r = await renderCases();
+  mockCases.mockReturnValue(new Promise(() => {}));
+  await press(button(r, 'Show more'));
+
+  expect(hasText(r, 'The payment stood')).toBe(true);
 });

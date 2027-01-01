@@ -788,11 +788,12 @@ export class StationClient {
 
   /**
    * `my_cases` — the cases this member has a part in, ordered by the station
-   * with the ones that ask for a move first (ADR-0048). A reply of another
-   * shape is an error and never an empty list.
+   * with the ones that ask for a move first (ADR-0048), starting after the
+   * first `skip` of them. A reply of another shape is an error and never an
+   * empty list.
    */
-  async myCases(opts: {signal?: AbortSignal} = {}): Promise<MyCases> {
-    const {cards, more} = await this.call('my_cases', {}, {signal: opts.signal});
+  async myCases({skip = 0, signal}: {skip?: number; signal?: AbortSignal} = {}): Promise<MyCases> {
+    const {cards, more} = await this.call('my_cases', skip > 0 ? {skip} : {}, {signal});
     if (!Array.isArray(cards) || typeof more !== 'number') {
       throw new StationClientError('malformed', 'my_cases reply is missing a field');
     }
@@ -1607,7 +1608,7 @@ export interface CaseCard {
 
 export interface MyCases {
   cards: CaseCard[];
-  /** How many the station left out. */
+  /** How many follow these. */
   more: number;
 }
 

@@ -44,6 +44,8 @@ export const casesCopy = {
   olderStation: 'This station doesn’t list cases yet.',
   more: (n: number) =>
     n === 1 ? '1 more is not listed.' : `${n} more are not listed.`,
+  showMore: 'Show more cases',
+  olderStationMore: 'This station can’t show the rest yet.',
   notification: {
     one: {
       title: 'A case needs you',
