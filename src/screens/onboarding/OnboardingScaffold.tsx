@@ -15,7 +15,7 @@ import {
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {BackLink} from '../../components';
-import {darkColors, useTheme} from '../../theme';
+import {darkColors, NightTheme, useTheme} from '../../theme';
 
 export interface OnboardingScaffoldProps {
   /** Main content; fills the space above the footer. */
@@ -53,7 +53,7 @@ export function OnboardingScaffold({
   const insets = useSafeAreaInsets();
   const bg = dark ? darkColors.bg : theme.colors.bg;
 
-  return (
+  const canvas = (
     <KeyboardAvoidingView
       style={[styles.fill, {backgroundColor: bg}]}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -100,6 +100,8 @@ export function OnboardingScaffold({
       )}
     </KeyboardAvoidingView>
   );
+
+  return dark ? <NightTheme>{canvas}</NightTheme> : canvas;
 }
 
 const styles = StyleSheet.create({

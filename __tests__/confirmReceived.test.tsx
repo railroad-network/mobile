@@ -1,11 +1,10 @@
 /**
  * @format
  *
- * Confirm received payment flow (T1.2.6). Drives the real ConfirmReceived screen
- * over mocked ledger + wallet + confirmation-signing, asserting the acceptance
- * behaviours: confirming re-unlocks the wallet, signs a confirmation, records the
- * decision, and shows the settlement countdown; rejecting records a cancelled
- * decision with the right reason; and an expired proposal cannot be confirmed.
+ * Confirm received payment flow. Drives the real ConfirmReceived screen over
+ * mocked ledger + wallet + confirmation-signing: confirming signs and shows the
+ * settlement countdown; Reject asks first and claims no refusal; and an expired
+ * proposal cannot be confirmed.
  *
  * Uses `react-test-renderer` directly (as the other screen tests do).
  */
@@ -15,7 +14,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
 import {ConfirmReceived} from '../src/screens/main/ConfirmReceived';
-import type {Transaction} from '../src/ledger';
+import {deadlineLabel, type Transaction} from '../src/ledger';
 import {RecordUnverifiedError, type VerifiedProposal} from '../src/wallet/verifiedRecord';
 import {asWriteError} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
@@ -230,15 +229,61 @@ test('the confirmed screen shows the reversal when an upheld dispute voids the p
   expect(hasText(r, 'This payment was reversed')).toBe(true);
 });
 
-test('rejecting records a cancelled decision with the right reason', async () => {
+test('reject asks first, and says what is true', async () => {
+  const navigation = nav();
+  const r = await renderScreen(navigation);
+  await press(button(r, 'Reject'));
+
+  expect(mockRecord).not.toHaveBeenCalled();
+  expect(hasText(r, 'rrn1qvalley is not told')).toBe(true);
+  expect(
+    hasText(r, `ends by itself: after ${deadlineLabel(mockVerified.data!.expiresAt)} it can no longer be confirmed`),
+  ).toBe(true);
+  expect(hasText(r, 'This phone stops asking you about it until the app restarts.')).toBe(true);
+  expect(hasText(r, 'Proposal rejected')).toBe(false);
+
+  await press(button(r, 'Go back'));
+  expect(mockRecord).not.toHaveBeenCalled();
+  expect(navigation.goBack).not.toHaveBeenCalled();
+  expect(buttons(r, 'All good — I received this')).not.toHaveLength(0);
+});
+
+test('saying yes leaves it unconfirmed on this phone and claims no refusal', async () => {
+  const navigation = nav();
+  const r = await renderScreen(navigation);
+  await press(button(r, 'Reject'));
+  await press(button(r, 'Yes, leave it'));
+
+  expect(mockRecord).toHaveBeenCalledWith(PROPOSAL_ID, {state: 'set-aside'});
+  expect(mockConfirmProposal).not.toHaveBeenCalled();
+  expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  expect(hasText(r, 'rejected')).toBe(false);
+  expect(hasText(r, 'Cancelled')).toBe(false);
+});
+
+test('a certificate-backed payment says the station’s deadline, not its own', async () => {
+  const nowSecs = Math.floor(Date.now() / 1000);
+  mockVerified.data = verifiedProposal({expiresAt: nowSecs - 3600, certId: 'cc'.repeat(32)});
+  mockActivity.data = [proposal({expiresAt: nowSecs + 7200})];
   const r = await renderScreen();
   await press(button(r, 'Reject'));
-  expect(mockRecord).toHaveBeenCalledWith(PROPOSAL_ID, {
-    state: 'cancelled',
-    reason: 'rejected_by_receiver',
-  });
-  expect(mockConfirmProposal).not.toHaveBeenCalled();
-  expect(hasText(r, 'Proposal rejected')).toBe(true);
+  expect(hasText(r, `after ${deadlineLabel(nowSecs + 7200)} it`)).toBe(true);
+});
+
+test('before the record is read, a request is still asked about as a request', async () => {
+  mockActivity.data = [proposal({amountCenti: -1500})];
+  mockVerified = {data: undefined, isError: false, error: null};
+  const r = await renderScreen();
+  await press(button(r, 'Reject'));
+  expect(hasText(r, 'Leave this request unpaid?')).toBe(true);
+});
+
+test('nothing can be left while the confirmation is on its way', async () => {
+  mockConfirmProposal.mockReturnValue(new Promise(() => {}));
+  const r = await renderScreen();
+  await press(button(r, 'All good — I received this'));
+  await press(button(r, 'Reject'));
+  expect(hasText(r, 'Nothing is sent')).toBe(false);
 });
 
 test('an expired proposal cannot be confirmed', async () => {
@@ -330,14 +375,16 @@ test('a request shows the whole address of who asks, above the button that pays'
   expect(addressAboveButton(r, 'Pay 15.00')).toBe(requester);
 });
 
-test('declining a payment request is the same local reject', async () => {
+test('declining a payment request asks the same way', async () => {
   mockVerified.data = verifiedProposal({amountCenti: -2000});
   const r = await renderScreen();
   await press(button(r, 'Decline'));
-  expect(mockRecord).toHaveBeenCalledWith(PROPOSAL_ID, {
-    state: 'cancelled',
-    reason: 'rejected_by_receiver',
-  });
+  expect(mockRecord).not.toHaveBeenCalled();
+  expect(hasText(r, 'Leave this request unpaid?')).toBe(true);
+  expect(hasText(r, 'rrn1qvalley is not told')).toBe(true);
+
+  await press(button(r, 'Yes, leave it'));
+  expect(mockRecord).toHaveBeenCalledWith(PROPOSAL_ID, {state: 'set-aside'});
   expect(mockConfirmProposal).not.toHaveBeenCalled();
 });
 

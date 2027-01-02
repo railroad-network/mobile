@@ -16,6 +16,7 @@ import {Button, Field, Heading, Text} from '../../components';
 import {useTheme} from '../../theme';
 import type {OnboardingScreenProps} from '../../navigation/types';
 import {useOnboarding} from './OnboardingContext';
+import {forgottenPassphrase} from './recoveryAdviceCopy';
 import {OnboardingScaffold} from './OnboardingScaffold';
 import {
   estimateStrength,
@@ -88,7 +89,7 @@ export function Passphrase({navigation}: OnboardingScreenProps<'Passphrase'>) {
         This encrypts your wallet on this device. Use at least{' '}
         {MIN_PASSPHRASE_LENGTH} characters.{' '}
         <Text variant="body" color={theme.colors.text}>
-          If you lose it, only social recovery can get you back in.
+          {forgottenPassphrase}
         </Text>
       </Text>
 

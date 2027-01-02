@@ -2,7 +2,8 @@
  * Color tokens — translated 1:1 from the Railroad Network Design System
  * (`tokens/colors.css`'s semantic aliases; light = `:root`,
  * dark = `[data-theme="night"]`). Components reference these semantic names,
- * never a raw hex — matches the design system's own rule.
+ * never a raw hex — matches the design system's own rule. A dark value that fell
+ * short of 4.5:1 on its dark surfaces is lightened from the design system's.
  */
 export interface ColorTokens {
   bg: string;
@@ -15,6 +16,7 @@ export interface ColorTokens {
   textMuted: string;
   textInverse: string;
   textOnPrimary: string;
+  onAccent: string;
   textLink: string;
 
   border: string;
@@ -61,6 +63,7 @@ export const lightColors: ColorTokens = {
   textMuted: '#897E6D',
   textInverse: '#FBF8F2',
   textOnPrimary: '#FBF8F2',
+  onAccent: '#211B14',
   textLink: '#1E5038',
 
   border: '#D9CEBC',
@@ -105,16 +108,17 @@ export const darkColors: ColorTokens = {
 
   text: '#F2EAD9',
   textSecondary: '#C3B8A4',
-  textMuted: '#8B8170',
+  textMuted: '#9E9482',
   textInverse: '#211B14',
   textOnPrimary: '#0C0A07',
+  onAccent: '#0C0A07',
   textLink: '#6BA888',
 
   border: '#38301F',
   borderStrong: '#4C4230',
   borderInk: '#57503F',
 
-  primary: '#3E8A63',
+  primary: '#51A278',
   primaryHover: '#6BA888',
   primaryActive: '#8FBFA4',
   primaryTint: '#1B3026',
@@ -135,7 +139,7 @@ export const darkColors: ColorTokens = {
   warningTint: '#312413',
   danger: '#E07B5E',
   dangerTint: '#311510',
-  info: '#3D6E88',
+  info: '#6A9FBB',
   infoTint: '#15252E',
 
   focusRing: '#E0A24A',

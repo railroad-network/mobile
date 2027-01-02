@@ -56,8 +56,9 @@ export function Welcome({navigation}: OnboardingScreenProps<'Welcome'>) {
         Welcome to Railroad Network
       </Heading>
       <Text variant="bodyLarge" color={darkColors.textSecondary}>
-        A community economy you own. Your identity and your Commons live on this
-        phone — not on anyone's server. Let's set up your wallet.
+        A community economy you own. Your key is made on this phone, and the
+        station never gets it. The station keeps your community’s accounts, so
+        whoever runs it can read your balance. Let’s set up your wallet.
       </Text>
     </OnboardingScaffold>
   );

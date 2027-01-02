@@ -119,3 +119,9 @@ test.each([
   expect(hasText(r, said)).toBe(true);
   expect(hasText(r, 'Check your current passphrase')).toBe(false);
 });
+
+test('says an export with a remembered passphrase also brings the identity back', async () => {
+  const r = await render();
+  expect(hasText(r, 'a wallet export whose passphrase you remember')).toBe(true);
+  expect(hasText(r, 'only your social-recovery circle')).toBe(false);
+});

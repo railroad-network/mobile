@@ -550,3 +550,23 @@ test('with nothing waiting, only the balance is shown', async () => {
   const r = await renderHome();
   expect(hasText(r, 'Waiting to')).toBe(false);
 });
+
+test('the recovery prompt does not deny that a saved export also brings you back', async () => {
+  mockRecoveryConfig = null;
+  const r = await renderHome();
+  expect(hasText(r, 'Without it, you would need a wallet export you saved, and its passphrase.')).toBe(true);
+  expect(hasText(r, 'can’t be recovered')).toBe(false);
+});
+
+test.each([2400, 0])('a balance of %i centi needs no explaining', async centi => {
+  Object.assign(mockBalance, {data: {centi}, isLoading: false});
+  const r = await renderHome();
+  expect(hasText(r, 'nets to zero')).toBe(false);
+  expect(hasText(r, 'Minus means')).toBe(false);
+});
+
+test('a balance below zero says what the minus means', async () => {
+  Object.assign(mockBalance, {data: {centi: -500}, isLoading: false});
+  const r = await renderHome();
+  expect(hasText(r, 'Minus means you have paid out more than you have been paid.')).toBe(true);
+});

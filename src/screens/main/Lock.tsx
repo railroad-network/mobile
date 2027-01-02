@@ -19,7 +19,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import {Button, Field, Heading, StarMark, Text} from '../../components';
 import {hasDrafts} from '../../ledger/drafts';
-import {darkColors} from '../../theme';
+import {darkColors, NightTheme} from '../../theme';
 import type {RootScreenProps} from '../../navigation/types';
 import {useWalletSession, type UnlockResult} from '../../wallet/WalletSession';
 
@@ -56,80 +56,82 @@ export function Lock({navigation}: RootScreenProps<'Lock'>) {
   }
 
   return (
-    <SafeAreaView style={styles.fill}>
-      <View style={styles.body}>
-        <View style={styles.mark}>
-          <StarMark size={64} color={darkColors.accent} />
-        </View>
-        <Heading level="headingMedium" color={darkColors.text} style={styles.title}>
-          Welcome back
-        </Heading>
-        <Text variant="body" color={darkColors.textSecondary} style={styles.subtitle}>
-          Unlock your wallet to continue.
-        </Text>
-        {hasDrafts() && (
-          <Text variant="caption" color={darkColors.textSecondary} style={styles.subtitle}>
-            What you were typing is kept until you unlock.
+    <NightTheme>
+      <SafeAreaView style={styles.fill}>
+        <View style={styles.body}>
+          <View style={styles.mark}>
+            <StarMark size={64} color={darkColors.accent} />
+          </View>
+          <Heading level="headingMedium" color={darkColors.text} style={styles.title}>
+            Welcome back
+          </Heading>
+          <Text variant="body" color={darkColors.textSecondary} style={styles.subtitle}>
+            Unlock your wallet to continue.
           </Text>
-        )}
-        <Field
-          label="Passphrase"
-          value={passphrase}
-          onChangeText={t => {
-            setPassphrase(t);
-            if (outcome !== null) setOutcome(null);
-          }}
-          error={outcome === null ? undefined : ERRORS[outcome]}
-          hint={
-            outcome === 'prompt-not-passed'
-              ? 'The fingerprint or face check was not completed. Try again.'
-              : undefined
-          }
-          secureTextEntry={!showPass}
-          autoCapitalize="none"
-          autoCorrect={false}
-          spellCheck={false}
-          autoComplete="off"
-          textContentType="none"
-          importantForAutofill="no"
-          onSubmitEditing={attemptUnlock}
-          returnKeyType="go"
-          autoFocus
-          suffix={
+          {hasDrafts() && (
+            <Text variant="caption" color={darkColors.textSecondary} style={styles.subtitle}>
+              What you were typing is kept until you unlock.
+            </Text>
+          )}
+          <Field
+            label="Passphrase"
+            value={passphrase}
+            onChangeText={t => {
+              setPassphrase(t);
+              if (outcome !== null) setOutcome(null);
+            }}
+            error={outcome === null ? undefined : ERRORS[outcome]}
+            hint={
+              outcome === 'prompt-not-passed'
+                ? 'The fingerprint or face check was not completed. Try again.'
+                : undefined
+            }
+            secureTextEntry={!showPass}
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+            autoComplete="off"
+            textContentType="none"
+            importantForAutofill="no"
+            onSubmitEditing={attemptUnlock}
+            returnKeyType="go"
+            autoFocus
+            suffix={
+              <Text
+                variant="label"
+                color={darkColors.accent}
+                onPress={() => setShowPass(s => !s)}
+                accessibilityRole="button"
+                accessibilityLabel={showPass ? 'Hide passphrase' : 'Show passphrase'}>
+                {showPass ? 'Hide' : 'Show'}
+              </Text>
+            }
+          />
+        </View>
+        <View style={styles.footer}>
+          <Button
+            variant="accent"
+            size="lg"
+            fullWidth
+            loading={busy}
+            disabled={passphrase.length === 0}
+            onPress={attemptUnlock}>
+            Unlock
+          </Button>
+          {outcome === 'unreadable' && (
             <Text
               variant="label"
-              color={darkColors.accent}
-              onPress={() => setShowPass(s => !s)}
+              color={darkColors.text}
+              onPress={() => navigation.navigate('Restore')}
               accessibilityRole="button"
-              accessibilityLabel={showPass ? 'Hide passphrase' : 'Show passphrase'}>
-              {showPass ? 'Hide' : 'Show'}
+              accessibilityLabel="Restore this wallet"
+              style={styles.restoreLink}>
+              Restore this wallet
             </Text>
-          }
-        />
-      </View>
-      <View style={styles.footer}>
-        <Button
-          variant="accent"
-          size="lg"
-          fullWidth
-          loading={busy}
-          disabled={passphrase.length === 0}
-          onPress={attemptUnlock}>
-          Unlock
-        </Button>
-        {outcome === 'unreadable' && (
-          <Text
-            variant="label"
-            color={darkColors.text}
-            onPress={() => navigation.navigate('Restore')}
-            accessibilityRole="button"
-            accessibilityLabel="Restore this wallet"
-            style={styles.restoreLink}>
-            Restore this wallet
-          </Text>
-        )}
-      </View>
-    </SafeAreaView>
+          )}
+        </View>
+      </SafeAreaView>
+    </NightTheme>
   );
 }
 
