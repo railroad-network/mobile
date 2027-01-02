@@ -265,6 +265,7 @@ export type AppProblem =
   | 'changed'
   | 'closed-since'
   | 'wallet-gone'
+  | 'emergency-refused'
   | 'unexpected';
 
 export const WALLET_GONE_SENTENCE =
@@ -292,6 +293,8 @@ export function appSentence(problem: AppProblem, action: Action): string {
       return 'Your earlier try went through, and has since been closed. This one was not sent. Press again to send a new one.';
     case 'wallet-gone':
       return `${WALLET_GONE_SENTENCE} It was not sent.`;
+    case 'emergency-refused':
+      return 'This can’t take effect. Emergencies have run too long lately.';
     case 'no-answer':
     case 'unexpected':
       return `${COULD_NOT[action]} Something went wrong on this phone.`;

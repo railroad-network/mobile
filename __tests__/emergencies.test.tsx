@@ -126,7 +126,24 @@ const mockStation = {
     }
     return {signed: 1, needed: 3, active: false};
   },
+  /** As the real one: it keeps what it takes, lists it, and takes it once. */
   async submitEmergencyDeclaration(payload: Uint8Array) {
+    const id = mockDigest(payload);
+    if (mockRecords[id] !== undefined) {
+      this.presented.push(['declare', bytesToHex(payload)]);
+      throw Object.assign(
+        new StationClientError('method-error', 'emergency record is already on the log', -32602),
+        {writeAttempted: true},
+      );
+    }
+    mockRecords[id] = declaration(id, 'The dam is leaking', 'Water', ME);
+    this.status = {
+      ...this.status,
+      waiting_declarations: [
+        ...this.status.waiting_declarations,
+        {declaration_hash: id, ...waiting({author: ME, signed_by_me: true})},
+      ],
+    };
     return this.take('declare', payload);
   },
   async submitEmergencyCosign(payload: Uint8Array) {
@@ -164,7 +181,12 @@ jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 type Renderer = ReactTestRenderer.ReactTestRenderer;
 type Instance = ReactTestRenderer.ReactTestInstance;
 
-const navigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn()};
+const navigation = {
+  navigate: jest.fn(),
+  goBack: jest.fn(),
+  replace: jest.fn(),
+  isFocused: jest.fn(() => true),
+};
 let renderer: Renderer;
 let queries: QueryClient;
 
@@ -450,16 +472,6 @@ describe('asking', () => {
 
   test('a lost answer is still said when the station turns out to list the request', async () => {
     mockStation.loseReplies = 1;
-    const take = mockStation.take.bind(mockStation);
-    jest.spyOn(mockStation, 'submitEmergencyDeclaration').mockImplementation(async payload => {
-      mockStation.status = {
-        ...mockStation.status,
-        waiting_declarations: [
-          {declaration_hash: ASK, ...waiting({author: ME, signed_by_me: true})},
-        ],
-      };
-      return take('declare', payload);
-    });
     await ask();
     await fill();
 
@@ -467,6 +479,87 @@ describe('asking', () => {
 
     expect(shows('may have gone through')).toBe(true);
     expect(buttons('Sign and ask')).toHaveLength(1);
+  });
+
+  test('the same words after the earlier request closed ask again, and say so', async () => {
+    const clock = jest.spyOn(Date, 'now');
+    clock.mockReturnValue(NOW * 1000);
+    mockStation.loseReplies = 1;
+    await ask();
+    await fill();
+    await press('Sign and ask');
+    // It ran out of time, or took force and ended: the station lists it no more.
+    mockStation.status = {...mockStation.status, waiting_declarations: []};
+    clock.mockReturnValue((NOW + 60) * 1000);
+
+    await press('Sign and ask');
+    expect(shows('has since been closed')).toBe(true);
+    expect(navigation.goBack).not.toHaveBeenCalled();
+
+    await press('Sign and ask');
+    expect(mockStation.presented).toHaveLength(3);
+    expect(mockStation.presented[2]).not.toEqual(mockStation.presented[0]);
+    expect(navigation.goBack).toHaveBeenCalled();
+    clock.mockRestore();
+  });
+
+  test('after a send that did not go out, what appeared meanwhile is shown first', async () => {
+    jest.spyOn(mockStation, 'submitEmergencyDeclaration').mockImplementationOnce(async () => {
+      mockStation.status = {
+        ...mockStation.status,
+        waiting_declarations: [{declaration_hash: ASK, ...waiting()}],
+      };
+      throw new StationClientError('unreachable', 'no route');
+    });
+    await ask();
+    await fill();
+
+    await press('Sign and ask');
+
+    expect(shows('Look at these first')).toBe(true);
+    expect(buttons('Sign and ask')).toHaveLength(0);
+  });
+
+  test('a member who has gone back is not sent back again when the answer arrives', async () => {
+    navigation.isFocused.mockReturnValue(false);
+    await ask();
+    await fill();
+
+    await press('Sign and ask');
+
+    expect(mockStation.presented).toHaveLength(1);
+    expect(navigation.goBack).not.toHaveBeenCalled();
+    navigation.isFocused.mockReturnValue(true);
+  });
+
+  test('a request the station’s limits refuse at once says so', async () => {
+    jest
+      .spyOn(mockStation, 'submitEmergencyDeclaration')
+      .mockImplementationOnce(async () => ({signed: 1, needed: 1, active: false}));
+    await ask();
+    await fill();
+
+    await press('Sign and ask');
+
+    expect(shows('This can’t take effect. Emergencies have run too long lately.')).toBe(true);
+    expect(navigation.goBack).not.toHaveBeenCalled();
+  });
+
+  test('beside a longer emergency, a short one is not said to lengthen it', async () => {
+    mockStation.status.in_force = [emergency(FLOOD, {scheduled_expiry: NOW + 6 * 86400})];
+    await ask();
+    await press('Ask for a different one');
+    await type('What is happening', 'The dam is leaking');
+    await type('What it is about', 'Water');
+    await act(async () => {
+      renderer.root
+        .find(n => n.props.accessibilityLabel === '1 day' && n.props.onPress)
+        .props.onPress();
+    });
+    await press('Review');
+
+    expect(shows('the emergency lasts longer')).toBe(false);
+    expect(shows('would end before it does')).toBe(true);
   });
 
   test.each([
@@ -522,5 +615,41 @@ describe('without a station to ask', () => {
 
     expect(shows('Your station has to be updated before emergencies work here.')).toBe(true);
     expect(buttons('Review')).toHaveLength(0);
+  });
+});
+
+describe('what has changed while the member was not looking', () => {
+  test('an emergency past its end is not said to be in force', async () => {
+    mockStation.status.in_force = [emergency(FLOOD, {scheduled_expiry: NOW - 10})];
+    await banners();
+    expect(shows('Emergency in force')).toBe(false);
+  });
+
+  test('a list that could not be read again is said to be out of date', async () => {
+    mockStation.status.in_force = [emergency(FLOOD)];
+    await banners();
+    expect(shows('may be out of date')).toBe(false);
+
+    mockStation.statusError = new StationClientError('unreachable', 'no route');
+    await act(async () => {
+      await queries.refetchQueries();
+    });
+    await settle();
+
+    expect(shows('Emergency in force')).toBe(true);
+    expect(shows('may be out of date')).toBe(true);
+  });
+
+  test('a deciding signature the station’s limits refuse says so', async () => {
+    mockStation.status.waiting_declarations = [{declaration_hash: ASK, ...waiting({signed: 2})}];
+    jest.spyOn(mockStation, 'submitEmergencyCosign').mockImplementationOnce(async () => {
+      mockStation.status = {...mockStation.status, waiting_declarations: []};
+      return {signed: 3, needed: 3, active: false};
+    });
+    await list();
+
+    await press('Sign this request');
+
+    expect(shows('This can’t take effect. Emergencies have run too long lately.')).toBe(true);
   });
 });

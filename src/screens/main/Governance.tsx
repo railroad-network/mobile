@@ -188,7 +188,8 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
         </Banner>
       )}
 
-      {charter.data?.published === true && (
+      {/* Also when the charter cannot be read: the screen behind says where to go. */}
+      {(charter.data?.published === true || charter.isError) && (
         <View style={styles.group}>
           {waiting > 0 && (
             <Text variant="body" color={theme.colors.text}>

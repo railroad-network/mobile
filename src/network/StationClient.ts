@@ -833,37 +833,40 @@ export class StationClient {
   async submitEmergencyDeclaration(
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
-  ): Promise<void> {
-    await this.readThenSubmit(
+  ): Promise<StationEmergencyProgress> {
+    const result = await this.readThenSubmit(
       'governance_submit_emergency_declaration',
       'signed_declaration',
       canonicalPayload,
       signature,
     );
+    return emergencyProgress(result);
   }
 
   async submitEmergencyCosign(
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
-  ): Promise<void> {
-    await this.readThenSubmit(
+  ): Promise<StationEmergencyProgress> {
+    const result = await this.readThenSubmit(
       'governance_submit_emergency_cosign',
       'signed_cosign',
       canonicalPayload,
       signature,
     );
+    return emergencyProgress(result);
   }
 
   async submitEmergencyLapse(
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
-  ): Promise<void> {
-    await this.readThenSubmit(
+  ): Promise<StationEmergencyProgress> {
+    const result = await this.readThenSubmit(
       'governance_submit_emergency_lapse',
       'signed_lapse',
       canonicalPayload,
       signature,
     );
+    return emergencyProgress(result);
   }
 
   async signedRecord(id: string): Promise<StationSignedRecord> {
@@ -1469,8 +1472,6 @@ export interface StationCharter {
   implementation_delay_days: number;
   /** Emergency proposals: the approval threshold, as a percent. */
   emergency_threshold_pct: number;
-  /** The share of voters a declaration needs. Absent from an old station. */
-  emergency_declaration_pct?: number;
   /** Charter amendments: participation quorum, as a percent. */
   charter_quorum_pct: number;
   /** Charter amendments: yes-of-decisive approval, as a percent. */
@@ -1594,6 +1595,18 @@ export interface StationProposalDetail extends StationProposalSummary {
   body: string;
   /** The co-signers' bech32m `rrn1…` addresses. */
   cosigners: string[];
+}
+
+/** How far a request got with the signature the station was just sent. */
+export interface StationEmergencyProgress {
+  signed: number;
+  needed: number;
+  active: boolean;
+}
+
+function emergencyProgress(result: Record<string, unknown>): StationEmergencyProgress {
+  const num = (v: unknown) => (typeof v === 'number' ? v : 0);
+  return {signed: num(result.signed), needed: num(result.needed), active: result.active === true};
 }
 
 /** An emergency that took force (ADR-0023). Its words are testimony. */

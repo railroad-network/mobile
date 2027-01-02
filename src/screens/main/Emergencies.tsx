@@ -31,7 +31,13 @@ import type {
 } from '../../network/StationClient';
 import {useTheme} from '../../theme';
 import {RecordUnverifiedError} from '../../wallet/verifiedRecord';
-import {days, DeclarationWords, EmergencyReadProblem, LENGTHENS} from './emergencyDisplay';
+import {
+  besideThose,
+  days,
+  DeclarationWords,
+  EmergencyReadProblem,
+  stillInForce,
+} from './emergencyDisplay';
 import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
 import {useVoter} from './useVoter';
 
@@ -42,6 +48,9 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
   const voter = useVoter();
   const own = useIdentity().data?.address;
   const name = (address: string) => (address === own ? 'you' : shortAddress(address));
+  const inForce = stillInForce(data);
+  // Kept here: the request it is about leaves the list, and its card with it.
+  const [gone, setGone] = useState<Failure | null>(null);
 
   return (
     <ScrollView
@@ -63,14 +72,20 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
         </Card>
       )}
 
+      {gone !== null && (
+        <Banner variant="danger" title={failureTitle(gone.outcome, 'sign-emergency')}>
+          <FailureNotice failure={gone} action="sign-emergency" />
+        </Banner>
+      )}
+
       {data !== undefined && (
         <>
-          {data.in_force.length > 0 && (
+          {inForce.length > 0 && (
             <View style={{gap: theme.spacing.sm}}>
               <Text variant="label" color={theme.colors.textSecondary}>
                 In force
               </Text>
-              {data.in_force.map((e, i) => (
+              {inForce.map((e, i) => (
                 <InForce
                   key={e.declaration_hash}
                   emergency={e}
@@ -82,9 +97,9 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
                   name={name}
                 />
               ))}
-              {data.in_force.length > 1 && (
+              {inForce.length > 1 && (
                 <Text variant="body" color={theme.colors.text}>
-                  Ending one leaves the {data.in_force.length === 2 ? 'other' : 'others'} in force.
+                  Ending one leaves the {inForce.length === 2 ? 'other' : 'others'} in force.
                 </Text>
               )}
             </View>
@@ -99,7 +114,8 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
                 <Request
                   key={w.declaration_hash}
                   waiting={w}
-                  lengthens={data.in_force.length > 0}
+                  inForce={inForce}
+                  onGone={setGone}
                   voter={voter === 'yes'}
                   name={name}
                 />
@@ -107,7 +123,7 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
             </View>
           )}
 
-          {data.in_force.length === 0 && data.waiting_declarations.length === 0 && (
+          {inForce.length === 0 && data.waiting_declarations.length === 0 && (
             <Card>
               <Text variant="body" color={theme.colors.textSecondary}>
                 No emergency is in force, and nobody is asking for one.
@@ -140,12 +156,15 @@ function SignButton({
   action,
   ready,
   sign,
+  onGone,
 }: {
   label: string;
   action: Action;
   /** False until the record to be signed has been opened and checked. */
   ready: boolean;
   sign: () => Promise<WriteResult>;
+  /** Told of a refusal that takes the request off the list. */
+  onGone?: (failure: Failure) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Failure | null>(null);
@@ -156,7 +175,16 @@ function SignButton({
     const result = await sign();
     setBusy(false);
     if (!result.ok) {
-      setFailed(result.failure);
+      const {failure} = result;
+      if (
+        'cause' in failure &&
+        failure.cause.from === 'app' &&
+        failure.cause.problem === 'emergency-refused'
+      ) {
+        onGone?.(failure);
+      } else {
+        setFailed(failure);
+      }
     }
   }
 
@@ -278,18 +306,21 @@ function Ending({
 
 function Request({
   waiting,
-  lengthens,
+  inForce,
+  onGone,
   voter,
   name,
 }: {
   waiting: StationWaitingDeclaration;
-  lengthens: boolean;
+  inForce: StationEmergency[];
+  onGone: (failure: Failure) => void;
   voter: boolean;
   name: (address: string) => string;
 }) {
   const theme = useTheme();
   const record = useVerifiedDeclaration(waiting.declaration_hash);
   const sign = useSignDeclaration();
+  const beside = record.data && besideThose(inForce, record.data.durationSecs);
 
   return (
     <Card style={{gap: theme.spacing.sm}}>
@@ -309,9 +340,9 @@ function Request({
         </Text>
       ) : voter && !record.isError ? (
         <>
-          {lengthens && (
+          {beside !== undefined && (
             <Text variant="body" color={theme.colors.text}>
-              {LENGTHENS}
+              {beside}
             </Text>
           )}
           <Text variant="caption" color={theme.colors.textSecondary}>
@@ -322,6 +353,7 @@ function Request({
             action="sign-emergency"
             ready={record.data !== undefined}
             sign={() => sign(record.data!)}
+            onGone={onGone}
           />
         </>
       ) : null}

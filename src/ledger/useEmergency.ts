@@ -6,7 +6,12 @@
 import {useCallback} from 'react';
 import {useQuery, useQueryClient, type UseQueryResult} from '@tanstack/react-query';
 
-import type {StationClient, StationEmergencies} from '../network/StationClient';
+import {appFailure} from '../errors/failure';
+import type {
+  StationClient,
+  StationEmergencies,
+  StationEmergencyProgress,
+} from '../network/StationClient';
 import {useStationClient} from '../network/useStation';
 import {
   createSignedDeclaration,
@@ -97,12 +102,34 @@ async function declare(client: StationClient, wallet: Wallet, draft: Declaration
     makesAnother: {},
     sign: () => createSignedDeclaration(wallet, draft, nowSecs()),
     submit: d => client.submitEmergencyDeclaration(d.payloadBytes, d.signature),
-    heldDespiteRefusal: d => holdsRecord(client, d.id),
+    // The station takes a declaration once, and keeps it after it has expired or
+    // ended: held and no longer listed, it is asking for nothing.
+    heldDespiteRefusal: async d => {
+      const now = await client.governanceEmergencyStatus();
+      if (
+        now.waiting_declarations.some(w => w.declaration_hash === d.id) ||
+        now.in_force.some(e => e.declaration_hash === d.id)
+      ) {
+        return true;
+      }
+      return (await holdsRecord(client, d.id)) ? 'closed' : false;
+    },
   });
+  if (result.ok && refusedAtOnce(result.answer)) {
+    return {ok: false as const, failure: appFailure('refused', 'emergency-refused')};
+  }
   if (result.ok) {
     dropDraft(wallet.address, EMERGENCY_DRAFT);
   }
   return result;
+}
+
+/**
+ * Enough signatures and still not in force: the station's limits on emergencies
+ * ended the request as it took the signature (ADR-0027).
+ */
+function refusedAtOnce(answer: StationEmergencyProgress | undefined): boolean {
+  return answer !== undefined && !answer.active && answer.needed > 0 && answer.signed >= answer.needed;
 }
 
 /** Whether the station counts this member's signature for the declaration. */
@@ -119,8 +146,8 @@ async function hasSigned(client: StationClient, signer: string, id: string) {
 const hasEnded = (now: StationEmergencies, declarationId: string) =>
   now.history.some(e => e.declaration_hash === declarationId && e.lapsed);
 
-function signDeclaration(client: StationClient, wallet: Wallet, v: VerifiedDeclaration) {
-  return writeOnce({
+async function signDeclaration(client: StationClient, wallet: Wallet, v: VerifiedDeclaration) {
+  const result = await writeOnce({
     signer: wallet.address,
     station: client.stationAddress,
     target: ['emergency-sign', v.id],
@@ -129,6 +156,10 @@ function signDeclaration(client: StationClient, wallet: Wallet, v: VerifiedDecla
     submit: c => client.submitEmergencyCosign(c.payloadBytes, c.signature),
     heldDespiteRefusal: () => hasSigned(client, wallet.address, v.id),
   });
+  if (result.ok && refusedAtOnce(result.answer)) {
+    return {ok: false as const, failure: appFailure('refused', 'emergency-refused')};
+  }
+  return result;
 }
 
 function askToEnd(client: StationClient, wallet: Wallet, v: VerifiedDeclaration) {

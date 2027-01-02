@@ -26,15 +26,19 @@ import {
   trimmedFitsBytes,
 } from '../../text/stationLimits';
 import {useTheme} from '../../theme';
-import {days, DeclarationWords, EmergencyReadProblem, LENGTHENS} from './emergencyDisplay';
+import {
+  besideThose,
+  days,
+  DeclarationWords,
+  EmergencyReadProblem,
+  stillInForce,
+} from './emergencyDisplay';
 import {useVoter} from './useVoter';
 
 const DAY = 86400;
 const EMPTY = {reason: '', scope: '', days: 3};
 /** The station takes from one day to seven. */
 const LENGTHS = [1, 2, 3, 4, 5, 6, 7];
-/** The share of voters a declaration needs unless the charter asks more. */
-const LEAST_PCT = 67;
 
 type Draft = typeof EMPTY;
 type Problems = {reason?: string; scope?: string};
@@ -71,13 +75,12 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
 
   const {data, error} = emergencies;
   const rules = charter.data;
-  const open =
-    data === undefined
-      ? []
-      : [...data.in_force, ...data.waiting_declarations].map(e => e.declaration_hash);
+  const inForce = stillInForce(data);
+  const open = [...inForce, ...(data?.waiting_declarations ?? [])].map(e => e.declaration_hash);
   const unseen = open.some(id => !seen.has(id));
-  const inForce = (data?.in_force.length ?? 0) > 0;
-  const pct = Math.max(rules?.emergency_declaration_pct ?? LEAST_PCT, LEAST_PCT);
+  const beside = besideThose(inForce, draft.days * DAY);
+  // After a lost answer the new entry in the list may be the member's own.
+  const mayHaveGone = failed?.outcome === 'unknown' || failed?.outcome === 'earlier-unknown';
 
   const set = (field: 'reason' | 'scope') => (value: string) => {
     setDraft({...draft, [field]: value});
@@ -100,12 +103,15 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
       scope: draft.scope,
       durationSecs: draft.days * DAY,
     });
-    if (result.ok) {
+    // The member may have left while it was being sent.
+    if (result.ok && navigation.isFocused()) {
       navigation.goBack();
       return;
     }
     setBusy(false);
-    setFailed(result.failure);
+    if (!result.ok) {
+      setFailed(result.failure);
+    }
   }
 
   function step() {
@@ -127,14 +133,13 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
         </Text>
       );
     }
-    // A send under way, or one that failed, may be why the list grew.
-    if (unseen && !busy && failed === null) {
+    if (unseen && !busy && !mayHaveGone) {
       return (
         <>
           <Text variant="body" color={theme.colors.text}>
             Look at these first, so that two people don’t ask for the same thing.
           </Text>
-          {data.in_force.map(e => (
+          {inForce.map(e => (
             <Card key={e.declaration_hash} style={{gap: theme.spacing.xs}}>
               <Text variant="label" color={theme.colors.text}>
                 In force
@@ -226,9 +231,7 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
             'A decision still takes at least a day.',
             'Nothing here moves money.',
             'A rehearsal counts as a real one.',
-            `It takes force once ${
-              pct === LEAST_PCT ? 'two thirds' : `${pct}%`
-            } of the people who can vote have signed, you included. Others have 7 days to sign.`,
+            'It takes force once two thirds of the people who can vote have signed, you included. Others have 7 days to sign.',
             `It ends by itself after ${days(draft.days * DAY)}, or sooner if enough sign to end it.`,
             'You can’t take it back.',
           ].map(line => (
@@ -236,9 +239,9 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
               {line}
             </Text>
           ))}
-          {inForce && (
+          {beside !== undefined && (
             <Text variant="body" color={theme.colors.text}>
-              {LENGTHENS}
+              {beside}
             </Text>
           )}
         </Card>

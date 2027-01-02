@@ -4,7 +4,7 @@ import {Banner, Button, Text} from '../../components';
 import {deadlineLabel, useEmergencies} from '../../ledger';
 import type {StationEmergency} from '../../network/StationClient';
 import {useTheme} from '../../theme';
-import {DeclarationWords} from './emergencyDisplay';
+import {DeclarationWords, stillInForce} from './emergencyDisplay';
 
 export function EmergencyBanners({
   onOpen,
@@ -14,8 +14,8 @@ export function EmergencyBanners({
   style?: StyleProp<ViewStyle>;
 }) {
   const theme = useTheme();
-  const {data} = useEmergencies();
-  const inForce = data?.in_force ?? [];
+  const {data, error} = useEmergencies();
+  const inForce = stillInForce(data);
   if (inForce.length === 0) {
     return null;
   }
@@ -28,6 +28,11 @@ export function EmergencyBanners({
         <Text variant="body" color={theme.colors.text}>
           More than one emergency is in force. Ending one leaves the{' '}
           {inForce.length === 2 ? 'other' : 'others'} in force.
+        </Text>
+      )}
+      {error !== null && (
+        <Text variant="caption" color={theme.colors.textSecondary}>
+          This couldn’t be read again just now, so it may be out of date.
         </Text>
       )}
       <Button variant="ghost" size="sm" onPress={onOpen}>

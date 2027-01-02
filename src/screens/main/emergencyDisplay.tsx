@@ -1,13 +1,34 @@
 import {Banner, Card, Text} from '../../components';
 import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {useVerifiedDeclaration} from '../../ledger';
-import {METHOD_NOT_FOUND, StationClientError} from '../../network/StationClient';
+import {
+  METHOD_NOT_FOUND,
+  StationClientError,
+  type StationEmergencies,
+  type StationEmergency,
+} from '../../network/StationClient';
 import {cleanMemberLines, cleanMemberText, isolateMemberText} from '../../text/memberText';
 import {useTheme} from '../../theme';
 import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
 
-export const LENGTHENS =
-  'An emergency is already in force. If this one takes force too, the emergency lasts longer.';
+/** Those the station listed whose end has not passed since. */
+export function stillInForce(data: StationEmergencies | undefined): StationEmergency[] {
+  return (data?.in_force ?? []).filter(e => e.scheduled_expiry > Date.now() / 1000);
+}
+
+/** What asking for, or signing, `durationSecs` means beside those in force. */
+export function besideThose(
+  inForce: StationEmergency[],
+  durationSecs: number,
+): string | undefined {
+  if (inForce.length === 0) {
+    return undefined;
+  }
+  const ends = Math.max(...inForce.map(e => e.scheduled_expiry));
+  return Date.now() / 1000 + durationSecs > ends
+    ? 'An emergency is already in force. If this one takes force too, the emergency lasts longer.'
+    : 'An emergency is already in force, and this one would end before it does. It still counts toward how often emergencies can be renewed.';
+}
 
 export const days = (secs: number) => {
   const n = Math.round(secs / 86400);
