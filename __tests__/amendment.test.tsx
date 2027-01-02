@@ -718,16 +718,37 @@ test('a lowered bar is named above another one raised', async () => {
   expect(first()).toBe('Yes votes needed to change the charter: 75% → 1%');
 });
 
-test('more renewals of an emergency is a loss, not a gain', async () => {
+test('a charter bar raised until it can lock is named above a shorter wait', async () => {
   use('quorum-and-approval-cut', {
     changes: [
-      ...number('deliberation_window_days', 7, 8),
-      ...number('max_consecutive_renewals', 1, 9),
+      ...number('implementation_delay_days', 7, 6),
+      ...number('charter_quorum_pct', 50, 100),
     ],
   });
   await render();
 
-  expect(first()).toBe('Times an emergency can be renewed: 1 → 9');
+  expect(first()).toBe('Voters who must take part to change the charter: 50% → 100%');
+});
+
+test('a much longer wait is named above a day off a window', async () => {
+  use('quorum-and-approval-cut', {
+    changes: [
+      ...number('deliberation_window_days', 7, 6),
+      ...number('implementation_delay_days', 7, 255),
+    ],
+  });
+  await render();
+
+  expect(first()).toBe('Wait before a passed rule or charter change starts: 7 days → 255 days');
+});
+
+test('dropping a repeated right is not named above a cut', async () => {
+  use('quorum-and-approval-cut', {
+    changes: [...clauses(['A', 'A'], ['A']), ...number('statute_quorum_pct', 30, 1)],
+  });
+  await render();
+
+  expect(first()).toBe(CUT);
 });
 
 test('a new order alone is not called the rest of anything', async () => {
@@ -741,7 +762,7 @@ test('a new order alone is not called the rest of anything', async () => {
   );
 });
 
-const STALE = 'Your station couldn’t be asked again, so the figures here may be out of date.';
+const STALE = 'This couldn’t be refreshed from your station, so the figures here may be out of date.';
 
 test('an amendment that can no longer be refreshed says so, below what it changes', async () => {
   use('quorum-and-approval-cut');
