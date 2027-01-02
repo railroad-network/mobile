@@ -1,11 +1,6 @@
 /**
  * Transaction detail (T1.2.7) — every field of one transaction, opened from Home
  * or History. Reads the transaction from the already-fetched activity cache.
- *
- * The row is the station's word. What the phone checks is the signed payment
- * behind it: the core opens its bytes, works out its id from them and checks
- * the sender's signature. Only that is called verified, and only over it is a
- * dispute raised. The "View on station log" link is a placeholder.
  */
 import {useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
@@ -48,7 +43,7 @@ import type {VerifiedProposal} from '../../wallet/verifiedRecord';
 import type {Transaction} from '../../ledger';
 import {paymentEnds} from './disputeRules';
 import {transactionCopy as copy} from './transactionCopy';
-import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
+import {MismatchBanner, UnverifiedRecordBanner} from './UnverifiedRecordBanner';
 import type {MainStackScreenProps} from '../../navigation/types';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -94,8 +89,7 @@ export function forLabel(listingTitle: string | undefined, memo: string | undefi
   return memo;
 }
 
-/** Whether `signed` is the payment the row shows: the same two people, which way, and how much. */
-function isListed(signed: VerifiedProposal, row: Transaction, self: string): boolean {
+function matchesListedRow(signed: VerifiedProposal, row: Transaction, self: string): boolean {
   const [sender, receiver, amountCenti] =
     row.direction === 'out'
       ? [self, row.counterpartyAddress, -row.amountCenti]
@@ -114,7 +108,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
   const record = useVerifiedProposal(route.params.id);
   const opened = record.isError ? undefined : record.data;
   const payment =
-    opened !== undefined && tx !== undefined && wallet !== null && isListed(opened, tx, wallet.address)
+    opened !== undefined && tx !== undefined && wallet !== null && matchesListedRow(opened, tx, wallet.address)
       ? opened
       : undefined;
   const mismatch = opened !== undefined && tx !== undefined && payment === undefined;
@@ -214,11 +208,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
           )}
 
           {open && record.isError && <UnverifiedRecordBanner error={record.error} />}
-          {mismatch && (
-            <Banner variant="warning" title="This couldn’t be checked">
-              {copy.mismatch}
-            </Banner>
-          )}
+          {mismatch && <MismatchBanner />}
 
           {/* Raise a dispute while the transaction is still settling. */}
           {canRaise && (
@@ -333,7 +323,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
               theme={theme}
               who={tx.direction === 'in' ? tx.counterparty : 'You'}
               role="Sender"
-              checked={payment !== undefined}
+              checkedByThisPhone={payment !== undefined}
               says={
                 payment !== undefined
                   ? copy.verified
@@ -346,7 +336,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
               theme={theme}
               who={tx.direction === 'in' ? 'You' : tx.counterparty}
               role="Receiver"
-              checked={false}
+              checkedByThisPhone={false}
               says={receiverSigned ? copy.confirmedByStation : copy.awaiting}
             />
             <Text variant="caption" color={theme.colors.textMuted}>
@@ -398,20 +388,19 @@ function SignatureRow({
   theme,
   who,
   role,
-  checked,
+  checkedByThisPhone,
   says,
 }: {
   theme: Theme;
   who: string;
   role: string;
-  /** Whether this phone checked the signature itself. */
-  checked: boolean;
+  checkedByThisPhone: boolean;
   says: string;
 }) {
   return (
     <View style={[styles.sigRow, {backgroundColor: theme.colors.surfaceSunken}]}>
-      <Text variant="body" color={checked ? theme.colors.success : theme.colors.textMuted}>
-        {checked ? '✓' : '…'}
+      <Text variant="body" color={checkedByThisPhone ? theme.colors.success : theme.colors.textMuted}>
+        {checkedByThisPhone ? '✓' : '…'}
       </Text>
       <View style={styles.sigMain}>
         <Text variant="mono" color={theme.colors.text}>
@@ -423,14 +412,13 @@ function SignatureRow({
       </View>
       <Text
         variant="label"
-        color={checked ? theme.colors.success : theme.colors.textMuted}>
+        color={checkedByThisPhone ? theme.colors.success : theme.colors.textMuted}>
         {says}
       </Text>
     </View>
   );
 }
 
-/** What the dispute will be about, read from the signed payment and not the row. */
 function SignedPayment({
   theme,
   payment,

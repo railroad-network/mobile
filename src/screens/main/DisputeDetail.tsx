@@ -53,6 +53,7 @@ import {predatesCases} from './CaseList';
 import {openSides, Statements} from './DisputeStatements';
 import {RespondForm} from './RespondForm';
 import {DisputeSubject, RulingForm} from './RulingForm';
+import {MismatchBanner} from './UnverifiedRecordBanner';
 import {FailureNotice} from '../../components/FailureNotice';
 import {failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
@@ -134,6 +135,10 @@ export function DisputeDetail({route, navigation}: MainStackScreenProps<'Dispute
   );
 }
 
+function sameParties(payment: VerifiedProposal, dispute: DisputeDetailData): boolean {
+  return payment.sender === dispute.sender && payment.receiver === dispute.receiver;
+}
+
 function DisputeBody({
   theme,
   dispute,
@@ -160,11 +165,9 @@ function DisputeBody({
     seat?.verdict === 'awaiting' && dispute.resolution === 'pending' && !pastLimit;
   const appealPassed = usePassed(dispute.appeal_closes_at);
   const verified = useVerifiedProposal(dispute.tx_id);
-  // A party signs over this and nothing else: the payment the core opened,
-  // between the two the dispute names.
   const opened = verified.isError ? undefined : verified.data;
-  const payment =
-    opened?.sender === dispute.sender && opened.receiver === dispute.receiver ? opened : undefined;
+  const payment = opened !== undefined && sameParties(opened, dispute) ? opened : undefined;
+  const mismatch = opened !== undefined && payment === undefined;
   const sides = openSides(dispute, verified.data);
   const wordsUnchecked =
     verified.data !== undefined && [sides.grievance, ...sides.responses].includes(undefined);
@@ -248,9 +251,10 @@ function DisputeBody({
 
       <Jury theme={theme} dispute={dispute} seat={seat} mayRule={mayRule} />
 
-      {isParty && closedAt === undefined && !terminal && (
-        <DisputeSubject theme={theme} verified={verified} />
-      )}
+      {isParty &&
+        closedAt === undefined &&
+        !terminal &&
+        (mismatch ? <MismatchBanner /> : <DisputeSubject theme={theme} verified={verified} />)}
 
       {closedAt !== undefined ? (
         <ClosedOutcome theme={theme} dispute={dispute} />

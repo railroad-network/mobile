@@ -3,8 +3,8 @@
  *
  * Transaction detail (T1.2.7). Drives the real TransactionDetail screen over a
  * mocked activity source, asserting: it shows the full field set, copy-to-
- * clipboard puts the address on the clipboard and confirms it, the signatures
- * render as verified checkmarks, and "View on station log" shows its placeholder.
+ * clipboard puts the address on the clipboard and confirms it, only a signature
+ * the phone checked is called verified, and "View on station log" says it can't.
  *
  * Uses `react-test-renderer` directly (as the other screen tests do).
  */
@@ -34,13 +34,12 @@ jest.mock('../src/wallet/WalletSession', () => ({
   useWalletSession: () => ({wallet: {address: SELF}}),
 }));
 
-/** The signed payment behind the row `tx()` lists, as the core opens it. */
 function signed(overrides: Partial<VerifiedProposal> = {}): VerifiedProposal {
   return {
     id: tx().id,
     sender: SELF,
     receiver: ADDR,
-    amountCenti: 1500,
+    amountCenti: -tx().amountCenti,
     memo: 'Seed order',
     ...overrides,
   } as VerifiedProposal;

@@ -22,7 +22,6 @@ export function RespondForm({
   /** Whether the community will read the answer, no jury having ruled. */
   forVoters?: boolean;
   theme: Theme;
-  /** Until the payment has been checked there is nothing to sign over. */
   payment: VerifiedProposal | undefined;
   draft: string;
   onDraft: (text: string) => void;
