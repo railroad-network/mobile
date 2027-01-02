@@ -41,6 +41,7 @@ import {useWalletSession} from '../../wallet/WalletSession';
 import type {OnboardingScreenProps} from '../../navigation/types';
 import {useOnboarding} from './OnboardingContext';
 import {OnboardingScaffold} from './OnboardingScaffold';
+import {OtherDeviceAdvice, OtherDeviceQuestion} from './OtherDevice';
 
 const CREATE_STEPS = [
   'Generating your keypair',
@@ -126,6 +127,7 @@ export function GenerateWallet({
   const startedRef = useRef(false);
   const [attempt, setAttempt] = useState(0);
   const replaceOtherIdentity = useRef(false);
+  const [otherDevice, setOtherDevice] = useState<'asking' | 'somebody'>();
   const leftApp = useRef(false);
 
   useEffect(() => {
@@ -283,6 +285,30 @@ export function GenerateWallet({
     await refresh();
   }
 
+  if (error?.kind === 'other-identity' && otherDevice !== undefined) {
+    return (
+      <OnboardingScaffold
+        onBack={() => setOtherDevice(undefined)}
+        footer={
+          otherDevice === 'somebody' ? (
+            <Button variant="primary" size="lg" fullWidth onPress={returnToLockScreen}>
+              Keep the stored wallet
+            </Button>
+          ) : undefined
+        }>
+        {otherDevice === 'asking' ? (
+          <OtherDeviceQuestion
+            onAnswer={answer =>
+              answer === 'nobody' ? replaceAnyway() : setOtherDevice('somebody')
+            }
+          />
+        ) : (
+          <OtherDeviceAdvice onBack={() => setOtherDevice('asking')} />
+        )}
+      </OnboardingScaffold>
+    );
+  }
+
   if (error?.kind === 'other-identity') {
     return (
       <OnboardingScaffold
@@ -292,7 +318,7 @@ export function GenerateWallet({
             <Button variant="primary" size="lg" fullWidth onPress={returnToLockScreen}>
               Keep the stored wallet
             </Button>
-            <Button variant="ghost" size="lg" fullWidth onPress={replaceAnyway}>
+            <Button variant="ghost" size="lg" fullWidth onPress={() => setOtherDevice('asking')}>
               Replace it anyway
             </Button>
           </>

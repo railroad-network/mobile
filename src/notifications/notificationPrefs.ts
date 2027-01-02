@@ -8,7 +8,7 @@
  *   - `backgroundSyncEnabled` — the opt-in that provisions a background signing
  *     credential (see {@link network/backgroundCredential}) so the app can drain
  *     events and notify while backgrounded/killed. Default off: without it the
- *     app can only catch up (and notify) on the next foreground open.
+ *     app catches up when it is next opened and posts no notification.
  *   - `kinds` — a per-event-kind allow map. Only the four kinds with a live source
  *     in M1.3 are meaningful; the rest arrive with later milestones.
  *
