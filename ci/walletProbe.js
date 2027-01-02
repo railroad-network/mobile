@@ -25,7 +25,11 @@ import {
   setBackgroundSyncEnabled,
 } from '../src/notifications/notificationPrefs';
 import {loadHeldShards, saveHeldShard} from '../src/wallet/heldShards';
-import {OtherIdentityError, restoreWallet} from '../src/wallet/restore';
+import {
+  OtherIdentityError,
+  restoreWallet,
+  UnnamedIdentityError,
+} from '../src/wallet/restore';
 import {
   changePassphrase,
   createWallet,
@@ -108,11 +112,24 @@ async function cannotBeOpened() {
   );
 }
 
-async function restore(wallet, requireBiometric) {
+async function restore(wallet, requireBiometric, replaceOtherIdentity = false) {
   await restoreWallet(wallet, NEW_PASS, {
     requireBiometric,
-    replaceOtherIdentity: false,
+    replaceOtherIdentity,
   });
+}
+
+// A held piece alone does not say whose the phone is, so the app asks first.
+async function restoreOnceAsked(wallet, requireBiometric) {
+  const asked = await restore(wallet, requireBiometric).then(
+    () => null,
+    error => error,
+  );
+  check(
+    asked instanceof UnnamedIdentityError,
+    `the phone should ask first, got ${asked?.message}`,
+  );
+  await restore(wallet, requireBiometric, true);
 }
 
 async function restoredWithThePiece(address, locked) {
@@ -302,7 +319,10 @@ const WITHOUT_SCREEN_LOCK = [
       );
       await cannotBeOpened();
 
-      await restore(await importWalletFromExport(exported, PASS), false);
+      await restoreOnceAsked(
+        await importWalletFromExport(exported, PASS),
+        false,
+      );
       await restoredWithThePiece(address, false);
     },
   ],
@@ -341,7 +361,7 @@ const WITH_SCREEN_LOCK = [
       const address = await newWallet();
       await holdAPieceFor(address);
       await setBiometricUnlock(true);
-      await restore(await loadWallet(PASS), true);
+      await restoreOnceAsked(await loadWallet(PASS), true);
       await restoredWithThePiece(address, true);
     },
   ],
@@ -370,7 +390,7 @@ const AFTER_THE_SCREEN_LOCK_IS_REMOVED = [
         await getSecureStore().load(EXPORT_FOR_NEXT_LAUNCH),
       );
       const wallet = await importWalletFromExport(exported, PASS);
-      await restore(wallet, false);
+      await restoreOnceAsked(wallet, false);
       await restoredWithThePiece(wallet.address, false);
     },
   ],
