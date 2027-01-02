@@ -164,12 +164,19 @@ export function CharterChanges({changes}: {changes: CharterChange[]}) {
       {text}
     </Text>
   );
+  const name = (text: string, key: string | number) => (
+    <Text key={key} variant="bodyLarge" color={theme.colors.text} style={styles.named}>
+      {text}
+    </Text>
+  );
   return (
     <View style={{gap: theme.spacing.sm}}>
       {changes
         .filter(change => !hasClauses(change))
-        .flatMap(change => linesOf(change).map((line, i) => say(line.say, `${change.field}${i}`)))}
-      {changes.filter(hasClauses).map(change => say(countOf(change), change.field))}
+        .flatMap(change =>
+          linesOf(change).map((line, i) => name(line.say, `${change.field}${i}`)),
+        )}
+      {changes.filter(hasClauses).map(change => name(countOf(change), change.field))}
       {changes.filter(hasClauses).map(change => (
         <View key={`${change.field} clauses`}>
           {linesOf(change).map(({say: words, clause}, i) => (
@@ -201,4 +208,5 @@ export function CharterChanges({changes}: {changes: CharterChange[]}) {
 
 const styles = StyleSheet.create({
   clause: {borderLeftWidth: 3},
+  named: {fontWeight: '600'},
 });

@@ -27,11 +27,13 @@ import {Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {
+  BackLink,
   Badge,
   Banner,
   Button,
   Card,
   Countdown,
+  Heading,
   ScreenHeader,
   Text,
 } from '../../components';
@@ -81,6 +83,9 @@ export function GovProposalDetail({
   const charter = useCharter({retryWhileUnread: true});
   const identity = useIdentity();
   const reputation = useReputation();
+  // An amendment opens with what it changes, so it takes no title above that.
+  const amends =
+    useVerifiedGovProposal(proposalId).data?.kind === 'charter_amendment';
 
   // Whether this member may act at all under ADR-0015 grace (established, or a
   // founder while the community bootstraps). When false the action card explains
@@ -101,7 +106,13 @@ export function GovProposalDetail({
 
   return (
     <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
-      <ScreenHeader title="Proposal" onBack={() => navigation.goBack()} />
+      {amends ? (
+        <View style={styles.back}>
+          <BackLink onPress={() => navigation.goBack()} />
+        </View>
+      ) : (
+        <ScreenHeader title="Proposal" onBack={() => navigation.goBack()} />
+      )}
 
       {isLoading && (
         <Card>
@@ -224,6 +235,7 @@ function ProposalBody({
   return (
     <>
       <View style={{gap: theme.spacing.sm}}>
+        {amends && amendmentCard()}
         <View style={styles.badges}>
           {v !== undefined && (
             <Badge variant="neutral" size="sm">
@@ -234,7 +246,6 @@ function ProposalBody({
             {phase.label}
           </Badge>
         </View>
-        {amends && amendmentCard()}
         {v !== undefined && (
           <>
             {amends && (
@@ -242,7 +253,10 @@ function ProposalBody({
                 In the author’s words:
               </Text>
             )}
-            <Text variant="headingMedium" color={theme.colors.text}>
+            <Text
+              variant={amends ? 'bodyLarge' : 'headingMedium'}
+              color={theme.colors.text}
+              style={amends ? styles.theirTitle : undefined}>
               {v.title}
             </Text>
             <Text variant="caption" color={theme.colors.textMuted}>
@@ -378,10 +392,18 @@ function ProposalBody({
         ? `The charter has changed since this was written, so it can no longer take effect${cannot}.`
         : undefined;
     return (
-      <Card style={{gap: theme.spacing.sm}}>
-        <Text variant="label" color={theme.colors.text}>
+      <Card
+        style={[
+          styles.amendment,
+          {
+            gap: theme.spacing.sm,
+            backgroundColor: theme.colors.warningTint,
+            borderColor: theme.colors.warning,
+          },
+        ]}>
+        <Heading level="headingSmall" color={theme.colors.warning}>
           This changes the charter
-        </Text>
+        </Heading>
         {why !== undefined && (
           <Text variant="body" color={theme.colors.text}>
             {why}
@@ -571,6 +593,9 @@ function choiceLabel(choice: VoteChoice): string {
 }
 
 const styles = StyleSheet.create({
+  back: {alignItems: 'flex-start'},
+  amendment: {borderWidth: 3},
+  theirTitle: {fontWeight: '600'},
   badges: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center'},
   metaRow: {
     flexDirection: 'row',
