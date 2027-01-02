@@ -2212,12 +2212,6 @@ function readU32BE(buf: Uint8Array, offset: number): number {
   return new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(offset, false);
 }
 
-/**
- * Normalizes a `governance_pending_charter` / ceremony reply into a fully-shaped
- * {@link StationPendingCharter}. A station with no ceremony under way returns
- * only `{exists: false}`, so every field is defaulted rather than trusted to be
- * present.
- */
 /** The phone signs over what a screen was opened for, not what came back. */
 function requireAskedFor(answered: unknown, asked: string, what: string): void {
   if (answered !== asked) {
@@ -2225,6 +2219,12 @@ function requireAskedFor(answered: unknown, asked: string, what: string): void {
   }
 }
 
+/**
+ * Normalizes a `governance_pending_charter` / ceremony reply into a fully-shaped
+ * {@link StationPendingCharter}. A station with no ceremony under way returns
+ * only `{exists: false}`, so every field is defaulted rather than trusted to be
+ * present.
+ */
 function normalizePendingCharter(
   result: Record<string, unknown>,
 ): StationPendingCharter {
