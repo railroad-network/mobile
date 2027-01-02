@@ -60,6 +60,13 @@ class Screens(unittest.TestCase):
         self.assertIsNone(core_path.find(nodes, "Notifications", spoken=True))
         self.assertIsNotNone(core_path.find(nodes, "Notifications"))
 
+    def test_a_field_that_did_not_take_the_words_is_typed_again(self):
+        missed = {"text": "station.local", "password": "false"}
+        self.assertFalse(core_path.landed(missed, "10.0.2.2"))
+        self.assertTrue(core_path.landed({"text": "10.0.2.2", "password": "false"}, "10.0.2.2"))
+        # A passphrase field does not say what is in it.
+        self.assertTrue(core_path.landed({"text": "", "password": "true"}, "anything"))
+
     def test_a_dump_that_is_not_xml_holds_nothing(self):
         self.assertEqual(core_path.nodes_of("ERROR: could not get idle state."), [])
 

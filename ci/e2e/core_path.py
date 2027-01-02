@@ -206,14 +206,24 @@ def close_the_keyboard():
             return
 
 
+def landed(field, text):
+    return field.get("password") == "true" or field.get("text") == text
+
+
 def type_into(label, text, erase=0):
-    tap(label)
-    if erase:
-        adb("shell", "input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * erase, check=True)
-    # A slow phone puts characters typed all at once in the wrong order.
-    for character in text:
-        adb("shell", "input", "text", character, check=True)
-    close_the_keyboard()
+    # The screen may move under the finger, as it does when a search ends.
+    for _ in range(3):
+        tap(label, spoken=True)
+        if erase:
+            adb("shell", "input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * erase, check=True)
+        # A slow phone puts characters typed all at once in the wrong order.
+        for character in text:
+            adb("shell", "input", "text", character, check=True)
+        close_the_keyboard()
+        if landed(bring_up(label, spoken=True), text):
+            return
+        erase = 40
+    raise Failed(f"the field '{label}' did not take what was typed")
 
 
 class Pictures:
