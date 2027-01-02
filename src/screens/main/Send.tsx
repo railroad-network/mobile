@@ -33,11 +33,14 @@ import {
   Text,
 } from '../../components';
 import {
+  formatCommons,
   formatSignedCommons,
   parseAddressQr,
   parseCommons,
   shortAddress,
+  useActivity,
   useBalance,
+  waitingAmounts,
   useConnectivity,
   useIdentity,
   useSendProposal,
@@ -72,6 +75,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
 
   const {data: identity} = useIdentity();
   const {data: balance} = useBalance();
+  const {data: activity} = useActivity();
   const {isOffline} = useConnectivity();
   const {wallet} = useWalletSession();
   const sendProposal = useSendProposal();
@@ -94,8 +98,6 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
 
   const parsed = parseCommons(amount);
   const amountCenti = 'centi' in parsed ? parsed.centi : 0;
-  const availableAfter = (balance?.centi ?? 0) - amountCenti;
-  const insufficient = balance !== undefined && amountCenti > balance.centi;
   const recipientLabel = recipient.trim().length > 0 ? shortAddress(recipient.trim()) : 'this neighbour';
   const unanswered =
     failure?.waitingOn !== undefined ||
@@ -105,6 +107,17 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   const checking = sameAsFailed ? failure?.waitingOn : undefined;
   // An edited payment is not the one in doubt.
   const earlierInDoubt = unanswered && !sameAsFailed;
+
+  // The payment being checked on may already be listed; it is counted once.
+  const waitingOut = waitingAmounts(
+    activity?.filter(tx => tx.id !== checking?.id) ?? [],
+    Math.floor(Date.now() / 1000),
+  ).outCenti;
+  const insufficient = balance !== undefined && amountCenti > balance.centi - waitingOut;
+  const availableAfter =
+    balance === undefined || activity === undefined
+      ? undefined
+      : balance.centi - waitingOut - amountCenti;
 
   function resetFlow() {
     setStep('recipient');
@@ -249,9 +262,11 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
         <ScreenHeader title={`Pay ${recipientLabel}`} onBack={() => setStep('recipient')} />
         <Card style={styles.amountPreview}>
           <Amount centi={amountCenti} size="xl" signed={false} colored={false} />
-          <Text variant="caption" color={theme.colors.textSecondary}>
-            Available after: {formatSignedCommons(availableAfter)} Commons
-          </Text>
+          {availableAfter !== undefined && (
+            <Text variant="caption" color={theme.colors.textSecondary}>
+              Available after: {formatSignedCommons(availableAfter)} Commons
+            </Text>
+          )}
         </Card>
         <Field
           label="Amount"
@@ -302,6 +317,19 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
             </Text>
           </Row>
         </Card>
+        {availableAfter !== undefined && (
+          <View style={styles.centerX}>
+            {waitingOut > 0 && (
+              <Text variant="caption" color={theme.colors.textSecondary}>
+                Waiting to go out: {formatCommons(waitingOut)}
+              </Text>
+            )}
+            <Text variant="caption" color={theme.colors.textSecondary}>
+              {waitingOut > 0 ? 'Balance after this and what’s waiting' : 'Balance after this'}:{' '}
+              {formatSignedCommons(availableAfter)}
+            </Text>
+          </View>
+        )}
         {insufficient && (
           <Banner variant="warning" title="This puts you in debt">
             You’ll owe until you’re paid back — the Common nets to zero across the community.

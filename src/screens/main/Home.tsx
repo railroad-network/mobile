@@ -35,7 +35,9 @@ import {
   subscribeUnseenPayments,
   unseenPayments,
   useActivity,
+  formatCommons,
   useBalance,
+  waitingAmounts,
   useConnectivity,
   useUpdatesTooLarge,
   useIdentity,
@@ -153,6 +155,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
   const identity = useIdentity();
   const balance = useBalance();
   const activity = useActivity();
+  const waiting = waitingAmounts(activity.data ?? [], Math.floor(Date.now() / 1000));
   const inbox = useInbox();
   const connectivity = useConnectivity();
   const updatesTooLarge = useUpdatesTooLarge();
@@ -352,6 +355,22 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
             <Text variant="caption" color={hero.fgMuted} style={styles.balSub}>
               What you hold in the Common. The ledger always nets to zero.
             </Text>
+            {waiting.outCenti > 0 && (
+              <Text variant="body" color={hero.fg}>
+                Waiting to go out: {formatCommons(waiting.outCenti)}
+              </Text>
+            )}
+            {waiting.inCenti > 0 && (
+              <Text variant="body" color={hero.fg}>
+                Waiting to come in: {formatCommons(waiting.inCenti)}
+              </Text>
+            )}
+            {waiting.outCenti > 0 && balance.data && (
+              <Text variant="caption" color={hero.fgMuted}>
+                Balance after what’s waiting to go out:{' '}
+                {formatCommons(balance.data.centi - waiting.outCenti)}
+              </Text>
+            )}
           </View>
         </View>
 

@@ -181,7 +181,7 @@ export function openDisputeStatements(
 }
 
 /** The clock difference the station allows before it calls a payment expired. */
-const STATION_CLOCK_SKEW_SECS = 300;
+export const STATION_CLOCK_SKEW_SECS = 300;
 
 export function confirmRefusal(
   v: VerifiedProposal,
