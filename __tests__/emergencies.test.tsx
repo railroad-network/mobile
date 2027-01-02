@@ -447,6 +447,8 @@ describe('asking', () => {
     await fill();
 
     expect(shows('A decision still takes at least a day.')).toBe(true);
+    // A charter may set the share higher, and the phone is not told it.
+    expect(shows('at least two thirds of the people who can vote')).toBe(true);
     expect(shows('Nothing here moves money.')).toBe(true);
     expect(shows('A rehearsal counts as a real one.')).toBe(true);
     expect(shows('You can’t take it back.')).toBe(true);

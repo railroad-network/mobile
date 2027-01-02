@@ -241,7 +241,7 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
             'A decision still takes at least a day.',
             'Nothing here moves money.',
             'A rehearsal counts as a real one.',
-            'It takes force once two thirds of the people who can vote have signed, you included. Others have 7 days to sign.',
+            'It takes force once at least two thirds of the people who can vote have signed, you included. Others have 7 days to sign.',
             `It ends by itself after ${days(draft.days * DAY)}, or sooner if enough sign to end it.`,
             'You can’t take it back.',
           ].map(line => (
