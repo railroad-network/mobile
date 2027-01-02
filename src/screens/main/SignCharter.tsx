@@ -150,7 +150,8 @@ function CeremonyBody({
       ? [...progress.signed_founders, ownAddress]
       : progress.signed_founders;
   const alreadySigned = ownAddress !== undefined && signedFounders.includes(ownAddress);
-  const published = progress.published;
+  const published =
+    progress.published || (justSigned && signedFounders.length >= progress.threshold);
   const bodyHash = hashOfBody(reviewed.body_hex);
   const signable = status === 'ready' && bodyHash !== undefined;
 
