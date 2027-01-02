@@ -9,7 +9,8 @@ import {runBackgroundSync, type SubscribeClient} from '../src/network/background
 import type {StationInquiryThread, StationMyInquiryRow} from '../src/network/StationClient';
 import type {PairedStation} from '../src/network/pairedStation';
 import type {Wallet} from '../src/wallet/Wallet';
-import {allInquiryMarks, markInquirySeen} from '../src/marketplace/inquiryNews';
+import {allInquiryMarks, markInquirySeen, readInquiryNews} from '../src/marketplace/inquiryNews';
+import {forgetInquiries} from '../src/notifications/inquiryNotification';
 import {unpairStation} from '../src/network/unpair';
 import {addPairedStation} from '../src/network/pairedStation';
 import {registerNotifier, resetNotifierForTests} from '../src/notifications/Notifications';
@@ -209,4 +210,14 @@ test('the reads of one pass can be given up on', async () => {
   await sync(inquiry([OTHER]));
   expect(listing).toHaveBeenCalledWith({signal: expect.anything()});
   expect(read).toHaveBeenCalledWith('inq', {signal: expect.anything()});
+});
+
+test('an alert is taken down even after the inbox noticed a newer message', async () => {
+  const {sync, withdrawn, store, notifier, client} = phone();
+  await sync(inquiry([OTHER], now() - 500));
+  const newer = inquiry([OTHER, OTHER], now() - 10);
+  client.inquiryThread = async () => newer.thread;
+  await readInquiryNews([newer.row], client.inquiryThread, station.address, SELF, store, {limit: 5});
+  await forgetInquiries(notifier, store);
+  expect(withdrawn).toContain('inquiry-inq');
 });
