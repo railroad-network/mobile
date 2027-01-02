@@ -45,6 +45,7 @@ function inquiry(writers: string[], at = now() - 60) {
     role: 'provider',
     counterparty: OTHER,
     state: 'open',
+    last_sender: writers[writers.length - 1] ?? OTHER,
     last_activity_at: at,
   };
   const thread = {
@@ -115,7 +116,7 @@ test('a message from the other side is announced once, by address and in no word
   expect(alerts()[0].title).toBe('rrn1other…aaaaa');
   expect(JSON.stringify(alerts())).not.toContain('private words');
   expect(JSON.stringify(alerts())).not.toContain('Seed potatoes');
-  expect(read).toHaveBeenCalledTimes(1);
+  expect(read).not.toHaveBeenCalled();
 });
 
 test('the member’s own message is not announced', async () => {
@@ -152,32 +153,24 @@ test('a conversation that has closed takes its notification with it', async () =
   expect(withdrawn).toContain('inquiry-inq');
 });
 
-test('a thread opened while it was being read in the background stays seen', async () => {
-  const {sync, alerts, read, store} = phone();
-  const first = inquiry([], now() - 500);
-  await sync(first);
-  const next = inquiry([OTHER], now() - 10);
-  read.mockImplementationOnce(async () => {
-    const opened = inquiry([OTHER, OTHER], now() - 5).thread;
-    await markInquirySeen(opened, station.address, SELF, store);
-    return next.thread;
-  });
-  await sync(next);
-  expect(alerts()).toHaveLength(1);
+test('a list from before what the thread screen saw changes nothing', async () => {
+  const {sync, alerts, store} = phone();
+  await markInquirySeen(inquiry([OTHER, OTHER], now() - 5).thread, station.address, SELF, store);
+  await sync(inquiry([OTHER], now() - 10));
+  expect(alerts()).toHaveLength(0);
+  expect((await allInquiryMarks(store))[station.address]?.inq?.seen).toBe(true);
+});
+
+test('a station that does not say who wrote last has no conversation called new', async () => {
+  const {sync, alerts, read} = phone();
+  const theirs = inquiry([OTHER]);
+  delete theirs.row.last_sender;
+  await sync(theirs);
+  expect(alerts()).toHaveLength(0);
+  expect(read).not.toHaveBeenCalled();
 });
 
 const second: PairedStation = {address: 'rrn1second', host: '10.0.0.6', port: 7500, pairedAt: 2};
-
-test('a word written while the list was being read is announced once', async () => {
-  const {sync, alerts, read} = phone();
-  const listed = inquiry([], now() - 500);
-  const later = inquiry([OTHER], now() - 10);
-  read.mockResolvedValueOnce(later.thread);
-  await sync(listed);
-  await sync(later);
-  await sync(later);
-  expect(alerts()).toHaveLength(1);
-});
 
 test('unpairing one station leaves what was seen at another', async () => {
   const {store, notifier} = phone();
@@ -204,20 +197,18 @@ test('a pass for another station takes down what was said of the first', async (
   expect(withdrawn).toContain('inquiry-inq');
 });
 
-test('the reads of one pass can be given up on', async () => {
-  const {sync, client, read} = phone();
+test('the read of one pass can be given up on', async () => {
+  const {sync, client} = phone();
   const listing = jest.spyOn(client, 'myInquiries');
   await sync(inquiry([OTHER]));
   expect(listing).toHaveBeenCalledWith({signal: expect.anything()});
-  expect(read).toHaveBeenCalledWith('inq', {signal: expect.anything()});
 });
 
 test('an alert is taken down even after the inbox noticed a newer message', async () => {
-  const {sync, withdrawn, store, notifier, client} = phone();
+  const {sync, withdrawn, store, notifier} = phone();
   await sync(inquiry([OTHER], now() - 500));
   const newer = inquiry([OTHER, OTHER], now() - 10);
-  client.inquiryThread = async () => newer.thread;
-  await readInquiryNews([newer.row], client.inquiryThread, station.address, SELF, store, {limit: 5});
+  await readInquiryNews([newer.row], station.address, SELF, store);
   await forgetInquiries(notifier, store);
   expect(withdrawn).toContain('inquiry-inq');
 });

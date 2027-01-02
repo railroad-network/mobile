@@ -37,7 +37,13 @@ jest.mock('../src/wallet/WalletSession', () => ({
 }));
 
 const row = (at: number): StationMyInquiryRow =>
-  ({inquiry_id: 'inq', state: 'open', counterparty: OTHER, last_activity_at: at}) as StationMyInquiryRow;
+  ({
+    inquiry_id: 'inq',
+    state: 'open',
+    counterparty: OTHER,
+    last_sender: OTHER,
+    last_activity_at: at,
+  }) as StationMyInquiryRow;
 const thread = (at: number) =>
   ({
     inquiry_id: 'inq',
