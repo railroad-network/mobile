@@ -443,3 +443,16 @@ test('an amount changed while a payment is on its way is judged as typed', async
   expect(hasText(r, 'Available after: −76.00')).toBe(true);
   expect(hasText(r, 'This puts you in debt')).toBe(true);
 });
+
+test('no figure is drawn from a list that had not arrived when a payment was pressed', async () => {
+  mockActivity.data = undefined;
+  mockSendProposal.mockImplementation(() => {
+    mockActivity.data = [sentAlready];
+    return new Promise(() => {});
+  });
+  const r = await renderSend();
+  await toReview(r, {amount: '20.00'});
+  await press(button(r, 'Sign & propose'));
+
+  expect(hasText(r, 'Balance after')).toBe(false);
+});
