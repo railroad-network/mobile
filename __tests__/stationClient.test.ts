@@ -352,6 +352,40 @@ describe('StationClient', () => {
     expect(seen).toEqual(['{}', '{"skip":50}']);
   });
 
+  test('a vouch reply carries the effect the station gives', async () => {
+    const store = await pairedStore();
+    const fetchImpl = (async (_url: string, init: {body: Uint8Array}) =>
+      okResponse(
+        stationReply(init.body, method => ({
+          result: JSON.stringify(
+            method === 'submit_vouch' ? {vouch_id: 'v1', effect: 'waiting'} : {nonce: 1},
+          ),
+        })),
+      )) as unknown as typeof fetch;
+
+    const reply = await clientWith(store, fetchImpl).submitVouch(
+      new Uint8Array([1]),
+      new Uint8Array(64),
+    );
+    expect(reply).toEqual({vouchId: 'v1', effect: 'waiting'});
+  });
+
+  test('an effect this app does not know reads as none', async () => {
+    const store = await pairedStore();
+    const fetchImpl = (async (_url: string, init: {body: Uint8Array}) =>
+      okResponse(
+        stationReply(init.body, () => ({
+          result: JSON.stringify({
+            given: [{vouch_id: 'v1', effect: 'something_new'}, {vouch_id: 'v2', effect: 'never'}],
+            received: [],
+          }),
+        })),
+      )) as unknown as typeof fetch;
+
+    const {given} = await clientWith(store, fetchImpl).listVouches();
+    expect(given.map(row => row.effect)).toEqual([undefined, 'never']);
+  });
+
   test('nonces strictly increase across calls', async () => {
     const store = await pairedStore();
     const nonces: number[] = [];

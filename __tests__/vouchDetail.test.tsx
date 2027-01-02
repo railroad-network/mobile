@@ -44,7 +44,10 @@ const vouch = {
 type Renderer = ReactTestRenderer.ReactTestRenderer;
 type Instance = ReactTestRenderer.ReactTestInstance;
 
-async function render(mode: 'given' | 'received' = 'given'): Promise<Renderer> {
+async function render(
+  mode: 'given' | 'received' = 'given',
+  effect?: 'waiting',
+): Promise<Renderer> {
   let r!: Renderer;
   await act(async () => {
     r = ReactTestRenderer.create(
@@ -56,7 +59,7 @@ async function render(mode: 'given' | 'received' = 'given'): Promise<Renderer> {
         <ThemeProvider>
           <VouchDetail
             navigation={{goBack: jest.fn()} as never}
-            route={{params: {vouch, mode}} as never}
+            route={{params: {vouch: {...vouch, effect}, mode}} as never}
           />
         </ThemeProvider>
       </SafeAreaProvider>,
@@ -170,4 +173,15 @@ test('one tap saves while the keyboard is open', async () => {
 test('someone who vouched for you has no name to edit', async () => {
   const r = await render('received');
   expect(fields(r)).toHaveLength(0);
+});
+
+test('a vouch the member made says why it does not count yet, and what to do', async () => {
+  const r = await render('given', 'waiting');
+  expect(hasText(r, 'This vouch doesn’t count yet')).toBe(true);
+  expect(hasText(r, 'your standing reaches 2.0')).toBe(true);
+});
+
+test('a vouch received says nothing of its effect', async () => {
+  const r = await render('received', 'waiting');
+  expect(hasText(r, 'This vouch doesn’t count yet')).toBe(false);
 });

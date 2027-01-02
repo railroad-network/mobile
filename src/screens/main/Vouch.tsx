@@ -52,6 +52,8 @@ import {NICKNAME_MAX} from '../../wallet/vouchNicknames';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
+import type {StationVouchEffect} from '../../network/StationClient';
+import {VouchEffectCard} from './VouchEffectCard';
 
 /** Statement length cap (plain text), matching the memo cap elsewhere. */
 const STATEMENT_MAX = 200;
@@ -85,6 +87,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   // Result of a completed vouch, for the success screen.
   const [vouchId, setVouchId] = useState('');
   const [community, setCommunity] = useState('');
+  const [effect, setEffect] = useState<StationVouchEffect>();
 
   // The stake field is optional: empty means 0 (recorded, not enforced in Phase 0).
   const parsedStake = stake.trim().length === 0 ? {centi: 0} : parseCommons(stake);
@@ -139,6 +142,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
     if (result.ok) {
       setVouchId(result.vouchId);
       setCommunity(result.community);
+      setEffect(result.effect);
       setStep('success');
       return;
     }
@@ -341,6 +345,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
       stakeCenti={stakeCenti}
       community={community}
       vouchId={vouchId}
+      effect={effect}
       onDone={() => navigation.goBack()}
     />
   );
@@ -363,6 +368,7 @@ function VouchSuccess({
   stakeCenti,
   community,
   vouchId,
+  effect,
   onDone,
 }: {
   theme: Theme;
@@ -374,6 +380,7 @@ function VouchSuccess({
   stakeCenti: number;
   community: string;
   vouchId: string;
+  effect: StationVouchEffect | undefined;
   onDone: () => void;
 }) {
   const counts = useVouchCounts(true);
@@ -455,6 +462,8 @@ function VouchSuccess({
             “{isolateMemberText(statement)}”
           </Text>
         )}
+
+        <VouchEffectCard effect={effect} />
 
         {!counts.isError && (
           <Card style={{gap: theme.spacing.sm}}>

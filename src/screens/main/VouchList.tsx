@@ -16,9 +16,10 @@ import {Field, Heading, Identicon, ScreenHeader, Text} from '../../components';
 import {formatCommons, relativeTime, shortAddress, useVouches} from '../../ledger';
 import {cleanMemberText, isolateMemberText} from '../../text/memberText';
 import {useVouchNicknames} from '../../wallet/useVouchNicknames';
-import type {StationVouchListRow} from '../../network/StationClient';
+import type {StationVouchEffect, StationVouchListRow} from '../../network/StationClient';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps, VouchDirection} from '../../navigation/types';
+import {vouchEffectWords} from './vouchCopy';
 
 /** How many rows to reveal per page as the list scrolls. */
 const PAGE = 20;
@@ -109,6 +110,7 @@ export function VouchList({route, navigation}: MainStackScreenProps<'VouchList'>
             <VouchRow
               theme={theme}
               row={item}
+              effect={tab === 'given' ? item.effect : undefined}
               {...partyOf(item)}
               onPress={() => navigation.navigate('VouchDetail', {vouch: item, mode: tab})}
             />
@@ -142,12 +144,14 @@ function Tab({theme, label, active, onPress}: {theme: Theme; label: string; acti
 function VouchRow({
   theme,
   row,
+  effect,
   address,
   name,
   onPress,
 }: {
   theme: Theme;
   row: StationVouchListRow;
+  effect: StationVouchEffect | undefined;
   address: string;
   name: string | undefined;
   onPress: () => void;
@@ -155,13 +159,16 @@ function VouchRow({
   const [pressed, setPressed] = useState(false);
   const short = shortAddress(address);
   const title = name === undefined ? short : isolateMemberText(name);
+  const words = vouchEffectWords(effect);
   return (
     <Pressable
       onPress={onPress}
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={`Vouch with ${title}${name === undefined ? '' : `, ${short}`}`}
+      accessibilityLabel={`Vouch with ${title}${name === undefined ? '' : `, ${short}`}${
+        words === undefined ? '' : `, ${words.short}`
+      }`}
       style={[
         styles.row,
         {
@@ -186,6 +193,11 @@ function VouchRow({
             : 'No statement'}{' '}
           · {relativeTime(row.issued_at)}
         </Text>
+        {words !== undefined && (
+          <Text variant="caption" color={theme.colors.textSecondary}>
+            {words.short}
+          </Text>
+        )}
       </View>
       {row.stake_centi > 0 && (
         <View style={styles.rowRight}>

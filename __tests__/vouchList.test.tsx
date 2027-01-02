@@ -14,7 +14,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {ThemeProvider} from '../src/theme';
 import {VouchList} from '../src/screens/main/VouchList';
 import {shortAddress} from '../src/ledger/format';
-import type {StationVouchLists} from '../src/network/StationClient';
+import type {StationVouchEffect, StationVouchLists} from '../src/network/StationClient';
 
 // --- Mocks ------------------------------------------------------------------
 
@@ -195,4 +195,33 @@ test('a statement is quoted and cannot reorder the line it sits in', async () =>
   const r = await renderList('received');
   expect(hasText(r, '“\u2068kindneighbour\u2069” · ')).toBe(true);
   expect(hasText(r, '\u202E')).toBe(false);
+});
+
+const withEffect = (effect: StationVouchEffect) => ({
+  given: [{...LISTS.given[0], effect}],
+  received: [{...LISTS.received[0], effect}],
+});
+
+test.each<[StationVouchEffect, string]>([
+  ['counts', 'Counts'],
+  ['waiting', 'Waiting to count'],
+  ['not_enrolled', 'Not counting'],
+  ['never', 'Never counts'],
+])('a vouch the member made says its effect: %s', async (effect, words) => {
+  mockVouches = {data: withEffect(effect), isLoading: false};
+  const r = await renderList('given');
+  expect(hasText(r, words)).toBe(true);
+});
+
+test('a vouch received says nothing of its effect', async () => {
+  mockVouches = {data: withEffect('waiting'), isLoading: false};
+  const r = await renderList('received');
+  expect(hasText(r, 'Waiting to count')).toBe(false);
+});
+
+test('with no effect from the station a row says nothing of it', async () => {
+  const r = await renderList('given');
+  for (const words of ['Counts', 'Waiting to count', 'Never counts']) {
+    expect(hasText(r, words)).toBe(false);
+  }
 });

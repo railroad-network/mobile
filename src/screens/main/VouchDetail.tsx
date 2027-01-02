@@ -25,6 +25,7 @@ import {
 } from '../../wallet/vouchNicknames';
 import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
+import {VouchEffectCard} from './VouchEffectCard';
 
 export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDetail'>) {
   const theme = useTheme();
@@ -107,6 +108,8 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
           </Text>
         </View>
       </Card>
+
+      {mode === 'given' && <VouchEffectCard effect={vouch.effect} />}
 
       {problem === 'read' && (
         <Banner variant="warning" title="Couldn’t read the saved name">

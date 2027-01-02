@@ -324,12 +324,13 @@ export class StationClient {
   /**
    * Submits a mobile-signed vouch (T1.4.3). `canonicalPayload`/`signature` come
    * from `createSignedVouch`; the station verifies the voucher is this paired
-   * mobile, appends the vouch, and returns its content-address `vouch_id`.
+   * mobile, appends the vouch, and returns its content-address `vouch_id` and
+   * what the vouch does (ADR-0050).
    */
   async submitVouch(
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
-  ): Promise<{vouchId: string}> {
+  ): Promise<{vouchId: string; effect?: StationVouchEffect}> {
     const result = await this.submitSignedRecord(
       'submit_vouch',
       'signed_vouch',
@@ -338,6 +339,7 @@ export class StationClient {
     );
     return {
       vouchId: typeof result.vouch_id === 'string' ? result.vouch_id : '',
+      effect: vouchEffect(result.effect),
     };
   }
 
@@ -374,7 +376,9 @@ export class StationClient {
     }
     const result = await this.call('list_vouches', params);
     const rows = (v: unknown): StationVouchListRow[] =>
-      Array.isArray(v) ? (v as StationVouchListRow[]) : [];
+      Array.isArray(v)
+        ? (v as StationVouchListRow[]).map(row => ({...row, effect: vouchEffect(row.effect)}))
+        : [];
     return {given: rows(result.given), received: rows(result.received)};
   }
 
@@ -1233,12 +1237,24 @@ export interface StationVouchCounts {
   received: number;
 }
 
+const VOUCH_EFFECTS = ['counts', 'waiting', 'not_enrolled', 'never'] as const;
+
+export type StationVouchEffect = (typeof VOUCH_EFFECTS)[number];
+
+const vouchEffect = (value: unknown): StationVouchEffect | undefined =>
+  VOUCH_EFFECTS.find(effect => effect === value);
+
 /**
  * One vouch row from the station's vouching browser view (T1.4.5). Unlike the
  * push-only {@link StationVouchRow}, a browser row names *both* parties so the
  * "made" and "received" lists render from one shape.
  */
 export interface StationVouchListRow {
+  /**
+   * What the vouch does now. Only on vouches the member made, and from neither a
+   * replica nor an older station.
+   */
+  effect?: StationVouchEffect;
   /** Content address: hex of the Blake3 hash of the signed canonical bytes. */
   vouch_id: string;
   /** The voucher's bech32m `rrn1…` address (the log entry's signer). */
