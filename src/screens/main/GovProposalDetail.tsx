@@ -34,6 +34,7 @@ import {
   Text,
 } from '../../components';
 import {
+  deadlineLabel,
   relativeTime,
   shortAddress,
   useCastVote,
@@ -250,6 +251,11 @@ function ProposalBody({
           <Text variant="body" color={theme.colors.text}>
             {v.body.trim().length > 0 ? v.body.trim() : 'No description.'}
           </Text>
+          {v.emergencyExpiresAt !== undefined && proposal.phase !== 'concluded' && (
+            <Text variant="caption" color={theme.colors.textSecondary}>
+              If it passes, it lasts until {deadlineLabel(v.emergencyExpiresAt)}.
+            </Text>
+          )}
         </Card>
       )}
 

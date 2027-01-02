@@ -116,6 +116,7 @@ const settle = async () => {
 };
 
 async function render(screen: React.ReactElement): Promise<void> {
+  rendered = true;
   queries = new QueryClient({defaultOptions: {queries: {retry: false}}});
   await act(async () => {
     renderer = ReactTestRenderer.create(
@@ -138,7 +139,12 @@ const form = (params?: {measure: boolean}) =>
   render(<StartProposal navigation={navigation as any} route={{params} as any} />);
 const measure = () => form({measure: true});
 
+let rendered = false;
 async function unmount(): Promise<void> {
+  if (!rendered) {
+    return;
+  }
+  rendered = false;
   await act(async () => {
     renderer.unmount();
   });

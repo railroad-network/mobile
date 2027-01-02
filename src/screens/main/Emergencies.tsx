@@ -102,6 +102,14 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
                   Ending one leaves the {inForce.length === 2 ? 'other' : 'others'} in force.
                 </Text>
               )}
+              {voter === 'yes' && (
+                <Button
+                  variant="secondary"
+                  fullWidth
+                  onPress={() => navigation.navigate('StartProposal', {measure: true})}>
+                  Propose a measure
+                </Button>
+              )}
             </View>
           )}
 

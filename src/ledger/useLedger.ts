@@ -90,7 +90,6 @@ import {
   type PayResult,
 } from './attempts';
 import {applyDecisions, recordDecision, type Decision} from './decisions';
-import {dropDraft, PROPOSAL_DRAFT} from './drafts';
 import {shortAddress} from './format';
 import {addToOutbox, getOutbox} from './outbox';
 import type {Balance, Identity, Transaction} from './types';
@@ -539,12 +538,12 @@ export function useSubmitProposal(): (
         return notSent('locked');
       }
       const signer = wallet.address;
-      const {title, body, appliesTo} = trimmedDraft(draft);
+      const {title, body, appliesTo, endsAt} = trimmedDraft(draft);
       const result = await writeOnce({
         signer,
         station: client.stationAddress,
-        target: ['proposal'],
-        choice: [title, body, appliesTo],
+        target: ['proposal', endsAt === undefined ? 'rule' : 'measure'],
+        choice: [title, body, appliesTo, endsAt],
         makesAnother: {},
         sign: () => createSignedProposal(wallet, draft, nowSecs()),
         submit: p => client.submitGovProposal(p.payloadBytes, p.signature),
@@ -554,7 +553,6 @@ export function useSubmitProposal(): (
       if (!result.ok) {
         return result;
       }
-      dropDraft(signer, PROPOSAL_DRAFT);
       await queryClient.invalidateQueries({queryKey: ledgerKeys.proposals(client.stationAddress)});
       return {ok: true, proposalId: result.record.proposalId};
     },
