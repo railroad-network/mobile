@@ -17,12 +17,19 @@ import type {StationPendingCharter} from '../src/network/StationClient';
 import {asWriteError} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
 import {appFailure} from '../src/errors/failure';
+import {registerRrnCryptoFfi, type RrnCryptoFfi} from '../src/crypto/ffi';
+import {bytesToHex} from '../src/crypto/hex';
+import {deadlineLabel} from '../src/ledger';
 
 const unreachable = () => asWriteError(new StationClientError('unreachable', 'ECONNREFUSED'));
 
 const charterChanged = () => ({ok: false as const, failure: appFailure('not-sent', 'charter-changed')});
 
 jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
+
+registerRrnCryptoFfi({
+  Hash: {of: (data: Uint8Array) => ({toHex: () => `hash-of-${bytesToHex(data)}`})},
+} as unknown as RrnCryptoFfi);
 
 type Query<T> = {data?: T; isLoading: boolean; isError: boolean; refetch: () => void};
 let mockIdentity: {data?: {address?: string}} = {data: {address: 'rrn1self'}};
@@ -296,4 +303,29 @@ test('founders are shown in full', async () => {
   expect(textOf(founderText(self))).toBe(`${self} (you)`);
   expect(textOf(founderText(other))).toBe(other);
   expect((founderText(other).props as {selectable?: boolean}).selectable).toBe(true);
+});
+
+test('shows when the charter was written and the hash of what is signed', async () => {
+  const shown = pending();
+  mockPending.data = shown;
+  const r = await renderScreen();
+  expect(hasText(r, `Written ${deadlineLabel(shown.created_at)}`)).toBe(true);
+  expect(hasText(r, `hash-of-${shown.body_hex}`)).toBe(true);
+});
+
+test('a signature is not said to be in for a replacement the founder has not signed', async () => {
+  mockSign.mockResolvedValue({ok: true, pending: pending()});
+  const r = await renderScreen();
+  await act(async () => {
+    findButton(r, 'Sign the founding charter')!.props.onPress();
+  });
+  expect(hasText(r, 'Your signature is in')).toBe(true);
+
+  await pollReturns(r, pending({body_hex: 'ef'.repeat(8), signed_founders: []}));
+  await act(async () => {
+    findButton(r, 'Read the new version')!.props.onPress();
+  });
+
+  expect(hasText(r, 'Your signature is in')).toBe(false);
+  expect(isDisabled(findButton(r, 'Sign the founding charter')!)).toBe(false);
 });
