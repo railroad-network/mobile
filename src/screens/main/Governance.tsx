@@ -26,6 +26,7 @@ import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {
   relativeTime,
   useCharter,
+  useEmergencies,
   useIdentity,
   usePendingCharter,
   useProposals,
@@ -40,6 +41,7 @@ import {
   proposalIsActionable,
   TallyBar,
 } from './governanceDisplay';
+import {EmergencyBanners} from './EmergencyBanners';
 import {useTheme, type Theme} from '../../theme';
 import type {
   StationCharter,
@@ -57,6 +59,9 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
   const identity = useIdentity();
   const reputation = useReputation();
   const pendingCharter = usePendingCharter();
+  const emergencies = useEmergencies().data;
+  const waiting =
+    (emergencies?.waiting_declarations.length ?? 0) + (emergencies?.waiting_endings.length ?? 0);
   const bootstrap = identity.data?.bootstrap;
 
   // A founding ceremony is under way, it hasn't published, and *this* phone is a
@@ -117,6 +122,8 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
         gap: theme.spacing.lg,
       }}>
       <ScreenHeader title="Governance" onBack={() => navigation.goBack()} />
+
+      <EmergencyBanners onOpen={() => navigation.navigate('Emergencies')} />
 
       {needsToSignCharter && (
         <Card style={{gap: theme.spacing.sm}}>
@@ -179,6 +186,21 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
           standing, its founders stand in as the voters and jurors for proposals and disputes. Once
           {' '}{bootstrap.threshold} members are established, every established member takes part.
         </Banner>
+      )}
+
+      {charter.data?.published === true && (
+        <View style={styles.group}>
+          {waiting > 0 && (
+            <Text variant="body" color={theme.colors.text}>
+              {waiting === 1
+                ? '1 emergency request is waiting for signatures.'
+                : `${waiting} emergency requests are waiting for signatures.`}
+            </Text>
+          )}
+          <Button variant="secondary" fullWidth onPress={() => navigation.navigate('Emergencies')}>
+            Emergencies
+          </Button>
+        </View>
       )}
 
       {proposals.data !== undefined && (

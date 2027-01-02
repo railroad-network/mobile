@@ -38,8 +38,17 @@ export {
 export {encodeAddressQr, parseAddressQr, type ScannedAddress} from './addressQr';
 export {outboxCount} from './outbox';
 export {usePassed} from './usePassed';
+export {
+  useAskToEnd,
+  useDeclareEmergency,
+  useEmergencies,
+  useSignDeclaration,
+  useSignEnding,
+  useVerifiedDeclaration,
+  useVerifiedEnding,
+} from './useEmergency';
 export {waitingAmounts, type Waiting} from './waiting';
-export {hasDrafts, PROPOSAL_DRAFT, useDraft} from './drafts';
+export {EMERGENCY_DRAFT, hasDrafts, PROPOSAL_DRAFT, useDraft} from './drafts';
 export {useToday} from './useToday';
 export {clearDecisions, getDecision, type CancelReason, type Decision} from './decisions';
 export {

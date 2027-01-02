@@ -53,6 +53,7 @@ import {BlockedNotice} from './BlockedNotice';
 import {casesCopy} from './caseCopy';
 import {CaseRows, CasesError, predatesCases} from './CaseList';
 import {ChooseStationBanner} from './ChooseStationBanner';
+import {EmergencyBanners} from './EmergencyBanners';
 import {offlineSentence, unseenPayment} from '../../errors/copy';
 import {loadRecoveryConfig} from '../../wallet/recoveryConfig';
 import {useVouchNicknames} from '../../wallet/useVouchNicknames';
@@ -248,6 +249,10 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
             tintColor={theme.colors.textMuted}
           />
         }>
+        <EmergencyBanners
+          style={{paddingHorizontal: theme.spacing.lg}}
+          onOpen={() => navigation.navigate('Emergencies')}
+        />
         <UnseenPayments />
         {needsChoice ? (
           <View style={{paddingHorizontal: theme.spacing.lg}}>

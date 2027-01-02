@@ -18,7 +18,6 @@ import {useQuery, useQueryClient, type UseQueryResult} from '@tanstack/react-que
 import type {ConnectivityLevel} from '../components';
 import type {AppProblem} from '../errors/copy';
 import {NotSentError, appFailure, failureFrom, type Failure} from '../errors/failure';
-import {explainProposalRefusal} from '../errors/proposalRefusals';
 import {watchForDrop} from '../wallet/dropped';
 import {loadProfile} from '../wallet/profile';
 import {useWalletSession} from '../wallet/WalletSession';
@@ -114,7 +113,7 @@ const DISPUTE_POLL_MS = 5000;
 /** How long after signing the station still takes a vouch it does not hold. */
 const VOUCH_TAKEN_FOR_SECS = 5 * 60;
 
-const nowSecs = () => Math.floor(Date.now() / 1000);
+export const nowSecs = () => Math.floor(Date.now() / 1000);
 
 /** Maps one station transaction row to the display {@link Transaction} model. */
 export function stationRowToTransaction(row: StationTransactionRow): Transaction {
@@ -190,6 +189,12 @@ export const ledgerKeys = {
 export const caseKeys = {
   root: ['cases'] as const,
   list: (stationAddress: string | null) => ['cases', stationAddress] as const,
+};
+
+/** Apart from {@link ledgerKeys} for the same reason as {@link caseKeys}. */
+export const emergencyKeys = {
+  root: ['emergencies'] as const,
+  list: (stationAddress: string | null) => ['emergencies', stationAddress] as const,
 };
 
 export function useIdentity(): UseQueryResult<Identity> {
@@ -423,8 +428,13 @@ export function useProposals(): UseQueryResult<StationProposalSummary[]> {
 
 const RECORD_RETRY_MS = 5_000;
 
-function useSignedRecord<T>(
-  variant: 'transaction' | 'governance' | 'equivocation',
+export function useSignedRecord<T>(
+  variant:
+    | 'transaction'
+    | 'governance'
+    | 'equivocation'
+    | 'emergency-declaration'
+    | 'emergency-ending',
   idHex: string,
   open: (fetched: StationSignedRecord, idHex: string, stationKey: Uint8Array) => T,
 ): UseQueryResult<T> {
@@ -542,7 +552,7 @@ export function useSubmitProposal(): (
           (await client.governanceProposal(p.proposalId)).proposal_id === p.proposalId,
       });
       if (!result.ok) {
-        return {ok: false, failure: explainProposalRefusal(result.failure)};
+        return result;
       }
       dropDraft(signer, PROPOSAL_DRAFT);
       await queryClient.invalidateQueries({queryKey: ledgerKeys.proposals(client.stationAddress)});
@@ -1179,6 +1189,10 @@ export function useUpdatesTooLarge(): boolean {
 export function useRefreshLedger(): () => Promise<void> {
   const queryClient = useQueryClient();
   return useCallback(async () => {
+    // Not waited for: a station can be slow to answer about emergencies.
+    queryClient
+      .invalidateQueries({queryKey: emergencyKeys.root}, {cancelRefetch: false})
+      .catch(() => {});
     await queryClient.invalidateQueries({queryKey: ledgerKeys.root});
   }, [queryClient]);
 }
@@ -1446,6 +1460,6 @@ export function asWriteError(e: unknown): {ok: false; failure: Failure} {
   return {ok: false, failure: failureFrom(e)};
 }
 
-function notSent(problem: AppProblem): {ok: false; failure: Failure} {
+export function notSent(problem: AppProblem): {ok: false; failure: Failure} {
   return {ok: false, failure: appFailure('not-sent', problem)};
 }

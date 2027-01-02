@@ -39,6 +39,7 @@ let mockReputation: Query<{band: string}> = {isLoading: false, isError: false};
 jest.mock('../src/ledger', () => ({
   ...jest.requireActual('../src/ledger'),
   useCharter: () => mockCharter,
+  useEmergencies: () => ({data: undefined, error: null}),
   useProposals: () => mockProposals,
   useStatutes: () => mockStatutes,
   useIdentity: () => mockIdentity,

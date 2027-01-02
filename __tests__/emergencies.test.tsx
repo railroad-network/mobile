@@ -9,6 +9,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {referenceCanonicalBytes} from '../__mocks__/cborReference';
 import {RecordOpenError, registerRrnCryptoFfi, type RrnCryptoFfi} from '../src/crypto/ffi';
 import {bytesToHex} from '../src/crypto/hex';
+import {useEmergencies, useRefreshLedger} from '../src/ledger';
 import {clearAttempts} from '../src/ledger/attempts';
 import {forgetWalletMemory} from '../src/ledger/walletMemory';
 import {
@@ -224,6 +225,8 @@ async function type(label: string, value: string): Promise<void> {
   });
 }
 
+const statusRead = mockStation.governanceEmergencyStatus;
+
 beforeAll(() =>
   registerRrnCryptoFfi({
     canonicalBytes: referenceCanonicalBytes,
@@ -248,6 +251,7 @@ beforeEach(() => {
   clearAttempts();
   forgetWalletMemory();
   jest.clearAllMocks();
+  mockStation.governanceEmergencyStatus = statusRead;
   for (const id of Object.keys(mockRecords)) {
     delete mockRecords[id];
   }
@@ -288,6 +292,26 @@ describe('the banner', () => {
     await banners();
     expect(texts()).toEqual([]);
   });
+});
+
+test('a station slow to answer about emergencies holds nothing else back', async () => {
+  // A payment's success waits for the ledger to be read again.
+  mockStation.governanceEmergencyStatus = () => new Promise<never>(() => {});
+  let refresh!: () => Promise<void>;
+  function Probe() {
+    useEmergencies();
+    refresh = useRefreshLedger();
+    return null;
+  }
+  await render(<Probe />);
+
+  let refreshed = false;
+  await act(async () => {
+    refresh().then(() => (refreshed = true));
+  });
+  await settle();
+
+  expect(refreshed).toBe(true);
 });
 
 describe('what waits', () => {
@@ -422,6 +446,27 @@ describe('asking', () => {
 
     expect(mockStation.presented).toHaveLength(2);
     expect(mockStation.presented[1]).toEqual(mockStation.presented[0]);
+  });
+
+  test('a lost answer is still said when the station turns out to list the request', async () => {
+    mockStation.loseReplies = 1;
+    const take = mockStation.take.bind(mockStation);
+    jest.spyOn(mockStation, 'submitEmergencyDeclaration').mockImplementation(async payload => {
+      mockStation.status = {
+        ...mockStation.status,
+        waiting_declarations: [
+          {declaration_hash: ASK, ...waiting({author: ME, signed_by_me: true})},
+        ],
+      };
+      return take('declare', payload);
+    });
+    await ask();
+    await fill();
+
+    await press('Sign and ask');
+
+    expect(shows('may have gone through')).toBe(true);
+    expect(buttons('Sign and ask')).toHaveLength(1);
   });
 
   test.each([
