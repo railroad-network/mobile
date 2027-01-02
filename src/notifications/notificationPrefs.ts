@@ -14,7 +14,7 @@
  *
  * Defaults (decided with the user): notify on `proposal_received` (needs the user
  * to act), `settlement` (money settled), and `vouch_received` (rare and socially
- * meaningful — someone staked reputation on you); stay quiet on
+ * meaningful — someone put their standing behind you); stay quiet on
  * `confirmation_received` and `cancellation` (informational, visible in-app). The
  * master switch defaults on so enabling background sync alone is enough to get
  * the intended alerts.

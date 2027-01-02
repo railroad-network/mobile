@@ -13,7 +13,7 @@ import {FlashList} from '@shopify/flash-list';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Field, Heading, Identicon, ScreenHeader, Text} from '../../components';
-import {formatCommons, relativeTime, shortAddress, useVouches} from '../../ledger';
+import {relativeTime, shortAddress, useVouches} from '../../ledger';
 import {cleanMemberText, isolateMemberText} from '../../text/memberText';
 import {useVouchNicknames} from '../../wallet/useVouchNicknames';
 import type {StationVouchEffect, StationVouchListRow} from '../../network/StationClient';
@@ -199,16 +199,6 @@ function VouchRow({
           </Text>
         )}
       </View>
-      {row.stake_centi > 0 && (
-        <View style={styles.rowRight}>
-          <Text variant="caption" color={theme.colors.text}>
-            {formatCommons(row.stake_centi)}
-          </Text>
-          <Text variant="caption" color={theme.colors.textMuted}>
-            staked
-          </Text>
-        </View>
-      )}
     </Pressable>
   );
 }
@@ -248,7 +238,6 @@ const styles = StyleSheet.create({
   row: {flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: 1},
   rowMain: {flex: 1, minWidth: 0, gap: 4},
   rowLabel: {fontWeight: '700'},
-  rowRight: {alignItems: 'flex-end', gap: 2},
   empty: {alignItems: 'center', paddingVertical: 60, paddingHorizontal: 32},
   emptyTitle: {marginBottom: 6, textAlign: 'center'},
   emptyText: {textAlign: 'center'},

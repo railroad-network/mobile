@@ -97,7 +97,8 @@ const LISTS: StationVouchLists = {
       subject_address: 'rrn1subjectaaaaaaaaaaaaaaaa',
       community: 'rrn-phase0',
       statement: 'trusted neighbor',
-      stake_centi: 150,
+      // An older station still sends this.
+      ...{stake_centi: 150},
       issued_at: 1_700_000_000,
     },
   ],
@@ -108,7 +109,6 @@ const LISTS: StationVouchLists = {
       subject_address: 'rrn1me',
       community: 'rrn-phase0',
       statement: 'known for years',
-      stake_centi: 0,
       issued_at: 1_700_000_500,
     },
   ],
@@ -224,4 +224,11 @@ test('with no effect from the station a row says nothing of it', async () => {
   for (const words of ['Counts', 'Waiting to count', 'Never counts']) {
     expect(hasText(r, words)).toBe(false);
   }
+});
+
+test('no stake is shown, even one an older station still sends', async () => {
+  const r = await renderList('given');
+  expect(hasText(r, 'trusted neighbor')).toBe(true);
+  expect(hasText(r, 'staked')).toBe(false);
+  expect(hasText(r, '1.50')).toBe(false);
 });

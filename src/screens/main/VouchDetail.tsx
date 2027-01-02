@@ -1,7 +1,6 @@
 /**
  * A single vouch's full detail (T1.4.5), reached from the vouching browser.
- * Shows the two parties, the statement, stake, community, date, and content
- * address — plus a verification line: every row the browser lists came from the
+ * Every row the browser lists came from the
  * station's own append-only log, which verified the signature before recording
  * it (`submit_vouch` calls `.verify()`), so a listed vouch is verified by
  * construction.
@@ -16,7 +15,7 @@ import {ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Banner, Button, Card, Field, Identicon, ScreenHeader, Text} from '../../components';
-import {dayLabel, formatCommons, shortAddress} from '../../ledger';
+import {dayLabel, shortAddress} from '../../ledger';
 import {cleanMemberText, isolateMemberText} from '../../text/memberText';
 import {
   loadVouchNicknames,
@@ -155,11 +154,6 @@ export function VouchDetail({route, navigation}: MainStackScreenProps<'VouchDeta
         <DetailRow theme={theme} label="Community">
           <Text variant="body" color={theme.colors.text}>
             {vouch.community}
-          </Text>
-        </DetailRow>
-        <DetailRow theme={theme} label="Reputation staked">
-          <Text variant="body" color={theme.colors.text}>
-            {vouch.stake_centi > 0 ? `${formatCommons(vouch.stake_centi)} points` : 'None'}
           </Text>
         </DetailRow>
         <DetailRow theme={theme} label="Date">

@@ -142,7 +142,6 @@ test('builds a station-matching vouch and signs it', async () => {
   expect(v.subjectAddress).toBe('rrn1subject');
   expect(v.community).toBe('rrn-phase0');
   expect(v.statement).toBe('I know this person');
-  expect(v.stakeCenti).toBe(50);
   expect(v.issuedAt).toBe(1_752_000_000);
   expect(typeof v.vouchId).toBe('string');
   expect(v.vouchId.length).toBeGreaterThan(0);
@@ -166,7 +165,7 @@ test('builds a station-matching vouch and signs it', async () => {
 });
 
 test('accepts a bigint stake past 2^53', async () => {
-  const v = await createSignedVouch(
+  await createSignedVouch(
     fakeWallet('rrn1voucher'),
     'rrn1subject',
     'rrn-phase0',
@@ -181,7 +180,6 @@ test('accepts a bigint stake past 2^53', async () => {
       ['reputation_stake_centi', {int: '9007199254740993'}],
     ],
   });
-  expect(v.stakeCenti).toBe(9_007_199_254_740_993n);
 });
 
 test('rejects an invalid subject address', async () => {

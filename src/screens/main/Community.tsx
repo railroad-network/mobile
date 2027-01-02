@@ -117,7 +117,7 @@ export function Community({navigation}: MainTabScreenProps<'Community'>) {
         <NavRow
           theme={theme}
           title="Vouch for someone"
-          subtitle="Scan their address in person and stake your word on them"
+          subtitle="Scan their address in person and give your word on them"
           onPress={() => navigation.navigate('Vouch')}
         />
       </Group>

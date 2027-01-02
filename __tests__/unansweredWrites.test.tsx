@@ -96,7 +96,7 @@ const draft = (title: string) => ({title} as ListingDraft);
 
 type Write = (what: string) => Promise<unknown>;
 const writes: [string, keyof typeof mockClient, Write][] = [
-  ['a vouch', 'submitVouch', who => hooks.vouch(who, 'I know them', 0)],
+  ['a vouch', 'submitVouch', who => hooks.vouch(who, 'I know them')],
   ['a listing', 'submitListing', title => hooks.publish(draft(title))],
   [
     'an inquiry',
@@ -234,7 +234,7 @@ test('a vouch with no name typed leaves the saved one alone', async () => {
   mockSaveNickname.mockClear();
   mockClient.submitVouch.mockReset().mockResolvedValue({vouchId: 'v'});
   await act(async () => {
-    await hooks.vouch('rrn1someone', 'again', 0, '');
+    await hooks.vouch('rrn1someone', 'again', '');
   });
   expect(mockSaveNickname).not.toHaveBeenCalled();
 });
@@ -250,7 +250,7 @@ test('a vouch answered after its wallet was dropped stores no nickname', async (
   );
   let done!: Promise<unknown>;
   await act(async () => {
-    done = hooks.vouch('rrn1friend', 'I know them', 0, 'Sam');
+    done = hooks.vouch('rrn1friend', 'I know them', 'Sam');
   });
 
   clearAttempts('rrn1other');

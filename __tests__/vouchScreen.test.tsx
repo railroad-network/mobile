@@ -4,9 +4,8 @@
  * Vouch flow (T1.4.1). Drives the real Vouch screen over mocked ledger hooks and
  * wallet session, asserting the acceptance behaviours: an invalid address
  * blocks; vouching for yourself blocks; both QR payload forms are accepted and a
- * QR-carried nickname pre-fills (but is editable); a malformed stake is
- * rejected while an empty one means zero; and the happy path submits the vouch
- * with the entered statement + stake and lands on the success screen.
+ * QR-carried nickname pre-fills (but is editable); and the happy path submits
+ * the vouch with the entered statement and lands on the success screen.
  *
  * Uses `react-test-renderer` directly (as the other screen tests do); the RN
  * testing libraries don't render cleanly against React 19 here.
@@ -124,12 +123,11 @@ async function type(node: Instance, text: string): Promise<void> {
 /** Advances from the subject step through review with the given inputs. */
 async function toReview(
   r: Renderer,
-  {address = 'rrn1subject', statement = 'I know them', stake = '1.50'} = {},
+  {address = 'rrn1subject', statement = 'I know them'} = {},
 ): Promise<void> {
   await type(field(r, 'Vouch for'), address);
   await press(button(r, 'Continue'));
   await type(field(r, 'Your statement'), statement);
-  await type(field(r, 'Reputation to stake'), stake);
   await press(button(r, 'Review vouch'));
 }
 
@@ -180,7 +178,7 @@ test('a name carried by the code is offered, quoted, and not filled in', async (
 
   await press(button(r, 'Review vouch'));
   await press(button(r, 'Sign & vouch'));
-  expect(mockSubmitVouch).toHaveBeenCalledWith('rrn1subject', '', 0, '');
+  expect(mockSubmitVouch).toHaveBeenCalledWith('rrn1subject', '', '');
 });
 
 test('one tap takes the offered name while the keyboard is open', async () => {
@@ -198,7 +196,7 @@ test('the offered name is saved only when the member takes it', async () => {
   expect(field(r, NAME_FIELD).props.value).toBe('Maria');
   await press(button(r, 'Review vouch'));
   await press(button(r, 'Sign & vouch'));
-  expect(mockSubmitVouch).toHaveBeenCalledWith('rrn1subject', '', 0, 'Maria');
+  expect(mockSubmitVouch).toHaveBeenCalledWith('rrn1subject', '', 'Maria');
 });
 
 test('a name taken for one person does not follow to the next', async () => {
@@ -221,26 +219,53 @@ test('a named subject is shown with the address before the vouch is signed', asy
   expect(hasText(r, shortAddress(subject))).toBe(true);
 });
 
-test('a malformed stake is rejected; an empty stake means zero', async () => {
+const WARNING =
+  'Vouch only for someone you know to be a real, separate person. If the operator ends their key as a fake, you lose what this vouch earned you and 0.50 of attestation accuracy besides.';
+
+test('the form asks for no stake, and the review says what a fake would cost', async () => {
   const r = await renderVouch();
   await type(field(r, 'Vouch for'), 'rrn1subject');
   await press(button(r, 'Continue'));
-  await type(field(r, 'Reputation to stake'), '1.005');
+  expect(r.root.findAll(n => n.props.accessibilityLabel === 'Reputation to stake')).toHaveLength(0);
+  expect(hasText(r, 'points you put behind your word')).toBe(false);
+
   await press(button(r, 'Review vouch'));
-  expect(hasText(r, 'two decimal')).toBe(true);
-  // Clearing it is allowed: review shows a zero stake.
-  await type(field(r, 'Reputation to stake'), '');
-  await press(button(r, 'Review vouch'));
-  expect(hasText(r, '0.00 points')).toBe(true);
+
+  expect(hasText(r, WARNING)).toBe(true);
+  expect(hasText(r, 'points')).toBe(false);
+  expect(hasText(r, 'your stake behind it')).toBe(false);
+});
+
+test.each([
+  [50, '0.50'],
+  [125, '1.25'],
+])('after vouching, the station’s figure of %i is what is said', async (fakeCostCenti, shown) => {
+  mockSubmitVouch.mockResolvedValue({ok: true, vouchId: 'ab', community: 'c', fakeCostCenti});
+  const r = await renderVouch();
+  await toReview(r);
   await press(button(r, 'Sign & vouch'));
-  expect(mockSubmitVouch).toHaveBeenCalledWith('rrn1subject', '', 0, '');
+
+  expect(
+    hasText(r, `you lose what this vouch earned you and ${shown} of attestation accuracy besides.`),
+  ).toBe(true);
+  expect(hasText(r, 'staked')).toBe(false);
+});
+
+test.each([0, undefined])('with a figure of %s no cost is claimed afterwards', async fakeCostCenti => {
+  mockSubmitVouch.mockResolvedValue({ok: true, vouchId: 'ab', community: 'c', fakeCostCenti});
+  const r = await renderVouch();
+  await toReview(r);
+  await press(button(r, 'Sign & vouch'));
+
+  expect(hasText(r, 'Vouch recorded')).toBe(true);
+  expect(hasText(r, 'attestation accuracy')).toBe(false);
 });
 
 test('the happy path submits the vouch and shows success with the community', async () => {
   const r = await renderVouch();
   await toReview(r);
   await press(button(r, 'Sign & vouch'));
-  expect(mockSubmitVouch).toHaveBeenCalledWith('rrn1subject', 'I know them', 150, '');
+  expect(mockSubmitVouch).toHaveBeenCalledWith('rrn1subject', 'I know them', '');
   expect(hasText(r, 'Vouch recorded')).toBe(true);
   expect(hasText(r, 'rrn-phase0')).toBe(true);
 });
@@ -251,11 +276,10 @@ test('a typed nickname is forwarded to the vouch submit (T1.4.5)', async () => {
   await press(button(r, 'Continue'));
   await type(field(r, 'Their name (kept on your phone)'), 'Maria');
   await type(field(r, 'Your statement'), 'I know them');
-  await type(field(r, 'Reputation to stake'), '1.50');
   await press(button(r, 'Review vouch'));
   await press(button(r, 'Sign & vouch'));
   // The nickname rides along so the vouching browser can label the subject.
-  expect(mockSubmitVouch).toHaveBeenCalledWith('rrn1subject', 'I know them', 150, 'Maria');
+  expect(mockSubmitVouch).toHaveBeenCalledWith('rrn1subject', 'I know them', 'Maria');
 });
 
 test('the success screen shows the truthful vouching-chain counts', async () => {
@@ -339,4 +363,10 @@ test('a founder, whom nobody need vouch for, is not sent looking for a vouch', a
   await press(button(r, 'Sign & vouch'));
 
   expect(hasText(r, 'Unless you’re a founder whose key has never been retired, an established member has to vouch for you first.')).toBe(true);
+});
+
+test('the first step speaks of no stake', async () => {
+  const r = await renderVouch();
+  expect(hasText(r, 'give your word that they’re real')).toBe(true);
+  expect(hasText(r, 'stake')).toBe(false);
 });
