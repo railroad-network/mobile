@@ -198,6 +198,39 @@ export function certificateRequestSign(
   );
 }
 
+export function charterAmendmentOpen(
+  proposalBody: ArrayBuffer,
+  replacedCharterBody: ArrayBuffer,
+): CharterAmendment /*throws*/ {
+  return ((__rb: Uint8Array) => {
+    try {
+      return FfiConverterTypeCharterAmendment.lift(__rb);
+    } finally {
+      nativeModule().rustbuffer_free(__rb);
+    }
+  })(
+    uniffiCaller.rustCallWithError(
+      /*liftError:*/ FfiConverterTypeAmendmentError.lift.bind(
+        FfiConverterTypeAmendmentError,
+      ),
+      /*caller:*/ callStatus => {
+        return nativeModule().ubrn_uniffi_rrn_mobile_ffi_fn_func_charter_amendment_open(
+          FfiConverterArrayBuffer.lower(
+            proposalBody,
+            nativeModule().rustbuffer_alloc,
+          ),
+          FfiConverterArrayBuffer.lower(
+            replacedCharterBody,
+            nativeModule().rustbuffer_alloc,
+          ),
+          callStatus,
+        );
+      },
+      /*liftString:*/ FfiConverterString.lift.bind(FfiConverterString),
+    ),
+  );
+}
+
 export function disputeStatementOpen(
   body: ArrayBuffer,
   signer: ArrayBuffer,
@@ -1007,6 +1040,525 @@ const FfiConverterTypeCertificateInfo = (() => {
         FfiConverterInt64.allocationSize(value.issuedAt) +
         FfiConverterInt64.allocationSize(value.expiresAt) +
         FfiConverterString.allocationSize(value.certId)
+      );
+    }
+  }
+  return new FFIConverter();
+})();
+
+// Enum: CharterValue
+export enum CharterValue_Tags {
+  Count = 'Count',
+  Words = 'Words',
+  Entries = 'Entries',
+}
+export const CharterValue = (() => {
+  type Count__interface = {
+    tag: CharterValue_Tags.Count;
+    inner: Readonly<{ value: bigint }>;
+  };
+  class Count_ extends UniffiEnum implements Count__interface {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'CharterValue';
+    readonly tag = CharterValue_Tags.Count;
+    readonly inner: Readonly<{ value: bigint }>;
+    constructor(inner: { value: bigint }) {
+      super('CharterValue', 'Count');
+
+      this.inner = Object.freeze(inner);
+    }
+    static new(inner: { value: bigint }): Count_ {
+      return new Count_(inner);
+    }
+
+    static instanceOf(obj: any): obj is Count_ {
+      return obj.tag === CharterValue_Tags.Count;
+    }
+  }
+
+  type Words__interface = {
+    tag: CharterValue_Tags.Words;
+    inner: Readonly<{ value: string }>;
+  };
+  class Words_ extends UniffiEnum implements Words__interface {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'CharterValue';
+    readonly tag = CharterValue_Tags.Words;
+    readonly inner: Readonly<{ value: string }>;
+    constructor(inner: { value: string }) {
+      super('CharterValue', 'Words');
+
+      this.inner = Object.freeze(inner);
+    }
+    static new(inner: { value: string }): Words_ {
+      return new Words_(inner);
+    }
+
+    static instanceOf(obj: any): obj is Words_ {
+      return obj.tag === CharterValue_Tags.Words;
+    }
+  }
+
+  type Entries__interface = {
+    tag: CharterValue_Tags.Entries;
+    inner: Readonly<{ values: Array<string> }>;
+  };
+  class Entries_ extends UniffiEnum implements Entries__interface {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'CharterValue';
+    readonly tag = CharterValue_Tags.Entries;
+    readonly inner: Readonly<{ values: Array<string> }>;
+    constructor(inner: { values: Array<string> }) {
+      super('CharterValue', 'Entries');
+
+      this.inner = Object.freeze(inner);
+    }
+    static new(inner: { values: Array<string> }): Entries_ {
+      return new Entries_(inner);
+    }
+
+    static instanceOf(obj: any): obj is Entries_ {
+      return obj.tag === CharterValue_Tags.Entries;
+    }
+  }
+
+  function instanceOf(obj: any): obj is CharterValue {
+    return obj[uniffiTypeNameSymbol] === 'CharterValue';
+  }
+
+  return Object.freeze({
+    instanceOf,
+    Count: Count_,
+    Words: Words_,
+    Entries: Entries_,
+  });
+})();
+export type CharterValue = InstanceType<
+  (typeof CharterValue)['Count' | 'Words' | 'Entries']
+>;
+
+// FfiConverter for enum CharterValue
+const FfiConverterTypeCharterValue = (() => {
+  const ordinalConverter = FfiConverterInt32;
+  type TypeName = CharterValue;
+  class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+    read(from: RustBuffer): TypeName {
+      switch (ordinalConverter.read(from)) {
+        case 1:
+          return new CharterValue.Count({
+            value: FfiConverterInt64.read(from),
+          });
+        case 2:
+          return new CharterValue.Words({
+            value: FfiConverterString.read(from),
+          });
+        case 3:
+          return new CharterValue.Entries({
+            values: FfiConverterSequenceString.read(from),
+          });
+        default:
+          throw new UniffiInternalError.UnexpectedEnumCase();
+      }
+    }
+    write(value: TypeName, into: RustBuffer): void {
+      switch (value.tag) {
+        case CharterValue_Tags.Count: {
+          ordinalConverter.write(1, into);
+          const inner = value.inner;
+          FfiConverterInt64.write(inner.value, into);
+          return;
+        }
+        case CharterValue_Tags.Words: {
+          ordinalConverter.write(2, into);
+          const inner = value.inner;
+          FfiConverterString.write(inner.value, into);
+          return;
+        }
+        case CharterValue_Tags.Entries: {
+          ordinalConverter.write(3, into);
+          const inner = value.inner;
+          FfiConverterSequenceString.write(inner.values, into);
+          return;
+        }
+        default:
+          // Throwing from here means that CharterValue_Tags hasn't matched an ordinal.
+          throw new UniffiInternalError.UnexpectedEnumCase();
+      }
+    }
+    allocationSize(value: TypeName): number {
+      switch (value.tag) {
+        case CharterValue_Tags.Count: {
+          const inner = value.inner;
+          let size = ordinalConverter.allocationSize(1);
+          size += FfiConverterInt64.allocationSize(inner.value);
+          return size;
+        }
+        case CharterValue_Tags.Words: {
+          const inner = value.inner;
+          let size = ordinalConverter.allocationSize(2);
+          size += FfiConverterString.allocationSize(inner.value);
+          return size;
+        }
+        case CharterValue_Tags.Entries: {
+          const inner = value.inner;
+          let size = ordinalConverter.allocationSize(3);
+          size += FfiConverterSequenceString.allocationSize(inner.values);
+          return size;
+        }
+        default:
+          throw new UniffiInternalError.UnexpectedEnumCase();
+      }
+    }
+  }
+  return new FFIConverter();
+})();
+
+// Enum: CharterEffect
+export enum CharterEffect_Tags {
+  AsWritten = 'AsWritten',
+  InForce = 'InForce',
+  NoEffect = 'NoEffect',
+  FixedAtFounding = 'FixedAtFounding',
+  Reordered = 'Reordered',
+}
+export const CharterEffect = (() => {
+  type AsWritten__interface = {
+    tag: CharterEffect_Tags.AsWritten;
+  };
+  class AsWritten_ extends UniffiEnum implements AsWritten__interface {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'CharterEffect';
+    readonly tag = CharterEffect_Tags.AsWritten;
+    constructor() {
+      super('CharterEffect', 'AsWritten');
+    }
+
+    static new(): AsWritten_ {
+      return new AsWritten_();
+    }
+
+    static instanceOf(obj: any): obj is AsWritten_ {
+      return obj.tag === CharterEffect_Tags.AsWritten;
+    }
+  }
+
+  type InForce__interface = {
+    tag: CharterEffect_Tags.InForce;
+    inner: Readonly<{ from: bigint; to: bigint }>;
+  };
+  class InForce_ extends UniffiEnum implements InForce__interface {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'CharterEffect';
+    readonly tag = CharterEffect_Tags.InForce;
+    readonly inner: Readonly<{ from: bigint; to: bigint }>;
+    constructor(inner: { from: bigint; to: bigint }) {
+      super('CharterEffect', 'InForce');
+
+      this.inner = Object.freeze(inner);
+    }
+    static new(inner: { from: bigint; to: bigint }): InForce_ {
+      return new InForce_(inner);
+    }
+
+    static instanceOf(obj: any): obj is InForce_ {
+      return obj.tag === CharterEffect_Tags.InForce;
+    }
+  }
+
+  type NoEffect__interface = {
+    tag: CharterEffect_Tags.NoEffect;
+    inner: Readonly<{ inForce: bigint }>;
+  };
+  class NoEffect_ extends UniffiEnum implements NoEffect__interface {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'CharterEffect';
+    readonly tag = CharterEffect_Tags.NoEffect;
+    readonly inner: Readonly<{ inForce: bigint }>;
+    constructor(inner: { inForce: bigint }) {
+      super('CharterEffect', 'NoEffect');
+
+      this.inner = Object.freeze(inner);
+    }
+    static new(inner: { inForce: bigint }): NoEffect_ {
+      return new NoEffect_(inner);
+    }
+
+    static instanceOf(obj: any): obj is NoEffect_ {
+      return obj.tag === CharterEffect_Tags.NoEffect;
+    }
+  }
+
+  type FixedAtFounding__interface = {
+    tag: CharterEffect_Tags.FixedAtFounding;
+  };
+  class FixedAtFounding_
+    extends UniffiEnum
+    implements FixedAtFounding__interface
+  {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'CharterEffect';
+    readonly tag = CharterEffect_Tags.FixedAtFounding;
+    constructor() {
+      super('CharterEffect', 'FixedAtFounding');
+    }
+
+    static new(): FixedAtFounding_ {
+      return new FixedAtFounding_();
+    }
+
+    static instanceOf(obj: any): obj is FixedAtFounding_ {
+      return obj.tag === CharterEffect_Tags.FixedAtFounding;
+    }
+  }
+
+  type Reordered__interface = {
+    tag: CharterEffect_Tags.Reordered;
+  };
+  class Reordered_ extends UniffiEnum implements Reordered__interface {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'CharterEffect';
+    readonly tag = CharterEffect_Tags.Reordered;
+    constructor() {
+      super('CharterEffect', 'Reordered');
+    }
+
+    static new(): Reordered_ {
+      return new Reordered_();
+    }
+
+    static instanceOf(obj: any): obj is Reordered_ {
+      return obj.tag === CharterEffect_Tags.Reordered;
+    }
+  }
+
+  function instanceOf(obj: any): obj is CharterEffect {
+    return obj[uniffiTypeNameSymbol] === 'CharterEffect';
+  }
+
+  return Object.freeze({
+    instanceOf,
+    AsWritten: AsWritten_,
+    InForce: InForce_,
+    NoEffect: NoEffect_,
+    FixedAtFounding: FixedAtFounding_,
+    Reordered: Reordered_,
+  });
+})();
+export type CharterEffect = InstanceType<
+  (typeof CharterEffect)[
+    | 'AsWritten'
+    | 'InForce'
+    | 'NoEffect'
+    | 'FixedAtFounding'
+    | 'Reordered']
+>;
+
+// FfiConverter for enum CharterEffect
+const FfiConverterTypeCharterEffect = (() => {
+  const ordinalConverter = FfiConverterInt32;
+  type TypeName = CharterEffect;
+  class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+    read(from: RustBuffer): TypeName {
+      switch (ordinalConverter.read(from)) {
+        case 1:
+          return new CharterEffect.AsWritten();
+        case 2:
+          return new CharterEffect.InForce({
+            from: FfiConverterInt64.read(from),
+            to: FfiConverterInt64.read(from),
+          });
+        case 3:
+          return new CharterEffect.NoEffect({
+            inForce: FfiConverterInt64.read(from),
+          });
+        case 4:
+          return new CharterEffect.FixedAtFounding();
+        case 5:
+          return new CharterEffect.Reordered();
+        default:
+          throw new UniffiInternalError.UnexpectedEnumCase();
+      }
+    }
+    write(value: TypeName, into: RustBuffer): void {
+      switch (value.tag) {
+        case CharterEffect_Tags.AsWritten: {
+          ordinalConverter.write(1, into);
+          return;
+        }
+        case CharterEffect_Tags.InForce: {
+          ordinalConverter.write(2, into);
+          const inner = value.inner;
+          FfiConverterInt64.write(inner.from, into);
+          FfiConverterInt64.write(inner.to, into);
+          return;
+        }
+        case CharterEffect_Tags.NoEffect: {
+          ordinalConverter.write(3, into);
+          const inner = value.inner;
+          FfiConverterInt64.write(inner.inForce, into);
+          return;
+        }
+        case CharterEffect_Tags.FixedAtFounding: {
+          ordinalConverter.write(4, into);
+          return;
+        }
+        case CharterEffect_Tags.Reordered: {
+          ordinalConverter.write(5, into);
+          return;
+        }
+        default:
+          // Throwing from here means that CharterEffect_Tags hasn't matched an ordinal.
+          throw new UniffiInternalError.UnexpectedEnumCase();
+      }
+    }
+    allocationSize(value: TypeName): number {
+      switch (value.tag) {
+        case CharterEffect_Tags.AsWritten: {
+          return ordinalConverter.allocationSize(1);
+        }
+        case CharterEffect_Tags.InForce: {
+          const inner = value.inner;
+          let size = ordinalConverter.allocationSize(2);
+          size += FfiConverterInt64.allocationSize(inner.from);
+          size += FfiConverterInt64.allocationSize(inner.to);
+          return size;
+        }
+        case CharterEffect_Tags.NoEffect: {
+          const inner = value.inner;
+          let size = ordinalConverter.allocationSize(3);
+          size += FfiConverterInt64.allocationSize(inner.inForce);
+          return size;
+        }
+        case CharterEffect_Tags.FixedAtFounding: {
+          return ordinalConverter.allocationSize(4);
+        }
+        case CharterEffect_Tags.Reordered: {
+          return ordinalConverter.allocationSize(5);
+        }
+        default:
+          throw new UniffiInternalError.UnexpectedEnumCase();
+      }
+    }
+  }
+  return new FFIConverter();
+})();
+
+export type CharterChange = {
+  field: string;
+  from: CharterValue;
+  to: CharterValue;
+  effect: CharterEffect;
+};
+
+/**
+ * Generated factory for {@link CharterChange} record objects.
+ */
+export const CharterChange = (() => {
+  const defaults = () => ({});
+  const create = (() => {
+    return uniffiCreateRecord<CharterChange, ReturnType<typeof defaults>>(
+      defaults,
+    );
+  })();
+  return Object.freeze({
+    create,
+    new: create,
+    defaults: () => Object.freeze(defaults()) as Partial<CharterChange>,
+  });
+})();
+
+const FfiConverterTypeCharterChange = (() => {
+  type TypeName = CharterChange;
+  class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+    read(from: RustBuffer): TypeName {
+      return {
+        field: FfiConverterString.read(from),
+        from: FfiConverterTypeCharterValue.read(from),
+        to: FfiConverterTypeCharterValue.read(from),
+        effect: FfiConverterTypeCharterEffect.read(from),
+      };
+    }
+    write(value: TypeName, into: RustBuffer): void {
+      FfiConverterString.write(value.field, into);
+      FfiConverterTypeCharterValue.write(value.from, into);
+      FfiConverterTypeCharterValue.write(value.to, into);
+      FfiConverterTypeCharterEffect.write(value.effect, into);
+    }
+    allocationSize(value: TypeName): number {
+      return (
+        FfiConverterString.allocationSize(value.field) +
+        FfiConverterTypeCharterValue.allocationSize(value.from) +
+        FfiConverterTypeCharterValue.allocationSize(value.to) +
+        FfiConverterTypeCharterEffect.allocationSize(value.effect)
+      );
+    }
+  }
+  return new FFIConverter();
+})();
+
+export type CharterAmendment = {
+  chains: boolean;
+  changes: Array<CharterChange>;
+};
+
+/**
+ * Generated factory for {@link CharterAmendment} record objects.
+ */
+export const CharterAmendment = (() => {
+  const defaults = () => ({});
+  const create = (() => {
+    return uniffiCreateRecord<CharterAmendment, ReturnType<typeof defaults>>(
+      defaults,
+    );
+  })();
+  return Object.freeze({
+    create,
+    new: create,
+    defaults: () => Object.freeze(defaults()) as Partial<CharterAmendment>,
+  });
+})();
+
+const FfiConverterTypeCharterAmendment = (() => {
+  type TypeName = CharterAmendment;
+  class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
+    read(from: RustBuffer): TypeName {
+      return {
+        chains: FfiConverterBool.read(from),
+        changes: FfiConverterSequenceTypeCharterChange.read(from),
+      };
+    }
+    write(value: TypeName, into: RustBuffer): void {
+      FfiConverterBool.write(value.chains, into);
+      FfiConverterSequenceTypeCharterChange.write(value.changes, into);
+    }
+    allocationSize(value: TypeName): number {
+      return (
+        FfiConverterBool.allocationSize(value.chains) +
+        FfiConverterSequenceTypeCharterChange.allocationSize(value.changes)
       );
     }
   }
@@ -2251,6 +2803,193 @@ const FfiConverterTypeShardInfo = (() => {
     }
   }
   return new FFIConverter();
+})();
+
+// Flat error type: AmendmentError
+export enum AmendmentError_Tags {
+  Malformed = 'Malformed',
+  NotAnAmendment = 'NotAnAmendment',
+  WrongCharter = 'WrongCharter',
+  UnreadableCharter = 'UnreadableCharter',
+  NothingToShow = 'NothingToShow',
+}
+export const AmendmentError = (() => {
+  class Malformed extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'AmendmentError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 1;
+
+    readonly tag = AmendmentError_Tags.Malformed;
+
+    constructor(message: string) {
+      super('AmendmentError', 'Malformed', message);
+    }
+
+    static instanceOf(e: any): e is Malformed {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 1;
+    }
+  }
+  class NotAnAmendment extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'AmendmentError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 2;
+
+    readonly tag = AmendmentError_Tags.NotAnAmendment;
+
+    constructor(message: string) {
+      super('AmendmentError', 'NotAnAmendment', message);
+    }
+
+    static instanceOf(e: any): e is NotAnAmendment {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 2;
+    }
+  }
+  class WrongCharter extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'AmendmentError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 3;
+
+    readonly tag = AmendmentError_Tags.WrongCharter;
+
+    constructor(message: string) {
+      super('AmendmentError', 'WrongCharter', message);
+    }
+
+    static instanceOf(e: any): e is WrongCharter {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 3;
+    }
+  }
+  class UnreadableCharter extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'AmendmentError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 4;
+
+    readonly tag = AmendmentError_Tags.UnreadableCharter;
+
+    constructor(message: string) {
+      super('AmendmentError', 'UnreadableCharter', message);
+    }
+
+    static instanceOf(e: any): e is UnreadableCharter {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 4;
+    }
+  }
+  class NothingToShow extends UniffiError {
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [uniffiTypeNameSymbol]: string = 'AmendmentError';
+    /**
+     * @private
+     * This field is private and should not be used.
+     */
+    readonly [variantOrdinalSymbol] = 5;
+
+    readonly tag = AmendmentError_Tags.NothingToShow;
+
+    constructor(message: string) {
+      super('AmendmentError', 'NothingToShow', message);
+    }
+
+    static instanceOf(e: any): e is NothingToShow {
+      return instanceOf(e) && (e as any)[variantOrdinalSymbol] === 5;
+    }
+  }
+
+  // Utility function which does not rely on instanceof.
+  function instanceOf(e: any): e is AmendmentError {
+    return (e as any)[uniffiTypeNameSymbol] === 'AmendmentError';
+  }
+  return {
+    Malformed,
+    NotAnAmendment,
+    WrongCharter,
+    UnreadableCharter,
+    NothingToShow,
+    instanceOf,
+  };
+})();
+
+// Union type for AmendmentError error type.
+export type AmendmentError = InstanceType<
+  (typeof AmendmentError)[
+    | 'Malformed'
+    | 'NotAnAmendment'
+    | 'WrongCharter'
+    | 'UnreadableCharter'
+    | 'NothingToShow']
+>;
+
+const FfiConverterTypeAmendmentError = (() => {
+  const intConverter = FfiConverterInt32;
+  type TypeName = AmendmentError;
+  class FfiConverter extends AbstractFfiConverterByteArray<TypeName> {
+    read(from: RustBuffer): TypeName {
+      switch (intConverter.read(from)) {
+        case 1:
+          return new AmendmentError.Malformed(FfiConverterString.read(from));
+
+        case 2:
+          return new AmendmentError.NotAnAmendment(
+            FfiConverterString.read(from),
+          );
+
+        case 3:
+          return new AmendmentError.WrongCharter(FfiConverterString.read(from));
+
+        case 4:
+          return new AmendmentError.UnreadableCharter(
+            FfiConverterString.read(from),
+          );
+
+        case 5:
+          return new AmendmentError.NothingToShow(
+            FfiConverterString.read(from),
+          );
+
+        default:
+          throw new UniffiInternalError.UnexpectedEnumCase();
+      }
+    }
+    write(value: TypeName, into: RustBuffer): void {
+      const obj = value as any;
+      const index = obj[variantOrdinalSymbol] as number;
+      intConverter.write(index, into);
+    }
+    allocationSize(value: TypeName): number {
+      return intConverter.allocationSize(0);
+    }
+  }
+  return new FfiConverter();
 })();
 
 // Flat error type: CertError
@@ -4279,6 +5018,8 @@ const FfiConverterTypeStatementError = (() => {
 export enum VerifiedRecord_Tags {
   TransactionProposal = 'TransactionProposal',
   GovernanceProposal = 'GovernanceProposal',
+  EmergencyDeclaration = 'EmergencyDeclaration',
+  EmergencyLapse = 'EmergencyLapse',
   EquivocationRecord = 'EquivocationRecord',
 }
 export const VerifiedRecord = (() => {
@@ -4370,6 +5111,8 @@ export const VerifiedRecord = (() => {
       scope?: string;
       emergencyExpiresAt?: bigint;
       createdAt: bigint;
+      amendsCharterHash?: string;
+      newCharterBody?: ArrayBuffer;
     }>;
   };
   class GovernanceProposal_
@@ -4391,6 +5134,8 @@ export const VerifiedRecord = (() => {
       scope?: string;
       emergencyExpiresAt?: bigint;
       createdAt: bigint;
+      amendsCharterHash?: string;
+      newCharterBody?: ArrayBuffer;
     }>;
     constructor(inner: {
       id: string;
@@ -4401,6 +5146,8 @@ export const VerifiedRecord = (() => {
       scope?: string;
       emergencyExpiresAt?: bigint;
       createdAt: bigint;
+      amendsCharterHash?: string;
+      newCharterBody?: ArrayBuffer;
     }) {
       super('VerifiedRecord', 'GovernanceProposal');
 
@@ -4415,12 +5162,112 @@ export const VerifiedRecord = (() => {
       scope?: string;
       emergencyExpiresAt?: bigint;
       createdAt: bigint;
+      amendsCharterHash?: string;
+      newCharterBody?: ArrayBuffer;
     }): GovernanceProposal_ {
       return new GovernanceProposal_(inner);
     }
 
     static instanceOf(obj: any): obj is GovernanceProposal_ {
       return obj.tag === VerifiedRecord_Tags.GovernanceProposal;
+    }
+  }
+
+  type EmergencyDeclaration__interface = {
+    tag: VerifiedRecord_Tags.EmergencyDeclaration;
+    inner: Readonly<{
+      id: string;
+      communityId: string;
+      author: string;
+      reason: string;
+      scope: string;
+      durationSecs: bigint;
+      createdAt: bigint;
+    }>;
+  };
+  class EmergencyDeclaration_
+    extends UniffiEnum
+    implements EmergencyDeclaration__interface
+  {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'VerifiedRecord';
+    readonly tag = VerifiedRecord_Tags.EmergencyDeclaration;
+    readonly inner: Readonly<{
+      id: string;
+      communityId: string;
+      author: string;
+      reason: string;
+      scope: string;
+      durationSecs: bigint;
+      createdAt: bigint;
+    }>;
+    constructor(inner: {
+      id: string;
+      communityId: string;
+      author: string;
+      reason: string;
+      scope: string;
+      durationSecs: bigint;
+      createdAt: bigint;
+    }) {
+      super('VerifiedRecord', 'EmergencyDeclaration');
+
+      this.inner = Object.freeze(inner);
+    }
+    static new(inner: {
+      id: string;
+      communityId: string;
+      author: string;
+      reason: string;
+      scope: string;
+      durationSecs: bigint;
+      createdAt: bigint;
+    }): EmergencyDeclaration_ {
+      return new EmergencyDeclaration_(inner);
+    }
+
+    static instanceOf(obj: any): obj is EmergencyDeclaration_ {
+      return obj.tag === VerifiedRecord_Tags.EmergencyDeclaration;
+    }
+  }
+
+  type EmergencyLapse__interface = {
+    tag: VerifiedRecord_Tags.EmergencyLapse;
+    inner: Readonly<{ id: string; declarationId: string; author: string }>;
+  };
+  class EmergencyLapse_
+    extends UniffiEnum
+    implements EmergencyLapse__interface
+  {
+    /**
+     * @private
+     * This field is private and should not be used, use `tag` instead.
+     */
+    readonly [uniffiTypeNameSymbol] = 'VerifiedRecord';
+    readonly tag = VerifiedRecord_Tags.EmergencyLapse;
+    readonly inner: Readonly<{
+      id: string;
+      declarationId: string;
+      author: string;
+    }>;
+    constructor(inner: { id: string; declarationId: string; author: string }) {
+      super('VerifiedRecord', 'EmergencyLapse');
+
+      this.inner = Object.freeze(inner);
+    }
+    static new(inner: {
+      id: string;
+      declarationId: string;
+      author: string;
+    }): EmergencyLapse_ {
+      return new EmergencyLapse_(inner);
+    }
+
+    static instanceOf(obj: any): obj is EmergencyLapse_ {
+      return obj.tag === VerifiedRecord_Tags.EmergencyLapse;
     }
   }
 
@@ -4489,6 +5336,8 @@ export const VerifiedRecord = (() => {
     instanceOf,
     TransactionProposal: TransactionProposal_,
     GovernanceProposal: GovernanceProposal_,
+    EmergencyDeclaration: EmergencyDeclaration_,
+    EmergencyLapse: EmergencyLapse_,
     EquivocationRecord: EquivocationRecord_,
   });
 })();
@@ -4496,6 +5345,8 @@ export type VerifiedRecord = InstanceType<
   (typeof VerifiedRecord)[
     | 'TransactionProposal'
     | 'GovernanceProposal'
+    | 'EmergencyDeclaration'
+    | 'EmergencyLapse'
     | 'EquivocationRecord']
 >;
 
@@ -4530,8 +5381,26 @@ const FfiConverterTypeVerifiedRecord = (() => {
             scope: FfiConverterOptionalString.read(from),
             emergencyExpiresAt: FfiConverterOptionalInt64.read(from),
             createdAt: FfiConverterInt64.read(from),
+            amendsCharterHash: FfiConverterOptionalString.read(from),
+            newCharterBody: FfiConverterOptionalBytes.read(from),
           });
         case 3:
+          return new VerifiedRecord.EmergencyDeclaration({
+            id: FfiConverterString.read(from),
+            communityId: FfiConverterString.read(from),
+            author: FfiConverterString.read(from),
+            reason: FfiConverterString.read(from),
+            scope: FfiConverterString.read(from),
+            durationSecs: FfiConverterInt64.read(from),
+            createdAt: FfiConverterInt64.read(from),
+          });
+        case 4:
+          return new VerifiedRecord.EmergencyLapse({
+            id: FfiConverterString.read(from),
+            declarationId: FfiConverterString.read(from),
+            author: FfiConverterString.read(from),
+          });
+        case 5:
           return new VerifiedRecord.EquivocationRecord({
             id: FfiConverterString.read(from),
             subject: FfiConverterString.read(from),
@@ -4573,10 +5442,32 @@ const FfiConverterTypeVerifiedRecord = (() => {
           FfiConverterOptionalString.write(inner.scope, into);
           FfiConverterOptionalInt64.write(inner.emergencyExpiresAt, into);
           FfiConverterInt64.write(inner.createdAt, into);
+          FfiConverterOptionalString.write(inner.amendsCharterHash, into);
+          FfiConverterOptionalBytes.write(inner.newCharterBody, into);
+          return;
+        }
+        case VerifiedRecord_Tags.EmergencyDeclaration: {
+          ordinalConverter.write(3, into);
+          const inner = value.inner;
+          FfiConverterString.write(inner.id, into);
+          FfiConverterString.write(inner.communityId, into);
+          FfiConverterString.write(inner.author, into);
+          FfiConverterString.write(inner.reason, into);
+          FfiConverterString.write(inner.scope, into);
+          FfiConverterInt64.write(inner.durationSecs, into);
+          FfiConverterInt64.write(inner.createdAt, into);
+          return;
+        }
+        case VerifiedRecord_Tags.EmergencyLapse: {
+          ordinalConverter.write(4, into);
+          const inner = value.inner;
+          FfiConverterString.write(inner.id, into);
+          FfiConverterString.write(inner.declarationId, into);
+          FfiConverterString.write(inner.author, into);
           return;
         }
         case VerifiedRecord_Tags.EquivocationRecord: {
-          ordinalConverter.write(3, into);
+          ordinalConverter.write(5, into);
           const inner = value.inner;
           FfiConverterString.write(inner.id, into);
           FfiConverterString.write(inner.subject, into);
@@ -4625,11 +5516,37 @@ const FfiConverterTypeVerifiedRecord = (() => {
             inner.emergencyExpiresAt,
           );
           size += FfiConverterInt64.allocationSize(inner.createdAt);
+          size += FfiConverterOptionalString.allocationSize(
+            inner.amendsCharterHash,
+          );
+          size += FfiConverterOptionalBytes.allocationSize(
+            inner.newCharterBody,
+          );
+          return size;
+        }
+        case VerifiedRecord_Tags.EmergencyDeclaration: {
+          const inner = value.inner;
+          let size = ordinalConverter.allocationSize(3);
+          size += FfiConverterString.allocationSize(inner.id);
+          size += FfiConverterString.allocationSize(inner.communityId);
+          size += FfiConverterString.allocationSize(inner.author);
+          size += FfiConverterString.allocationSize(inner.reason);
+          size += FfiConverterString.allocationSize(inner.scope);
+          size += FfiConverterInt64.allocationSize(inner.durationSecs);
+          size += FfiConverterInt64.allocationSize(inner.createdAt);
+          return size;
+        }
+        case VerifiedRecord_Tags.EmergencyLapse: {
+          const inner = value.inner;
+          let size = ordinalConverter.allocationSize(4);
+          size += FfiConverterString.allocationSize(inner.id);
+          size += FfiConverterString.allocationSize(inner.declarationId);
+          size += FfiConverterString.allocationSize(inner.author);
           return size;
         }
         case VerifiedRecord_Tags.EquivocationRecord: {
           const inner = value.inner;
-          let size = ordinalConverter.allocationSize(3);
+          let size = ordinalConverter.allocationSize(5);
           size += FfiConverterString.allocationSize(inner.id);
           size += FfiConverterString.allocationSize(inner.subject);
           size += FfiConverterString.allocationSize(inner.basis);
@@ -5622,6 +6539,14 @@ const FfiConverterSequenceTypeBundleEntryInfo = new FfiConverterArray(
   FfiConverterTypeBundleEntryInfo,
 );
 
+// FfiConverter for Array<string>
+const FfiConverterSequenceString = new FfiConverterArray(FfiConverterString);
+
+// FfiConverter for Array<CharterChange>
+const FfiConverterSequenceTypeCharterChange = new FfiConverterArray(
+  FfiConverterTypeCharterChange,
+);
+
 // FfiConverter for string | undefined
 const FfiConverterOptionalString = new FfiConverterOptional(FfiConverterString);
 
@@ -5640,6 +6565,11 @@ const FfiConverterMapStringString = new FfiConverterMap(
 // FfiConverter for Array<number>
 const FfiConverterSequenceUInt32 = new FfiConverterArray(FfiConverterUInt32);
 
+// FfiConverter for ArrayBuffer | undefined
+const FfiConverterOptionalBytes = new FfiConverterOptional(
+  FfiConverterArrayBuffer,
+);
+
 // FfiConverter for Array<EquivocationEvidence>
 const FfiConverterSequenceTypeEquivocationEvidence = new FfiConverterArray(
   FfiConverterTypeEquivocationEvidence,
@@ -5650,18 +6580,10 @@ const FfiConverterSequenceBytes = new FfiConverterArray(
   FfiConverterArrayBuffer,
 );
 
-// FfiConverter for ArrayBuffer | undefined
-const FfiConverterOptionalBytes = new FfiConverterOptional(
-  FfiConverterArrayBuffer,
-);
-
 // FfiConverter for Array<ReceiptOutcome>
 const FfiConverterSequenceTypeReceiptOutcome = new FfiConverterArray(
   FfiConverterTypeReceiptOutcome,
 );
-
-// FfiConverter for Array<string>
-const FfiConverterSequenceString = new FfiConverterArray(FfiConverterString);
 
 /**
  * This should be called before anything else.
@@ -5723,6 +6645,14 @@ function uniffiEnsureInitialized() {
   ) {
     throw new UniffiInternalError.ApiChecksumMismatch(
       'uniffi_rrn_mobile_ffi_checksum_func_certificate_request_sign',
+    );
+  }
+  if (
+    nativeModule().ubrn_uniffi_rrn_mobile_ffi_checksum_func_charter_amendment_open() !==
+    43399
+  ) {
+    throw new UniffiInternalError.ApiChecksumMismatch(
+      'uniffi_rrn_mobile_ffi_checksum_func_charter_amendment_open',
     );
   }
   if (
@@ -6162,10 +7092,15 @@ function uniffiEnsureInitialized() {
 export default Object.freeze({
   initialize: uniffiEnsureInitialized,
   converters: {
+    FfiConverterTypeAmendmentError,
     FfiConverterTypeBundleEntryInfo,
     FfiConverterTypeBundleInfo,
     FfiConverterTypeCertError,
     FfiConverterTypeCertificateInfo,
+    FfiConverterTypeCharterAmendment,
+    FfiConverterTypeCharterChange,
+    FfiConverterTypeCharterEffect,
+    FfiConverterTypeCharterValue,
     FfiConverterTypeCryptoError,
     FfiConverterTypeDisputeStatement,
     FfiConverterTypeDtnError,

@@ -218,9 +218,19 @@ export type VerifiedEquivocationFields = Omit<
   'evidence'
 > & {readonly evidence: readonly VerifiedEvidenceFields[]};
 
+export type VerifiedDeclarationFields = WithNumbers<
+  InstanceType<(typeof GeneratedVerifiedRecord)['EmergencyDeclaration']>['inner']
+>;
+
+export type VerifiedEndingFields = WithNumbers<
+  InstanceType<(typeof GeneratedVerifiedRecord)['EmergencyLapse']>['inner']
+>;
+
 export type VerifiedRecord =
   | {tag: 'TransactionProposal'; inner: VerifiedTransactionFields}
   | {tag: 'GovernanceProposal'; inner: VerifiedGovernanceFields}
+  | {tag: 'EmergencyDeclaration'; inner: VerifiedDeclarationFields}
+  | {tag: 'EmergencyLapse'; inner: VerifiedEndingFields}
   | {tag: 'EquivocationRecord'; inner: VerifiedEquivocationFields};
 
 export type RecordErrorName = `${RecordError_Tags}`;

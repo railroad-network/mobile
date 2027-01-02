@@ -253,6 +253,11 @@ interface NativeModuleInterface {
     requestedAt: bigint,
     uniffi_out_err: UniffiRustCallStatus,
   ): Uint8Array;
+  ubrn_uniffi_rrn_mobile_ffi_fn_func_charter_amendment_open(
+    proposalBody: Uint8Array,
+    replacedCharterBody: Uint8Array,
+    uniffi_out_err: UniffiRustCallStatus,
+  ): Uint8Array;
   ubrn_uniffi_rrn_mobile_ffi_fn_func_dispute_statement_open(
     body: Uint8Array,
     signer: Uint8Array,
@@ -519,6 +524,7 @@ interface NativeModuleInterface {
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_canonical_bytes(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_certificate_parse(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_certificate_request_sign(): number;
+  ubrn_uniffi_rrn_mobile_ffi_checksum_func_charter_amendment_open(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_dispute_statement_open(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_is_valid_address(): number;
   ubrn_uniffi_rrn_mobile_ffi_checksum_func_max_recovery_responses(): number;
