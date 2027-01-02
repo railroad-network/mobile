@@ -520,3 +520,32 @@ test.each([
   const r = await renderHome();
   expect(hasText(r, NOTICE)).toBe(false);
 });
+
+const row = (id: string, over: Partial<Transaction>): Transaction => ({
+  ...txns()[0],
+  id,
+  state: 'pending',
+  expiresAt: Math.floor(Date.now() / 1000) + 3600,
+  ...over,
+});
+
+test('what is waiting to go out and come in is shown beside the balance', async () => {
+  mockActivity.data = [
+    row('sent', {direction: 'out', amountCenti: -1000}),
+    row('owed', {direction: 'in', amountCenti: -300, state: 'confirmed'}),
+    row('asked', {direction: 'in', amountCenti: -5000}),
+    row('lapsed', {direction: 'out', amountCenti: -7000, expiresAt: 1}),
+    row('coming', {direction: 'in', amountCenti: 500}),
+    row('done', {direction: 'out', amountCenti: -9000, state: 'settled'}),
+  ];
+  const r = await renderHome();
+  expect(hasText(r, 'Waiting to go out: 13.00')).toBe(true);
+  expect(hasText(r, 'Waiting to come in: 5.00')).toBe(true);
+  expect(hasText(r, 'Balance after what’s waiting to go out: 11.00')).toBe(true);
+});
+
+test('with nothing waiting, only the balance is shown', async () => {
+  mockActivity.data = [row('done', {state: 'settled'})];
+  const r = await renderHome();
+  expect(hasText(r, 'Waiting to')).toBe(false);
+});
