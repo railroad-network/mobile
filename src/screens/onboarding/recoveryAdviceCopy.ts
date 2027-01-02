@@ -2,7 +2,7 @@ export const recoveryAdviceCopy = {
   question: 'Could somebody else open your old phone or laptop?',
   stolen:
     'If it was stolen, or lost and somebody may have found it, ask whoever runs your station to unpair it now, before anything else.',
-  countsAsYes: 'Yes, if they may know or guess your passphrase, or the app was open when it was taken.',
+  countsAsYes: 'Yes, if they may know or guess your passphrase, or the app or wallet was open when it was taken.',
   more: 'What else counts as yes?',
   alsoCounts:
     'It is also yes if “Sync while the app is closed” was on and they could get past its lock or break into it.',

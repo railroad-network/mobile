@@ -32,7 +32,8 @@ export function MoreBelowScrollView({style, children, ...rest}: Props) {
         scrollEventThrottle={32}
         onLayout={e => update({viewport: e.nativeEvent.layout.height})}
         onContentSizeChange={(_, height) => update({content: height})}
-        onScroll={e => update({offset: e.nativeEvent.contentOffset.y})}>
+        // iOS reports a negative offset while pulling past the top.
+        onScroll={e => update({offset: Math.max(0, e.nativeEvent.contentOffset.y)})}>
         {children}
       </ScrollView>
       {more && (

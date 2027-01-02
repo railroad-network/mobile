@@ -46,6 +46,7 @@ import type {OnboardingScreenProps} from '../../navigation/types';
 import {useOnboarding} from './OnboardingContext';
 import {OnboardingScaffold} from './OnboardingScaffold';
 import {OtherDeviceAdvice, OtherDeviceQuestion} from './OtherDevice';
+import {recoveryAdviceCopy} from './recoveryAdviceCopy';
 
 const CREATE_STEPS = [
   'Generating your keypair',
@@ -314,11 +315,16 @@ export function GenerateWallet({
         {otherDevice === 'somebody' ? (
           <OtherDeviceAdvice onBack={() => setOtherDevice('asking')} />
         ) : (
-          <OtherDeviceQuestion
-            onAnswer={answer =>
-              answer === 'nobody' ? replaceAnyway() : setOtherDevice('somebody')
-            }
-          />
+          <View style={{gap: theme.spacing.md}}>
+            <Text variant="body" color={theme.colors.textSecondary}>
+              {recoveryAdviceCopy.stolen}
+            </Text>
+            <OtherDeviceQuestion
+              onAnswer={answer =>
+                answer === 'nobody' ? replaceAnyway() : setOtherDevice('somebody')
+              }
+            />
+          </View>
         )}
       </OnboardingScaffold>
     );

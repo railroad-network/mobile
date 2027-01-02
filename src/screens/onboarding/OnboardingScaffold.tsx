@@ -67,7 +67,8 @@ export function OnboardingScaffold({
         </View>
       )}
       <MoreBelowScrollView
-        style={styles.fill}
+        // A footer keeps clear of the system buttons itself.
+        style={[styles.fill, footer === undefined && {paddingBottom: insets.bottom}]}
         contentContainerStyle={[
           styles.content,
           center && styles.centered,

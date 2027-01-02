@@ -41,7 +41,8 @@ export function RecoverChoice({
     replacing || answer === 'nobody' ? 'ways' : answer === undefined ? 'question' : 'advice';
 
   return (
-    <OnboardingScaffold onBack={() => navigation.goBack()}>
+    // Each step starts at its top: what matters most is said first.
+    <OnboardingScaffold key={shown} onBack={() => navigation.goBack()}>
       {shown === 'question' && <OtherDeviceQuestion onAnswer={setAnswer} />}
       {shown === 'advice' && <OtherDeviceAdvice onBack={() => setAnswer(undefined)} />}
 
