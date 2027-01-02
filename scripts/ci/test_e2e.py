@@ -34,6 +34,9 @@ class Screens(unittest.TestCase):
         screen = '<hierarchy><node text="Send" bounds="[0,0][10,10]" /><node text="Send" bounds="[0,90][10,100]" /></hierarchy>'
         node = core_path.find(core_path.nodes_of(screen), "Send", lowest=True)
         self.assertEqual(core_path.centre(node), (5, 95))
+        screen = '<hierarchy><node content-desc="Send" bounds="[0,0][10,10]" /><node text="Send" bounds="[0,90][10,100]" /></hierarchy>'
+        node = core_path.find(core_path.nodes_of(screen), "Send", lowest=True)
+        self.assertEqual(core_path.centre(node), (5, 95))
 
     def test_the_standing_row_is_found_before_and_after_its_score(self):
         for title in ("Your reputation", "newcomer · 0.00"):

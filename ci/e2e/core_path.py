@@ -92,12 +92,16 @@ def matches(value, label, prefix):
 
 
 def find(nodes, label, prefix=False, lowest=False):
-    for attribute in ("content-desc", "text", "resource-id"):
-        found = [node for node in nodes if matches(node.get(attribute) or "", label, prefix)]
-        if found:
-            # A tab's name is often also a button or a heading higher up.
-            return max(found, key=lambda node: centre(node)[1]) if lowest else found[0]
-    return None
+    found = [
+        node
+        for attribute in ("content-desc", "text", "resource-id")
+        for node in nodes
+        if matches(node.get(attribute) or "", label, prefix)
+    ]
+    if not found:
+        return None
+    # A tab's name is often also a button or a heading higher up.
+    return max(found, key=lambda node: centre(node)[1]) if lowest else found[0]
 
 
 def centre(node):

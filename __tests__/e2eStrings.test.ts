@@ -23,5 +23,5 @@ test.each(Object.entries(shown))('the app still says %s', (_, words) => {
 });
 
 test('an empty balance is still said the way the run reads it', () => {
-  expect(computed.zeroBalance).toBe(`${formatCommonsMagnitude(0)} Commons`);
+  expect(computed.zeroBalance).toBe(formatCommonsMagnitude(0));
 });

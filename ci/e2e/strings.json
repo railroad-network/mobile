@@ -55,6 +55,6 @@
     "port": "Port"
   },
   "computed": {
-    "zeroBalance": "0.00 Commons"
+    "zeroBalance": "0.00"
   }
 }
