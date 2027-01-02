@@ -320,3 +320,21 @@ test('a grievance being written is there when the payment is opened again', asyn
   const again = await renderDetail();
   expect(wrong(again).props.value).toBe('never came');
 });
+
+test('a cancelled grievance is not kept', async () => {
+  const first = await openDispute();
+  const field = first.root.find(
+    n => n.props.accessibilityLabel === 'What’s wrong?' && n.props.onChangeText !== undefined,
+  );
+  await act(async () => field.props.onChangeText('never came'));
+  await press(button(first, 'Cancel'));
+  act(() => first.unmount());
+
+  const again = await renderDetail();
+  expect(again.root.findAll(n => n.props.accessibilityLabel === 'What’s wrong?')).toHaveLength(0);
+  await press(button(again, 'Raise a dispute'));
+  expect(
+    again.root.find(n => n.props.accessibilityLabel === 'What’s wrong?' && n.props.onChangeText !== undefined)
+      .props.value,
+  ).toBe('');
+});

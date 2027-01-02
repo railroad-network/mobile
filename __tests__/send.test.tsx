@@ -490,3 +490,63 @@ test('a payment handed to the station is not kept, and comes back if it did not 
   const after = await renderSend();
   expect(field(after, 'Pay to').props.value).toBe('rrn1receiver');
 });
+
+const unknownOutcome = {
+  ok: false,
+  failure: appFailure('unknown', 'locked'),
+  unanswered: {stationAddress: 'rrn1station', id: 'tx1'},
+};
+
+async function reopenAtReview() {
+  const r = await renderSend();
+  await press(button(r, 'Continue'));
+  await press(button(r, 'Review payment'));
+  return r;
+}
+
+test('a payment that may have gone through comes back as one to check, not to send', async () => {
+  mockSendProposal.mockResolvedValue(unknownOutcome);
+  const first = await renderSend();
+  await toReview(first);
+  await press(button(first, 'Sign & propose'));
+  act(() => first.unmount());
+
+  const again = await reopenAtReview();
+  expect(button(again, 'Check again')).toBeDefined();
+});
+
+test('a screen opened while the payment was on its way shows what became of it', async () => {
+  let answer!: (result: unknown) => void;
+  mockSendProposal.mockReturnValue(new Promise(resolve => (answer = resolve)));
+  const first = await renderSend();
+  await toReview(first);
+  await press(button(first, 'Sign & propose'));
+  act(() => first.unmount());
+
+  const during = await renderSend();
+  await act(async () => answer(unknownOutcome));
+  expect(field(during, 'Pay to').props.value).toBe('rrn1receiver');
+  await press(button(during, 'Continue'));
+  await press(button(during, 'Review payment'));
+  expect(button(during, 'Check again')).toBeDefined();
+});
+
+jest.mock('../src/components/QRScanner', () => {
+  const {Pressable} = require('react-native');
+  return {
+    QRScanner: ({onScan}: {onScan: (value: string) => void}) => (
+      <Pressable accessibilityLabel="scan" onPress={() => onScan('rrnshard1:not-an-address')} />
+    ),
+  };
+});
+
+test('a scanned code that is no address is not kept', async () => {
+  mockIsValid.mockReturnValue(false);
+  const first = await renderSend();
+  await press(button(first, 'Scan a QR code'));
+  await press(first.root.findAll(n => n.props.accessibilityLabel === 'scan')[0]);
+  act(() => first.unmount());
+
+  const again = await renderSend();
+  expect(field(again, 'Pay to').props.value).toBe('');
+});

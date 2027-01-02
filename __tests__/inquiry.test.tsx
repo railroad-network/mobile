@@ -808,3 +808,15 @@ test('a reply handed to the station is not kept while it is on its way', async (
   const again = await render();
   expect(input(again, 'Message').props.value).toBe('');
 });
+
+test('an offer kept from before the price was fixed is not sent', async () => {
+  const first = await render();
+  await type(input(first, 'Message'), 'Saturday?');
+  await type(input(first, 'Counter-offer (optional)'), '5');
+  act(() => first.unmount());
+
+  mockThread.data = thread({negotiable: false});
+  const again = await render();
+  await press(button(again, 'Send'));
+  expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({counterOfferCenti: null}));
+});

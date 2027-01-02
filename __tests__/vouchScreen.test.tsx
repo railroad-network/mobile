@@ -385,3 +385,36 @@ test('a statement being written is there when the screen is opened again', async
   await press(button(again, 'Continue'));
   expect(field(again, 'Your statement').props.value).toBe('Known for years');
 });
+
+test('a statement written about one person does not follow to the next', async () => {
+  const r = await renderVouch();
+  await type(field(r, 'Vouch for'), 'rrn1maria');
+  await press(button(r, 'Continue'));
+  await type(field(r, 'Your statement'), 'My neighbour for ten years');
+  act(() => r.unmount());
+
+  const again = await renderVouch();
+  await type(field(again, 'Vouch for'), 'rrn1tom');
+  await press(button(again, 'Continue'));
+  expect(field(again, 'Your statement').props.value).toBe('');
+});
+
+jest.mock('../src/components/QRScanner', () => {
+  const {Pressable} = require('react-native');
+  return {
+    QRScanner: ({onScan}: {onScan: (value: string) => void}) => (
+      <Pressable accessibilityLabel="scan" onPress={() => onScan('rrnshard1:not-an-address')} />
+    ),
+  };
+});
+
+test('a scanned code that is no address is not kept', async () => {
+  mockIsValid.mockReturnValue(false);
+  const first = await renderVouch();
+  await press(button(first, 'Scan their QR code'));
+  await press(first.root.findAll(n => n.props.accessibilityLabel === 'scan')[0]);
+  act(() => first.unmount());
+
+  const again = await renderVouch();
+  expect(field(again, 'Vouch for').props.value).toBe('');
+});

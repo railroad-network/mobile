@@ -359,3 +359,31 @@ test('a first message being written is there when the listing is opened again', 
   const again = await renderDetail();
   expect(message(again).props.value).toBe('Is Saturday free?');
 });
+
+test('a cancelled inquiry is not kept', async () => {
+  const first = await renderDetail();
+  await press(button(first, 'Inquire'));
+  const message = (r: Renderer) =>
+    r.root.find(n => n.props.accessibilityLabel === 'Your message' && n.props.onChangeText !== undefined);
+  await act(async () => message(first).props.onChangeText('Is Saturday free?'));
+  await press(button(first, 'Cancel'));
+  act(() => first.unmount());
+
+  const again = await renderDetail();
+  expect(findButton(again, 'Send inquiry')).toBeUndefined();
+});
+
+test('an offer kept from before the price was fixed is not sent', async () => {
+  const first = await renderDetail();
+  await press(button(first, 'Inquire'));
+  const offer = first.root.find(
+    n => n.props.accessibilityLabel === 'Your offer (optional)' && n.props.onChangeText !== undefined,
+  );
+  await act(async () => offer.props.onChangeText('5'));
+  act(() => first.unmount());
+
+  detail.data = listing({pricing_model: 'fixed', negotiable: false});
+  const again = await renderDetail();
+  await press(button(again, 'Send inquiry'));
+  expect(mockOpenInquiry).toHaveBeenCalledWith({listingId: 'abc123', message: '', offerCenti: null});
+});
