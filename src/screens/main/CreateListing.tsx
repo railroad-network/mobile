@@ -174,10 +174,9 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
   const original = detail.data;
 
   const [kept, keep, sendDraft] = useDraft('listing', INITIAL);
-  const [form, setForm] = useState<FormState>(editing ? INITIAL : kept);
-  useEffect(() => {
-    if (!editing && form !== INITIAL) keep(form);
-  }, [editing, form, keep]);
+  const [edited, setEdited] = useState<FormState>(INITIAL);
+  const form = editing ? edited : kept;
+  const setForm = editing ? setEdited : keep;
   const [seeded, setSeeded] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [error, setError] = useState<string | undefined>();
@@ -190,7 +189,7 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
   // owns the form state; a background refetch must not stomp their edits.
   useEffect(() => {
     if (editing && !seeded && original !== undefined) {
-      setForm(formStateFromDetail(original));
+      setEdited(formStateFromDetail(original));
       setSeeded(true);
     }
   }, [editing, seeded, original]);

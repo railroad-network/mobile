@@ -95,6 +95,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
     }
     if (scanned.address !== subject) {
       setNickname('');
+      setStatement('');
     }
     setSubject(scanned.address);
     setOfferedName(cleanMemberText(scanned.nickname ?? ''));
@@ -153,7 +154,10 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
             <QRScanner
               onScan={value => {
                 setScanning(false);
-                setSubjectInput(value.trim());
+                // Only an address is kept: a scan may be of anything.
+                if (parseAddressQr(value) !== null) {
+                  setSubjectInput(value.trim());
+                }
                 acceptSubject(value);
               }}
               style={styles.scanner}

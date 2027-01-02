@@ -708,7 +708,9 @@ function Composer({
   const send = useSendInquiryMessage();
   const close = useCloseInquiry();
   const [typed, setTyped, sendDraft] = useDraft(`inquiry ${thread.inquiry_id}`, NOTHING_TYPED);
-  const {body, offerText} = typed;
+  const {body} = typed;
+  // An offer kept from before the price was fixed is neither shown nor sent.
+  const offerText = thread.negotiable ? typed.offerText : '';
   const setBody = (next: string) => setTyped(was => ({...was, body: next}));
   const setOfferText = (next: string) => setTyped(was => ({...was, offerText: next}));
   const [busy, setBusy] = useState(false);

@@ -220,10 +220,13 @@ function InquireAction({
 }) {
   const openInquiry = useOpenInquiry();
   const [typed, setTyped, sendDraft] = useDraft(`inquire ${listing.listing_id}`, NOTHING_TYPED);
-  const {message, offerText} = typed;
+  const {message} = typed;
+  const offersInvited = listing.pricing_model === 'negotiable' || listing.negotiable;
+  // An offer kept from before the price was fixed is neither shown nor sent.
+  const offerText = offersInvited ? typed.offerText : '';
   const setMessage = (next: string) => setTyped(was => ({...was, message: next}));
   const setOfferText = (next: string) => setTyped(was => ({...was, offerText: next}));
-  const [composing, setComposing] = useState(message !== '' || offerText !== '');
+  const [composing, setComposing] = useState(message !== '' || typed.offerText !== '');
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<Failure | undefined>();
 
@@ -291,9 +294,9 @@ function InquireAction({
         value={offerText}
         onChangeText={setOfferText}
         keyboardType="numbers-and-punctuation"
-        editable={!sending && (listing.pricing_model === 'negotiable' || listing.negotiable)}
+        editable={!sending && offersInvited}
         hint={
-          listing.pricing_model === 'negotiable' || listing.negotiable
+          offersInvited
             ? 'In Commons — leave blank to accept the listed price'
             : 'This listing’s price is fixed, so offers aren’t invited'
         }
@@ -309,7 +312,10 @@ function InquireAction({
       <Button
         fullWidth
         variant="secondary"
-        onPress={() => setComposing(false)}
+        onPress={() => {
+          setComposing(false);
+          setTyped(NOTHING_TYPED);
+        }}
         disabled={sending}>
         Cancel
       </Button>

@@ -272,6 +272,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
                     size="md"
                     onPress={() => {
                       setDisputing(false);
+                      setReason('');
                       setDisputeFailure(null);
                     }}>
                     Cancel

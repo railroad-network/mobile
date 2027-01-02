@@ -27,6 +27,7 @@ import type {VerifiedProposal} from '../src/wallet/verifiedRecord';
 import {recoveryAdviceCopy} from '../src/screens/onboarding/recoveryAdviceCopy';
 import {loadHeldShards, saveHeldShard} from '../src/wallet/heldShards';
 import {saveRecoveryConfig} from '../src/wallet/recoveryConfig';
+import {clearDrafts} from '../src/ledger/drafts';
 import {saveProfile} from '../src/wallet/profile';
 import {createWallet, loadWallet, saveWalletToBytes, Wallet} from '../src/wallet/Wallet';
 
@@ -134,6 +135,7 @@ let app: Renderer;
 let appStateListeners: ((state: AppStateStatus) => void)[];
 
 beforeEach(() => {
+  clearDrafts();
   jest.useFakeTimers();
   Object.defineProperty(Platform, 'OS', {value: 'android', configurable: true});
   phone.reset();
@@ -470,7 +472,8 @@ describe('what the replaced wallet had not heard back about', () => {
     await press('Continue');
     await type('Amount', '5');
     await press('Review payment');
-    await press('Sign & propose');
+    // A payment left in doubt comes back after a lock as one to check.
+    await press(offered('Check again') ? 'Check again' : 'Sign & propose');
   }
 
   /** Leaves the app, loses the screen lock, and restores from the lock screen. */

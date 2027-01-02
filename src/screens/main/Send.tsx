@@ -60,7 +60,14 @@ const MEMO_MAX = 200;
 
 type Step = 'recipient' | 'amount' | 'review' | 'success';
 
-const NOTHING_TYPED = {recipient: '', amount: '', memo: ''};
+const NOTHING_TYPED = {
+  recipient: '',
+  amount: '',
+  memo: '',
+  // A payment that failed, or may have gone through, must be checked rather than
+  // sent afresh after a lock.
+  failure: null as SendFailure | null,
+};
 
 interface SendFailure {
   failure: Failure;
@@ -85,16 +92,16 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
 
   const [step, setStep] = useState<Step>('recipient');
   const [typed, setTyped, sendDraft] = useDraft('send', NOTHING_TYPED);
-  const {recipient, amount, memo} = typed;
+  const {recipient, amount, memo, failure} = typed;
   const setRecipient = (next: string) => setTyped(was => ({...was, recipient: next}));
   const setAmount = (next: string) => setTyped(was => ({...was, amount: next}));
   const setMemo = (next: string) => setTyped(was => ({...was, memo: next}));
+  const setFailure = (next: SendFailure | null) => setTyped(was => ({...was, failure: next}));
   const [scanning, setScanning] = useState(false);
   const [recipientError, setRecipientError] = useState<string | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
 
   // Submit step.
-  const [failure, setFailure] = useState<SendFailure | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Result of a completed send, for the success screen.
@@ -134,7 +141,6 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
     setScanning(false);
     setRecipientError(null);
     setAmountError(null);
-    setFailure(null);
     setSentId('');
     setSentOnRepeat(false);
   }
@@ -186,7 +192,13 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
     setFailure(null);
     // The wallet is already unlocked for the session (the lock screen handled
     // that), so signing and sending happen with no further prompt.
-    const result = await sendDraft(() => sendProposal(addr, amountCenti, memo, checking));
+    const result = await sendDraft(
+      () => sendProposal(addr, amountCenti, memo, checking),
+      (was, refused) =>
+        refused.ok
+          ? was
+          : {...was, failure: {failure: refused.failure, payment, waitingOn: refused.unanswered}},
+    );
     setBusy(false);
     if (result.ok) {
       setSentId(result.id);
@@ -220,8 +232,13 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
           <View style={{gap: theme.spacing.md}}>
             <QRScanner
               onScan={value => {
-                setRecipient(value.trim());
                 setScanning(false);
+                // Only an address is kept: a scan may be of anything.
+                if (parseAddressQr(value) === null) {
+                  setRecipientError('That doesn’t look like a valid rrn1… address.');
+                  return;
+                }
+                setRecipient(value.trim());
                 setRecipientError(null);
               }}
               style={styles.scanner}
