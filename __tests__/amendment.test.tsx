@@ -1,0 +1,322 @@
+/**
+ * @format
+ *
+ * `cross_platform_governance_records.json` is the station's: amendments with what
+ * `charter_amendment_open` makes of each. The binding is stood in for by those
+ * answers; what is tested is what the member is shown, and when they may sign.
+ */
+import React from 'react';
+import ReactTestRenderer, {act} from 'react-test-renderer';
+import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+
+import {AmendmentOpenError, registerRrnCryptoFfi, type RrnCryptoFfi} from '../src/crypto/ffi';
+import {bytesToHex, hexToBytes} from '../src/crypto/hex';
+import {GovProposalDetail} from '../src/screens/main/GovProposalDetail';
+import {ThemeProvider} from '../src/theme';
+import fixture from './fixtures/cross_platform_governance_records.json';
+
+/** The hash a proposal's new charter names as the one it replaces. */
+const previousHash = (proposalHex: string) =>
+  proposalHex.split('6d70726576696f75735f686173685820')[1]?.slice(0, 64) ?? '00'.repeat(32);
+
+const numbers = (value: any): any => {
+  const [tag, inner] = Object.entries(value)[0] as [string, any];
+  return {tag, value: tag === 'Count' ? Number(inner) : inner};
+};
+const effects = (effect: any): any => {
+  if (typeof effect === 'string') {
+    return {tag: effect};
+  }
+  const [tag, inner] = Object.entries(effect)[0] as [string, any];
+  return tag === 'InForce'
+    ? {tag, from: Number(inner.from), to: Number(inner.to)}
+    : {tag, inForce: Number(inner.in_force)};
+};
+const answerOf = (opened: any) => ({
+  canTakeEffect: opened.can_take_effect,
+  changes: opened.changes.map((c: any) => ({
+    field: c.field,
+    from: numbers(c.from),
+    to: numbers(c.to),
+    effect: effects(c.effect),
+  })),
+});
+
+const ID = 'aa'.repeat(32);
+const EARLIER = 'bb'.repeat(32);
+const NOW = Math.floor(Date.now() / 1000);
+
+/** What the station holds for the case under test. */
+const mockCase = {
+  proposalHex: '',
+  replacedHex: '',
+  /** The charter in force, as the station names it. */
+  inForce: '',
+  /** Where the replaced charter can be had from. */
+  from: 'founding' as 'founding' | 'amendment' | 'nowhere',
+  phase: 'voting' as 'voting' | 'deliberation',
+};
+
+const mockStation = {
+  stationAddress: 'rrn1station',
+  stationKey: {toBytes: () => new Uint8Array(32)},
+  async whoami() {
+    return {
+      community: 'commons',
+      bootstrap_in_grace: false,
+      established_members: 5,
+      grace_threshold: 3,
+    };
+  },
+  async governanceCharter() {
+    return {published: true, charter_hash: mockCase.inForce, founders: [], cosign_threshold: 3};
+  },
+  async reputation() {
+    return {band: 'Member'};
+  },
+  async pendingCharter() {
+    return {
+      exists: true,
+      published: true,
+      body_hex: mockCase.from === 'founding' ? mockCase.replacedHex : 'ff',
+      founders: [],
+      signed_founders: [],
+    };
+  },
+  async governanceProposals() {
+    return {
+      proposals:
+        mockCase.from === 'amendment'
+          ? [{proposal_id: EARLIER, new_charter_hash: previousHash(mockCase.proposalHex)}]
+          : [],
+    };
+  },
+  async governanceProposal() {
+    return {
+      proposal_id: ID,
+      author: 'rrn1qauthorabcdefghijklmnop',
+      title: 'the station’s title',
+      kind: 'charter_amendment',
+      created_at: NOW - 3600,
+      voting_ends_at: NOW + 3600,
+      implementation_at: NOW + 90000,
+      phase: mockCase.phase,
+      published: mockCase.phase === 'voting',
+      cosigner_count: mockCase.phase === 'voting' ? 3 : 1,
+      tally: {yes: 0, no: 0, abstain: 0, eligible_voters: 5, quorum_met: false, approval_met: false},
+      enacted: false,
+      body: '',
+      cosigners: [],
+    };
+  },
+  async signedRecord(id: string) {
+    return {kind: 'rrn.gov.proposal', body_hex: id, signer_hex: '', signature_hex: '', seq: 1};
+  },
+};
+
+jest.mock('../src/network/useStation', () => ({
+  ...jest.requireActual('../src/network/useStation'),
+  useStationClient: () => mockStation,
+  useActiveStation: () => ({station: {}}),
+}));
+jest.mock('../src/wallet/WalletSession', () => ({
+  useWalletSession: () => ({wallet: {address: 'rrn1self'}}),
+}));
+jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
+
+type Instance = ReactTestRenderer.ReactTestInstance;
+let renderer: ReactTestRenderer.ReactTestRenderer;
+let queries: QueryClient;
+
+beforeAll(() =>
+  registerRrnCryptoFfi({
+    // The id stands for the body in this stand-in station.
+    signedRecordOpen: (
+      _kind: string,
+      _body: Uint8Array,
+      _signer: Uint8Array,
+      _signature: Uint8Array,
+      expected: Uint8Array,
+    ) => {
+      const own = bytesToHex(expected) === ID;
+      return {
+        tag: 'GovernanceProposal',
+        inner: {
+          id: bytesToHex(expected),
+          author: 'rrn1qauthorabcdefghijklmnop',
+          title: 'Fix a spelling mistake',
+          body: 'Only the spelling.',
+          kind: 'charter_amendment',
+          createdAt: NOW - 3600,
+          amendsCharterHash: previousHash(mockCase.proposalHex),
+          newCharterBody: own ? undefined : hexToBytes(mockCase.replacedHex),
+        },
+      };
+    },
+    Hash: {
+      of: (data: Uint8Array) => ({
+        toHex: () =>
+          bytesToHex(data) === mockCase.replacedHex ? previousHash(mockCase.proposalHex) : 'other',
+      }),
+    },
+    charterAmendmentOpen: (proposal: Uint8Array, replaced: Uint8Array) => {
+      const found = fixture.amendments.find(
+        a =>
+          a.proposal_body_hex === mockCase.proposalHex &&
+          a.replaced_charter_body_hex === bytesToHex(replaced),
+      );
+      // The stand-in station serves the record's own bytes under the proposal's id.
+      if (bytesToHex(proposal) !== ID || found === undefined) {
+        throw new AmendmentOpenError('WrongCharter');
+      }
+      if (found.opened === null) {
+        throw new AmendmentOpenError(found.error as never);
+      }
+      return answerOf(found.opened);
+    },
+  } as unknown as RrnCryptoFfi),
+);
+
+function use(name: string, over: Partial<typeof mockCase> = {}): void {
+  const found = fixture.amendments.find(a => a.name === name)!;
+  Object.assign(mockCase, {
+    proposalHex: found.proposal_body_hex,
+    replacedHex: found.replaced_charter_body_hex,
+    inForce: previousHash(found.proposal_body_hex),
+    from: 'founding',
+    phase: 'voting',
+    ...over,
+  });
+}
+
+async function render(): Promise<void> {
+  queries = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  await act(async () => {
+    renderer = ReactTestRenderer.create(
+      <QueryClientProvider client={queries}>
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: {x: 0, y: 0, width: 390, height: 844},
+            insets: {top: 47, left: 0, right: 0, bottom: 34},
+          }}>
+          <ThemeProvider>
+            <GovProposalDetail
+              navigation={{goBack: jest.fn()} as any}
+              route={{params: {proposalId: ID}} as any}
+            />
+          </ThemeProvider>
+        </SafeAreaProvider>
+      </QueryClientProvider>,
+    );
+  });
+  for (let i = 0; i < 6; i++) {
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+  }
+}
+
+afterEach(async () => {
+  await act(async () => renderer.unmount());
+  queries.clear();
+});
+
+function textOf(node: Instance): string {
+  return node.children.map(c => (typeof c === 'string' ? c : textOf(c))).join('');
+}
+const texts = () =>
+  renderer.root.findAll(n => (n.type as unknown as string) === 'Text').map(textOf);
+/** Without the isolates the member-text guard puts around a member's words. */
+const plain = () => texts().map(t => t.replace(/[⁨⁩]/g, ''));
+const shows = (text: string) => plain().some(t => t.includes(text));
+const maySign = () => shows('Cast your vote') || shows('Co-sign this proposal');
+
+const CANNOT_SHOW = 'This app couldn’t work out what this changes, so you can’t sign it here.';
+
+test('the changes are listed in plain words, above the author’s', async () => {
+  use('quorum-and-approval-cut');
+  await render();
+
+  expect(shows('This changes the charter')).toBe(true);
+  expect(shows('Voters who must take part for a rule to pass: 30% → 1%')).toBe(true);
+  expect(shows('Yes votes needed to change the charter: 75% → 50%')).toBe(true);
+  expect(shows('Founding principles')).toBe(true);
+  expect(shows('Removed: “Mutual aid”')).toBe(true);
+  const order = plain();
+  expect(order.indexOf('This changes the charter')).toBeLessThan(
+    order.indexOf('Fix a spelling mistake'),
+  );
+  expect(maySign()).toBe(true);
+});
+
+test('co-signing comes back too', async () => {
+  use('quorum-and-approval-cut', {phase: 'deliberation'});
+  await render();
+  expect(shows('Co-sign this proposal')).toBe(true);
+});
+
+test.each([
+  ['principles-reordered', 'Founding principles: the same entries, in another order.'],
+  ['a-letter-that-looks-the-same', 'Added: “Mutual ⟨U+0430⟩id”'],
+  ['a-zero-width-space', 'Added: “Anyone may⟨U+200B⟩ leave”'],
+  [
+    'emergency-bars-below-the-floor',
+    'Yes votes an emergency measure needs: written 67% → 1%. No effect: it stays 67%.',
+  ],
+  [
+    'emergency-bars-below-the-floor',
+    'Voters who must sign to declare an emergency: written 67% → 1%. Fixed when the charter was founded, so this has no effect.',
+  ],
+])('%s says %s', async (name, line) => {
+  use(name);
+  await render();
+  expect(shows(line)).toBe(true);
+});
+
+test.each(['founders-changed', 'a-proposal-with-no-title', 'a-value-no-charter-may-hold'])(
+  '%s can never take effect, and is not signed',
+  async name => {
+    use(name);
+    await render();
+
+    expect(shows('This can never take effect.')).toBe(true);
+    expect(maySign()).toBe(false);
+  },
+);
+
+test.each(['nothing-to-list', 'replaced-charter-with-an-unknown-field'])(
+  '%s cannot be listed, and is not signed',
+  async name => {
+    use(name);
+    await render();
+
+    expect(shows(CANNOT_SHOW)).toBe(true);
+    expect(maySign()).toBe(false);
+  },
+);
+
+test('with no copy of the replaced charter nothing is signed', async () => {
+  use('quorum-and-approval-cut', {from: 'nowhere'});
+  await render();
+
+  expect(shows(CANNOT_SHOW)).toBe(true);
+  expect(maySign()).toBe(false);
+});
+
+test('a later charter comes from the amendment that put it in force', async () => {
+  use('quorum-and-approval-cut', {from: 'amendment'});
+  await render();
+
+  expect(shows('Voters who must take part for a rule to pass: 30% → 1%')).toBe(true);
+  expect(maySign()).toBe(true);
+});
+
+test('one that replaces a charter no longer in force is not signed', async () => {
+  use('quorum-and-approval-cut', {inForce: 'cd'.repeat(32)});
+  await render();
+
+  expect(shows('The charter has changed since this was written')).toBe(true);
+  expect(shows('Voters who must take part for a rule to pass: 30% → 1%')).toBe(true);
+  expect(maySign()).toBe(false);
+});
