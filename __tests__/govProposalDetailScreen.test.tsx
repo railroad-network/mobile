@@ -17,6 +17,7 @@ import {GovProposalDetail} from '../src/screens/main/GovProposalDetail';
 import type {StationProposalDetail} from '../src/network/StationClient';
 import {RecordUnverifiedError, type VerifiedGovProposal} from '../src/wallet/verifiedRecord';
 import {asWriteError} from '../src/ledger/useLedger';
+import {deadlineLabel} from '../src/ledger/format';
 import {StationClientError} from '../src/network/StationClient';
 
 const answered = (message: string, reason?: string) =>
@@ -497,4 +498,16 @@ test('with two voters one member co-signs', async () => {
   const r = await renderDetail();
   await press(pressableByLabel(r, 'Co-sign this proposal').onPress);
   expect(hasText(r, 'Once 1 member co-signs, voting opens.')).toBe(true);
+});
+
+test('a measure says when it ends, from the signed record', async () => {
+  const ends = now() + 3 * DAY;
+  mockProposal.data = detail({kind: 'emergency'});
+  mockVerified = {
+    data: verifiedGov({kind: 'emergency', emergencyExpiresAt: ends}),
+    isError: false,
+    error: null,
+  };
+  const r = await renderDetail();
+  expect(hasText(r, `If it passes, it lasts until ${deadlineLabel(ends)}.`)).toBe(true);
 });
