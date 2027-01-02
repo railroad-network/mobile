@@ -1,8 +1,5 @@
 /**
  * @format
- *
- * A new message about an inquiry, noticed by the sync that runs while the app is
- * closed.
  */
 import type {SecureStore} from '../src/crypto/SecureStore';
 import {utf8ToBytes} from '../src/crypto/utf8';
@@ -12,6 +9,7 @@ import {runBackgroundSync, type SubscribeClient} from '../src/network/background
 import type {StationInquiryThread, StationMyInquiryRow} from '../src/network/StationClient';
 import type {PairedStation} from '../src/network/pairedStation';
 import type {Wallet} from '../src/wallet/Wallet';
+import {markInquirySeen} from '../src/marketplace/inquiryNews';
 
 class MemStore implements SecureStore {
   readonly map = new Map<string, Uint8Array>();
@@ -100,7 +98,7 @@ function phone() {
     });
   };
   const alerts = () => shown.filter(c => c.id === 'inquiry-inq');
-  return {sync, alerts, withdrawn, read};
+  return {sync, alerts, withdrawn, read, store};
 }
 
 test('a message from the other side is announced once, by address and in no words of theirs', async () => {
@@ -148,4 +146,18 @@ test('a conversation that has closed takes its notification with it', async () =
   await sync(open);
   await sync({...open, row: {...open.row, state: 'closed'}});
   expect(withdrawn).toContain('inquiry-inq');
+});
+
+test('a thread opened while it was being read in the background stays seen', async () => {
+  const {sync, alerts, read, store} = phone();
+  const first = inquiry([], now() - 500);
+  await sync(first);
+  const next = inquiry([OTHER], now() - 10);
+  read.mockImplementationOnce(async () => {
+    const opened = inquiry([OTHER, OTHER], now() - 5).thread;
+    await markInquirySeen(opened, station.address, SELF, store);
+    return next.thread;
+  });
+  await sync(next);
+  expect(alerts()).toHaveLength(1);
 });
