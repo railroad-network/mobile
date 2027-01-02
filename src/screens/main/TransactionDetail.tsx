@@ -96,7 +96,12 @@ function asSigned(row: Transaction, payment: VerifiedProposal): Transaction {
     nonce: payment.nonce,
     oracleTier: payment.effectiveTier,
     timestamp: payment.proposedAt,
-    expiresAt: row.expiresAt === undefined ? undefined : payment.expiresAt,
+    // A certificate-backed payment runs to its certificate's deadline, which
+    // only the station knows.
+    expiresAt:
+      row.expiresAt === undefined || payment.certId !== undefined
+        ? row.expiresAt
+        : payment.expiresAt,
   };
 }
 

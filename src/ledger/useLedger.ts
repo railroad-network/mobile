@@ -425,18 +425,32 @@ function useSignedRecord<T>(
 ): UseQueryResult<T> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
-  return useQuery({
-    queryKey: [...ledgerKeys.root, 'signedRecord', client?.stationAddress ?? null, variant, idHex],
+  const station = client?.stationAddress ?? null;
+  // Asking again clears the error of a read that never had an answer, which
+  // would take the warning off the screen for as long as the retry runs.
+  const unanswered = useRef<{key: string; error: Error}>(undefined);
+  const query = useQuery({
+    queryKey: [...ledgerKeys.root, 'signedRecord', station, variant, idHex],
     enabled: client !== null && wallet !== null,
     queryFn: async (): Promise<T> =>
       open(await client!.signedRecord(idHex), idHex, client!.stationKey.toBytes()),
     // Only a record the core opened is cached, and its bytes are fixed by its id,
     // so it is never read twice. 'static' also keeps invalidation away from it.
-    staleTime: query => (query.state.data === undefined ? 0 : 'static'),
+    staleTime: ({state}) => (state.data === undefined ? 0 : 'static'),
     retry: (failures, error) => !isFinalRecordReadError(error) && failures < 3,
     refetchInterval: ({state}) =>
       state.error !== null && !isFinalRecordReadError(state.error) ? RECORD_RETRY_MS : false,
   });
+  const key = `${station}/${variant}/${idHex}`;
+  if (query.data !== undefined) {
+    unanswered.current = undefined;
+  } else if (query.error !== null) {
+    unanswered.current = {key, error: query.error};
+  }
+  const kept =
+    query.data === undefined && unanswered.current?.key === key ? unanswered.current.error : null;
+  const error = query.error ?? kept;
+  return {...query, error, isError: error !== null} as UseQueryResult<T>;
 }
 
 function isFinalRecordReadError(error: Error): boolean {
