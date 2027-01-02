@@ -111,10 +111,10 @@ def matches(value, label, prefix):
     return value == label or (prefix and value.startswith(label))
 
 
-def find(nodes, label, prefix=False, lowest=False):
+def find(nodes, label, prefix=False, lowest=False, spoken=False):
     found = [
         node
-        for attribute in ("content-desc", "text", "resource-id")
+        for attribute in (("content-desc",) if spoken else ("content-desc", "text", "resource-id"))
         for node in nodes
         if matches(node.get(attribute) or "", label, prefix)
     ]
@@ -170,13 +170,13 @@ class BackAndForth:
         swipe(nodes, self.forward)
 
 
-def bring_up(label, prefix=False, lowest=False, timeout=120):
+def bring_up(label, prefix=False, lowest=False, spoken=False, timeout=120):
     deadline = time.monotonic() + timeout
     looks, scroller = 0, BackAndForth()
     while time.monotonic() < deadline:
         nodes = nodes_of(read_screen())
         check_app()
-        node = find(nodes, label, prefix, lowest)
+        node = find(nodes, label, prefix, lowest, spoken)
         if node is not None:
             return node
         dialog = find(nodes, "android:id/aerr_close")
@@ -210,7 +210,9 @@ def type_into(label, text, erase=0):
     tap(label)
     if erase:
         adb("shell", "input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * erase, check=True)
-    adb("shell", "input", "text", text, check=True)
+    # A slow phone puts characters typed all at once in the wrong order.
+    for character in text:
+        adb("shell", "input", "text", character, check=True)
     close_the_keyboard()
 
 
@@ -422,7 +424,8 @@ def visit(pictures, tab, row, shows, name):
     for _ in range(4):
         swipe(nodes, forward=False)
     if row is not None:
-        tap(row if isinstance(row, re.Pattern) else TEXT[row], timeout=60)
+        # By its spoken label: a heading may have the same words, and come first.
+        tap(row if isinstance(row, re.Pattern) else TEXT[row], spoken=True, timeout=60)
     pictures.see(TEXT[shows], name, timeout=30)
 
 
@@ -501,7 +504,7 @@ def keep_evidence(out):
     (out / "logcat.txt").write_text(adb("shell", "logcat", "-d"))
     try:
         tap(TEXT["settingsTab"], lowest=True, timeout=10)
-        tap(TEXT["diagnostics"], timeout=20)
+        tap(TEXT["diagnostics"], spoken=True, timeout=20)
         (out / "diagnostics.xml").write_text(read_screen())
         (out / "diagnostics.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
     except Failed as unreachable:

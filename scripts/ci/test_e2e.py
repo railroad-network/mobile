@@ -54,6 +54,12 @@ class Screens(unittest.TestCase):
         screen = '<hierarchy><node content-desc="No" bounds="[63,2205][1017,2033]" /></hierarchy>'
         self.assertIsNone(core_path.find(core_path.nodes_of(screen), "No"))
 
+    def test_a_row_is_not_mistaken_for_the_heading_over_it(self):
+        screen = '<hierarchy><node text="Notifications" content-desc="" bounds="[0,0][100,40]" /></hierarchy>'
+        nodes = core_path.nodes_of(screen)
+        self.assertIsNone(core_path.find(nodes, "Notifications", spoken=True))
+        self.assertIsNotNone(core_path.find(nodes, "Notifications"))
+
     def test_a_dump_that_is_not_xml_holds_nothing(self):
         self.assertEqual(core_path.nodes_of("ERROR: could not get idle state."), [])
 
