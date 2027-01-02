@@ -53,13 +53,13 @@ Every audit report is published, and the threat model states plainly what is
   Channel replies are bound to the request they answer.
 
 A confirmation, juror verdict, escalation ballot, vote or co-sign is signed only
-over a record the phone has verified. The phone fetches the signed bytes, the
-Rust core recomputes the id and checks the author's signature, and the screen
-shows the decoded fields. Raising a dispute, responding to one and opening an
-escalation still commit to a transaction id whose meaning comes from the
-station's reply, and so does asking for a new jury on an equivocation case whose
-evidence the station keeps from the member (ADR-0044); for those four, a member
-trusts their station operator at signing time. Each side's words in a dispute
+over a record the phone has verified, and so are raising a dispute, responding
+to one and opening an escalation. The phone fetches the signed bytes, the Rust
+core recomputes the id and checks the author's signature, and the screen shows
+the decoded fields. Asking for a new jury on an equivocation case whose evidence
+the station keeps from the member (ADR-0044) still commits to a case id whose
+meaning comes from the station's reply; for that one, a member trusts their
+station operator at signing time. Each side's words in a dispute
 are shown only after the core has checked their signature and payment and their
 author is a party to it. Who raised the dispute, the jury's counts and the
 community's vote are the station's word.

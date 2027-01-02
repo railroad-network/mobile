@@ -8,11 +8,12 @@ import type {Failure} from '../../errors/failure';
 import {useRespondToDispute} from '../../ledger';
 import {MAX_DISPUTE_TEXT_BYTES, trimmedFitsBytes} from '../../text/stationLimits';
 import type {Theme} from '../../theme';
+import type {VerifiedProposal} from '../../wallet/verifiedRecord';
 import {disputeCopy as copy} from './disputeCopy';
 
 export function RespondForm({
   theme,
-  txId,
+  payment,
   draft,
   onDraft,
   onActed,
@@ -21,7 +22,8 @@ export function RespondForm({
   /** Whether the community will read the answer, no jury having ruled. */
   forVoters?: boolean;
   theme: Theme;
-  txId: string;
+  /** Until the payment has been checked there is nothing to sign over. */
+  payment: VerifiedProposal | undefined;
   draft: string;
   onDraft: (text: string) => void;
   onActed: () => void;
@@ -33,10 +35,10 @@ export function RespondForm({
   const fits = trimmedFitsBytes(draft, MAX_DISPUTE_TEXT_BYTES);
 
   async function file() {
-    if (busy || draft.trim().length === 0 || !fits) return;
+    if (busy || payment === undefined || draft.trim().length === 0 || !fits) return;
     setBusy(true);
     setFailure(null);
-    const result = await respond(txId, draft.trim());
+    const result = await respond(payment, draft.trim());
     setBusy(false);
     if (result.ok) {
       setFiled(true);
@@ -80,7 +82,7 @@ export function RespondForm({
           size="lg"
           fullWidth
           loading={busy}
-          disabled={draft.trim().length === 0 || !fits}
+          disabled={payment === undefined || draft.trim().length === 0 || !fits}
           onPress={file}>
           {copy.fileResponse}
         </Button>

@@ -1179,6 +1179,7 @@ test('the raiser of a dispute the jury rejected may appeal on an older station',
     resolution: 'awaiting_appeal',
     tally: ruled(0, 2),
   });
+  mockVerified = {data: verifiedRequest({sender: SELF, receiver: OTHER}), isError: false, error: null};
   mockCases = {isError: true, error: new StationClientError('method-error', 'no', -32601)};
   const r = await renderDetail();
   expect(hasText(r, 'Appeal to the community')).toBe(true);

@@ -69,7 +69,7 @@ export function RulingForm({
   );
 }
 
-function DisputeSubject({
+export function DisputeSubject({
   theme,
   verified,
 }: {

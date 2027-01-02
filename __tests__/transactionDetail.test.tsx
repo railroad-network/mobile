@@ -69,7 +69,7 @@ const metrics = {
 };
 
 function nav() {
-  return {goBack: jest.fn()} as any;
+  return {goBack: jest.fn(), navigate: jest.fn()} as any;
 }
 
 type Renderer = ReactTestRenderer.ReactTestRenderer;
@@ -213,6 +213,8 @@ test('"View on station log" shows a placeholder', async () => {
   const r = await renderDetail();
   await press(button(r, 'View on station log'));
   expect(hasText(r, 'Not available yet')).toBe(true);
+  expect(hasText(r, 'This app can’t show the station’s log yet.')).toBe(true);
+  expect(hasText(r, 'once this device is paired')).toBe(false);
 });
 
 test('shows a not-available message for an unknown id', async () => {

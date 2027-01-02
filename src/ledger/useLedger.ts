@@ -710,26 +710,26 @@ export function useDispute(txId: string): UseQueryResult<DisputeDetail> {
  * and the station rejects a non-party or a transaction that is not confirmed.
  */
 export function useRaiseDispute(): (
-  txId: string,
+  v: VerifiedProposal,
   reason: string,
 ) => Promise<WriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
   return useCallback(
-    async (txId, reason) => {
+    async (v, reason) => {
       if (client === null || wallet === null) {
         return notSent('locked');
       }
       const result = await writeOnce({
         signer: wallet.address,
         station: client.stationAddress,
-        target: ['dispute', txId],
+        target: ['dispute', v.id],
         choice: [reason],
-        sign: () => createSignedDispute(wallet, txId, reason, nowSecs()),
+        sign: () => createSignedDispute(wallet, v.id, reason, nowSecs()),
         submit: dispute => client.submitDispute(dispute.payloadBytes, dispute.signature),
         heldDespiteRefusal: async () => {
-          const dispute = await client.dispute(txId);
+          const dispute = await client.dispute(v.id);
           return dispute.raiser === wallet.address && dispute.reason === reason;
         },
       });
@@ -752,27 +752,27 @@ export function useRaiseDispute(): (
  * response as final.
  */
 export function useRespondToDispute(): (
-  txId: string,
+  v: VerifiedProposal,
   statement: string,
 ) => Promise<WriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
   return useCallback(
-    async (txId, statement) => {
+    async (v, statement) => {
       if (client === null || wallet === null) {
         return notSent('locked');
       }
       const result = await writeOnce({
         signer: wallet.address,
         station: client.stationAddress,
-        target: ['response', txId],
+        target: ['response', v.id],
         choice: [statement],
-        sign: () => createSignedDisputeResponse(wallet, txId, statement, nowSecs()),
+        sign: () => createSignedDisputeResponse(wallet, v.id, statement, nowSecs()),
         submit: response =>
           client.submitDisputeResponse(response.payloadBytes, response.signature),
         heldDespiteRefusal: async () =>
-          (await client.dispute(txId)).responses.some(
+          (await client.dispute(v.id)).responses.some(
             r => r.responder === wallet.address && r.statement === statement,
           ),
       });
@@ -837,27 +837,27 @@ export function useCastVerdict(): (
  * or a second escalation, so the detail screen surfaces a typed rejection plainly.
  */
 export function useOpenEscalation(): (
-  txId: string,
+  v: VerifiedProposal,
   reason: EscalationReason,
 ) => Promise<WriteResult> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const queryClient = useQueryClient();
   return useCallback(
-    async (txId, reason) => {
+    async (v, reason) => {
       if (client === null || wallet === null) {
         return notSent('locked');
       }
       const result = await writeOnce({
         signer: wallet.address,
         station: client.stationAddress,
-        target: ['escalation', txId],
+        target: ['escalation', v.id],
         choice: [reason],
-        sign: () => createSignedEscalation(wallet, txId, reason, nowSecs()),
+        sign: () => createSignedEscalation(wallet, v.id, reason, nowSecs()),
         submit: escalation =>
           client.submitEscalation(escalation.payloadBytes, escalation.signature),
         heldDespiteRefusal: async () => {
-          const {escalation} = await client.dispute(txId);
+          const {escalation} = await client.dispute(v.id);
           return escalation?.initiator === wallet.address && escalation.reason === reason;
         },
       });

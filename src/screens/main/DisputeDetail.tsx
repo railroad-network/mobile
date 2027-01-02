@@ -52,7 +52,7 @@ import {ruleByLine} from './caseCopy';
 import {predatesCases} from './CaseList';
 import {openSides, Statements} from './DisputeStatements';
 import {RespondForm} from './RespondForm';
-import {RulingForm} from './RulingForm';
+import {DisputeSubject, RulingForm} from './RulingForm';
 import {FailureNotice} from '../../components/FailureNotice';
 import {failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
@@ -160,6 +160,11 @@ function DisputeBody({
     seat?.verdict === 'awaiting' && dispute.resolution === 'pending' && !pastLimit;
   const appealPassed = usePassed(dispute.appeal_closes_at);
   const verified = useVerifiedProposal(dispute.tx_id);
+  // A party signs over this and nothing else: the payment the core opened,
+  // between the two the dispute names.
+  const opened = verified.isError ? undefined : verified.data;
+  const payment =
+    opened?.sender === dispute.sender && opened.receiver === dispute.receiver ? opened : undefined;
   const sides = openSides(dispute, verified.data);
   const wordsUnchecked =
     verified.data !== undefined && [sides.grievance, ...sides.responses].includes(undefined);
@@ -199,8 +204,10 @@ function DisputeBody({
     dispute.escalation === undefined &&
     dispute.resolution === 'awaiting_appeal' &&
     !appealPassed &&
-    appealOffered;
-  const canEscalate = isParty && dispute.escalation === undefined && tooFewToCall;
+    appealOffered &&
+    payment !== undefined;
+  const canEscalate =
+    isParty && dispute.escalation === undefined && tooFewToCall && payment !== undefined;
 
   return (
     <>
@@ -240,6 +247,10 @@ function DisputeBody({
       />
 
       <Jury theme={theme} dispute={dispute} seat={seat} mayRule={mayRule} />
+
+      {isParty && closedAt === undefined && !terminal && (
+        <DisputeSubject theme={theme} verified={verified} />
+      )}
 
       {closedAt !== undefined ? (
         <ClosedOutcome theme={theme} dispute={dispute} />
@@ -282,7 +293,7 @@ function DisputeBody({
                   <RespondForm
                     forVoters
                     theme={theme}
-                    txId={dispute.tx_id}
+                    payment={payment}
                     draft={draft}
                     onDraft={setDraft}
                     onActed={onActed}
@@ -294,6 +305,7 @@ function DisputeBody({
               theme={theme}
               dispute={dispute}
               verified={verified}
+              payment={payment}
               isCounterparty={isCounterparty}
               hasResponded={hasResponded}
               canRule={mayRule}
@@ -415,6 +427,7 @@ function DisputeAction({
   theme,
   dispute,
   verified,
+  payment,
   isCounterparty,
   hasResponded,
   canRule,
@@ -434,6 +447,7 @@ function DisputeAction({
   theme: Theme;
   dispute: DisputeDetailData;
   verified: UseQueryResult<VerifiedProposal>;
+  payment: VerifiedProposal | undefined;
   isCounterparty: boolean;
   hasResponded: boolean;
   canRule: boolean;
@@ -477,10 +491,10 @@ function DisputeAction({
   }
 
   async function doOpen(reason: 'appeal' | 'cannot_seat') {
-    if (busy) return;
+    if (busy || payment === undefined) return;
     setBusy(true);
     setFailed(null);
-    const result = await openEscalation(dispute.tx_id, reason);
+    const result = await openEscalation(payment, reason);
     setBusy(false);
     if (result.ok) {
       setActed('escalated');
@@ -670,7 +684,7 @@ function DisputeAction({
           {banner}
           <RespondForm
             theme={theme}
-            txId={dispute.tx_id}
+            payment={payment}
             draft={draft}
             onDraft={onDraft}
             onActed={onActed}
