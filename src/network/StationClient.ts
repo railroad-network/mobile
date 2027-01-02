@@ -80,6 +80,8 @@ export const METHOD_NOT_FOUND = -32601;
 export const INVALID_PARAMS = -32602;
 export const INTERNAL_ERROR = -32603;
 export const READ_REPLICA = -32010;
+/** A member's write allowance is spent, and the record was not taken (ADR-0054). */
+export const OVER_ALLOWANCE = -32012;
 
 /** Why a channel request did not return a result. */
 export type StationErrorKind =

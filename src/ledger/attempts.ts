@@ -15,6 +15,7 @@ import {
 } from '../errors/failure';
 import {
   INVALID_PARAMS,
+  OVER_ALLOWANCE,
   READ_REPLICA,
   StationClientError,
   type StationClient,
@@ -554,10 +555,12 @@ async function attempt<R, T>(
       }
     }
     // Refused, and too old to be taken later: it is not there and never will be.
-    // A replica refuses every write, so its refusal shows neither.
+    // A replica refuses every write, so its refusal shows neither. Nor does a
+    // spent allowance, which would also refuse the next.
     if (
       refusal &&
       refusal.code !== READ_REPLICA &&
+      refusal.code !== OVER_ALLOWANCE &&
       kept !== undefined &&
       makesAnother?.forSecs !== undefined &&
       Math.floor(Date.now() / 1000) - kept.signedAt > makesAnother.forSecs &&

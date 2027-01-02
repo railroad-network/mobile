@@ -1,4 +1,4 @@
-import {formatCommons} from '../ledger/format';
+import {deadlineLabel, formatCommons} from '../ledger/format';
 import type {StationRefusal} from '../network/stationHttp';
 import type {RecordUnverifiedReason} from '../wallet/verifiedRecord';
 import type {Outcome} from './failure';
@@ -66,6 +66,11 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   'station.charter_already_published':
     'The charter already has enough signatures.',
   'station.own_ledger_only': 'You can only see your own balance and payments.',
+  'station.write_allowance_exhausted': params => {
+    const at = params.retry_at_secs;
+    const when = Number.isSafeInteger(at) ? `after ${deadlineLabel(at as number)}` : 'later';
+    return `You have sent your station as much as it takes from one member for now. Try again ${when}. You can still confirm, dispute and vote.`;
+  },
   'ledger.bad_nonce': 'This arrived out of order. Try again.',
   'ledger.expired':
     'This request has expired. Ask the sender to make it again.',

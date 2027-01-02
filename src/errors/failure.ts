@@ -59,6 +59,16 @@ type CausedOutcome = Extract<Failure, {cause: Cause}>['outcome'];
 
 export const NO_DIAGNOSTIC = redact('');
 
+/** A wait counts from when the answer was read, so it is turned into a time then. */
+function dated(error: StationClientError): Readonly<Record<string, unknown>> {
+  const wait = error.params?.retry_after_secs;
+  if (!Number.isSafeInteger(wait) || (wait as number) < 0) {
+    return error.params ?? {};
+  }
+  const minutes = Math.ceil((Date.now() / 1000 + (wait as number)) / 60);
+  return {...error.params, retry_at_secs: minutes * 60};
+}
+
 function causeOf(error: unknown): Cause {
   if (error instanceof StationClientError) {
     return error.kind === 'method-error'
@@ -66,7 +76,7 @@ function causeOf(error: unknown): Cause {
           from: 'station',
           code: error.code ?? 0,
           reason: error.reason,
-          params: error.params ?? {},
+          params: dated(error),
         }
       : {
           from: 'channel',
