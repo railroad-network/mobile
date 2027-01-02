@@ -57,7 +57,7 @@ jest.mock('../src/ledger', () => ({
   useReputation: () => mockReputation,
   useVerifiedGovProposal: () => mockVerified,
   // No comparison could be made; `amendment.test.tsx` covers the ones that can.
-  useAmendment: () => ({data: undefined, isError: true}),
+  useAmendment: () => ({data: undefined, errorUpdateCount: 1}),
 }));
 
 const metrics = {

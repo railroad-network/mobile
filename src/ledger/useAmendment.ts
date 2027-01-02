@@ -9,9 +9,9 @@ import {hashHex} from '../crypto/hash';
 import {hexToBytes} from '../crypto/hex';
 import {StationClientError, type StationClient} from '../network/StationClient';
 import {useStationClient} from '../network/useStation';
-import {openGovernanceProposal} from '../wallet/verifiedRecord';
+import {openGovernanceProposal, RecordUnverifiedError} from '../wallet/verifiedRecord';
 import {useWalletSession} from '../wallet/WalletSession';
-import {ledgerKeys} from './useLedger';
+import {ledgerKeys, RECORD_RETRY_MS} from './useLedger';
 
 /**
  * The bytes of the Charter hashing to `wanted`: the founding one, or the one an
@@ -55,6 +55,12 @@ async function openAmendment(client: StationClient, id: string): Promise<Amendme
   return {...compared, replaces};
 }
 
+/** Whether asking again would give the same answer. */
+const isFinal = (error: Error) =>
+  error instanceof AmendmentOpenError ||
+  error instanceof RecordUnverifiedError ||
+  (error instanceof StationClientError && error.kind === 'method-error');
+
 /** `enabled` once the signed record is known to be a charter amendment. */
 export function useAmendment(id: string, enabled: boolean): UseQueryResult<Amendment> {
   const client = useStationClient();
@@ -64,8 +70,10 @@ export function useAmendment(id: string, enabled: boolean): UseQueryResult<Amend
     enabled: enabled && client !== null && wallet !== null,
     queryFn: () => openAmendment(client!, id),
     // Records are fixed by their ids, so a comparison once made stays right.
-    staleTime: Infinity,
-    retry: (failures, error) =>
-      error instanceof StationClientError && error.kind === 'unreachable' && failures < 3,
+    // 'static' also keeps invalidation from taking it back.
+    staleTime: ({state}) => (state.data === undefined ? 0 : 'static'),
+    retry: (failures, error) => !isFinal(error) && failures < 3,
+    refetchInterval: ({state}) =>
+      state.error !== null && !isFinal(state.error) ? RECORD_RETRY_MS : false,
   });
 }

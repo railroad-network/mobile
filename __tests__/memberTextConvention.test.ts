@@ -71,7 +71,7 @@ const WRITTEN = [
 const WRITTEN_FIELDS = ['title', 'body', 'reason'];
 const APP_OWNED = /^(failureCopy\[failure\]|item|notice|p|result)\./;
 
-const HELPERS = ['isolateMemberText', 'cleanMemberText', 'cleanMemberLines', 'quoteMemberText', 'spokenLabel'];
+const HELPERS = ['isolateMemberText', 'isolateMemberClause', 'cleanMemberText', 'cleanMemberLines', 'quoteMemberText', 'spokenLabel'];
 const DRAWN_PROPS = ['title', 'subtitle', 'label', 'value', 'placeholder', 'items', 'accessibilityLabel'];
 
 /** The written-text expressions that reach `node`'s drawn value unchanged. */

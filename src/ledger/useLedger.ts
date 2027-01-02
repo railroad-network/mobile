@@ -382,6 +382,9 @@ export function useCharter(): UseQueryResult<StationCharter> {
     enabled: client !== null && wallet !== null,
     queryFn: (): Promise<StationCharter> => client!.governanceCharter(),
     staleTime: 0,
+    // Nothing on a screen can ask again, and what waits for the charter would
+    // wait until an event arrived.
+    refetchInterval: ({state}) => (state.error !== null ? RECORD_RETRY_MS : false),
   });
 }
 
@@ -426,7 +429,7 @@ export function useProposals(): UseQueryResult<StationProposalSummary[]> {
   });
 }
 
-const RECORD_RETRY_MS = 5_000;
+export const RECORD_RETRY_MS = 5_000;
 
 export function useSignedRecord<T>(
   variant:

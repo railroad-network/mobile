@@ -67,6 +67,20 @@ export function isolateMemberText(raw: string): string {
   return `${FIRST_STRONG_ISOLATE}${cleanMemberText(raw)}${POP_DIRECTIONAL_ISOLATE}`;
 }
 
+/**
+ * A clause whose layout is part of its meaning: every space and line break as
+ * written, each line isolated.
+ */
+export function isolateMemberClause(raw: string): string {
+  return raw
+    .split('\n')
+    .map(line => {
+      const kept = capMarks(line.replace(DIRECTION_CONTROLS, '').replace(CONTROLS, ''));
+      return `${FIRST_STRONG_ISOLATE}${kept}${POP_DIRECTIONAL_ISOLATE}`;
+    })
+    .join('\n');
+}
+
 /** {@link isolateMemberText} in quotation marks, unless `raw` would draw nothing. */
 export function quoteMemberText(raw: string): string | undefined {
   return cleanMemberText(raw) === '' ? undefined : `“${isolateMemberText(raw)}”`;

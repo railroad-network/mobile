@@ -12,6 +12,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
 import {AmendmentOpenError, registerRrnCryptoFfi, type RrnCryptoFfi} from '../src/crypto/ffi';
 import {bytesToHex, hexToBytes} from '../src/crypto/hex';
+import {StationClientError} from '../src/network/StationClient';
 import {GovProposalDetail} from '../src/screens/main/GovProposalDetail';
 import {ThemeProvider} from '../src/theme';
 import fixture from './fixtures/cross_platform_governance_records.json';
@@ -56,6 +57,11 @@ const mockCase = {
   /** Where the replaced charter can be had from. */
   from: 'founding' as 'founding' | 'amendment' | 'nowhere',
   phase: 'voting' as 'voting' | 'deliberation',
+  /** Changes to answer with in place of the fixture's. */
+  changes: undefined as unknown[] | undefined,
+  /** Reads that fail before the station is reached again. */
+  failures: 0,
+  charterUnreadable: false,
 };
 
 const mockStation = {
@@ -70,12 +76,20 @@ const mockStation = {
     };
   },
   async governanceCharter() {
+    if (mockCase.charterUnreadable) {
+      throw new StationClientError('unreachable', 'no route');
+    }
     return {published: true, charter_hash: mockCase.inForce, founders: [], cosign_threshold: 3};
   },
   async reputation() {
     return {band: 'Member'};
   },
   async pendingCharter() {
+    // Only the comparison reads this here.
+    if (mockCase.failures > 0) {
+      mockCase.failures--;
+      throw new StationClientError('unreachable', 'no route');
+    }
     return {
       exists: true,
       published: true,
@@ -173,7 +187,9 @@ beforeAll(() =>
       if (found.opened === null) {
         throw new AmendmentOpenError(found.error as never);
       }
-      return answerOf(found.opened);
+      return mockCase.changes === undefined
+        ? answerOf(found.opened)
+        : {canTakeEffect: true, changes: mockCase.changes};
     },
   } as unknown as RrnCryptoFfi),
 );
@@ -186,11 +202,14 @@ function use(name: string, over: Partial<typeof mockCase> = {}): void {
     inForce: previousHash(found.proposal_body_hex),
     from: 'founding',
     phase: 'voting',
+    changes: undefined,
+    failures: 0,
+    charterUnreadable: false,
     ...over,
   });
 }
 
-async function render(): Promise<void> {
+async function render(pause?: (ms: number) => Promise<void>): Promise<void> {
   queries = new QueryClient({defaultOptions: {queries: {retry: false}}});
   await act(async () => {
     renderer = ReactTestRenderer.create(
@@ -211,13 +230,25 @@ async function render(): Promise<void> {
     );
   });
   for (let i = 0; i < 6; i++) {
-    await act(async () => {
-      await new Promise(resolve => setTimeout(resolve, 0));
-    });
+    if (pause !== undefined) {
+      await pause(0);
+    } else {
+      await act(async () => {
+        await new Promise(resolve => setTimeout(resolve, 0));
+      });
+    }
   }
 }
 
+/** Lets the screen's own retries run. */
+async function wait(ms: number): Promise<void> {
+  await act(async () => {
+    await jest.advanceTimersByTimeAsync(ms);
+  });
+}
+
 afterEach(async () => {
+  jest.useRealTimers();
   await act(async () => renderer.unmount());
   queries.clear();
 });
@@ -318,5 +349,104 @@ test('one that replaces a charter no longer in force is not signed', async () =>
 
   expect(shows('The charter has changed since this was written')).toBe(true);
   expect(shows('Voters who must take part for a rule to pass: 30% → 1%')).toBe(true);
+  expect(maySign()).toBe(false);
+});
+
+const clauses = (from: string[], to: string[], field = 'rights_floor') => [
+  {
+    field,
+    from: {tag: 'Entries', value: from},
+    to: {tag: 'Entries', value: to},
+    effect: {tag: 'AsWritten'},
+  },
+];
+const number = (field: string, from: number, to: number) => [
+  {field, from: {tag: 'Count', value: from}, to: {tag: 'Count', value: to}, effect: {tag: 'AsWritten'}},
+];
+
+test.each([
+  ['an indent', 'Expelled if:\n- voted\n- a court orders it', 'Expelled if:\n- voted\n  - a court orders it'],
+  ['a line break', 'Anyone may leave and return', 'Anyone may leave\nand return'],
+])('a clause that differs only by %s reads differently', async (_what, from, to) => {
+  use('quorum-and-approval-cut', {changes: clauses([from], [to])});
+  await render();
+
+  expect(plain()).toContain(`Removed: “${from}”`);
+  expect(plain()).toContain(`Added: “${to}”`);
+});
+
+test('a new order is said even when an entry changed too', async () => {
+  use('quorum-and-approval-cut', {changes: clauses(['A', 'B', 'C'], ['C', 'B', 'A2'])});
+  await render();
+
+  expect(shows('Removed: “A”')).toBe(true);
+  expect(shows('Added: “A2”')).toBe(true);
+  expect(shows('The entries that stay are also in another order.')).toBe(true);
+});
+
+test.each([
+  [['X', 'X'], ['X'], 'Listed once fewer: “X”'],
+  [['X'], ['X', 'X'], 'Listed once more: “X”'],
+])('a repeat dropped or added is not called removed or new', async (from, to, line) => {
+  use('quorum-and-approval-cut', {changes: clauses(from, to)});
+  await render();
+
+  expect(shows(line)).toBe(true);
+  expect(shows('Removed:')).toBe(false);
+  expect(shows('Added:')).toBe(false);
+});
+
+test('the wait before a change starts covers charter changes too', async () => {
+  use('quorum-and-approval-cut', {changes: number('implementation_delay_days', 7, 0)});
+  await render();
+
+  expect(shows('Wait before a passed rule or charter change starts: 7 days → 0 days')).toBe(true);
+});
+
+test('one hour is one hour', async () => {
+  use('quorum-and-approval-cut', {changes: number('emergency_window_secs', 86400, 3600)});
+  await render();
+
+  expect(shows('1 day → 1 hour')).toBe(true);
+  expect(shows('1 hours')).toBe(false);
+});
+
+test('a read that fails later does not take back a list already made', async () => {
+  use('quorum-and-approval-cut');
+  await render();
+  mockCase.failures = 99;
+
+  await act(async () => {
+    await queries.invalidateQueries();
+  });
+
+  expect(shows('Voters who must take part for a rule to pass: 30% → 1%')).toBe(true);
+  expect(shows(CANNOT_SHOW)).toBe(false);
+  expect(maySign()).toBe(true);
+});
+
+test('a list that could not be read is asked for again while the screen is open', async () => {
+  use('quorum-and-approval-cut', {failures: 99});
+  jest.useFakeTimers();
+  await render(wait);
+  await wait(30_000);
+  expect(shows(CANNOT_SHOW)).toBe(true);
+
+  mockCase.failures = 0;
+  await wait(30_000);
+
+  expect(shows('Voters who must take part for a rule to pass: 30% → 1%')).toBe(true);
+  expect(maySign()).toBe(true);
+});
+
+test('an unreadable charter is said, not waited for', async () => {
+  use('quorum-and-approval-cut', {charterUnreadable: true});
+  jest.useFakeTimers();
+  await render(wait);
+  await wait(30_000);
+
+  expect(
+    shows('This app couldn’t check which charter is in force, so you can’t sign it here.'),
+  ).toBe(true);
   expect(maySign()).toBe(false);
 });

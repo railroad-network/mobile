@@ -3,7 +3,7 @@ import {View} from 'react-native';
 
 import {Text} from '../../components';
 import type {CharterChange, CharterValue} from '../../crypto/ffi';
-import {cleanMemberLines, isolateMemberText} from '../../text/memberText';
+import {isolateMemberClause} from '../../text/memberText';
 import {useTheme} from '../../theme';
 
 const percent = (n: number) => `${n}%`;
@@ -12,7 +12,10 @@ const length = (secs: number) => {
   if (secs % 86400 === 0) {
     return days(secs / 86400);
   }
-  return secs % 3600 === 0 ? `${secs / 3600} hours` : `${secs} seconds`;
+  if (secs % 3600 === 0) {
+    return secs === 3600 ? '1 hour' : `${secs / 3600} hours`;
+  }
+  return `${secs} seconds`;
 };
 
 /** Each Charter field a change can name: what it is, and how a number reads. */
@@ -24,7 +27,7 @@ const FIELDS: Record<string, [string, (n: number) => string]> = {
   statute_quorum_pct: ['Voters who must take part for a rule to pass', percent],
   statute_approval_pct: ['Yes votes a rule needs', percent],
   deliberation_window_days: ['How long a rule is open', days],
-  implementation_delay_days: ['Wait before a passed rule starts', days],
+  implementation_delay_days: ['Wait before a passed rule or charter change starts', days],
   emergency_threshold_pct: ['Yes votes an emergency measure needs', percent],
   emergency_window_secs: ['How long an emergency measure is open', length],
   emergency_declaration_pct: ['Voters who must sign to declare an emergency', percent],
@@ -49,7 +52,24 @@ function without(a: string[], b: string[]): string[] {
   });
 }
 
-const quoted = (entry: string) => `“${isolateMemberText(cleanMemberLines(entry))}”`;
+const quoted = (entry: string) => `“${isolateMemberClause(entry)}”`;
+
+/** What differs between two lists, in entries, repeats and order. */
+function listLines(from: string[], to: string[]): string[] {
+  const removed = without(from, to);
+  const added = without(to, from);
+  const reordered =
+    JSON.stringify(without(from, removed)) !== JSON.stringify(without(to, added));
+  return [
+    ...removed.map(entry =>
+      to.includes(entry) ? `Listed once fewer: ${quoted(entry)}` : `Removed: ${quoted(entry)}`,
+    ),
+    ...added.map(entry =>
+      from.includes(entry) ? `Listed once more: ${quoted(entry)}` : `Added: ${quoted(entry)}`,
+    ),
+    ...(reordered ? ['The entries that stay are also in another order.'] : []),
+  ];
+}
 
 function linesOf({field, from, to, effect}: CharterChange): string[] {
   const [label, number] = Object.prototype.hasOwnProperty.call(FIELDS, field)
@@ -62,8 +82,7 @@ function linesOf({field, from, to, effect}: CharterChange): string[] {
   if (from.tag === 'Entries' && to.tag === 'Entries') {
     return [
       effect.tag === 'FixedAtFounding' ? `${label}. ${fixed}` : label,
-      ...without(from.value, to.value).map(entry => `Removed: ${quoted(entry)}`),
-      ...without(to.value, from.value).map(entry => `Added: ${quoted(entry)}`),
+      ...listLines(from.value, to.value),
     ];
   }
   const say = (value: CharterValue) =>

@@ -129,6 +129,7 @@ export function GovProposalDetail({
           ownAddress={identity.data?.address}
           cosignThreshold={charter.data?.cosign_threshold}
           charterInForce={charter.data?.charter_hash}
+          charterUnread={charter.data === undefined && charter.errorUpdateCount > 0}
           eligible={eligible}
           inGrace={identity.data?.bootstrap?.inGrace === true}
           graceThreshold={identity.data?.bootstrap?.threshold}
@@ -145,6 +146,7 @@ function ProposalBody({
   ownAddress,
   cosignThreshold,
   charterInForce,
+  charterUnread,
   eligible,
   inGrace,
   graceThreshold,
@@ -155,6 +157,8 @@ function ProposalBody({
   ownAddress: string | undefined;
   cosignThreshold: number | undefined;
   charterInForce: string | null | undefined;
+  /** The station could not be asked which charter is in force. */
+  charterUnread: boolean;
   eligible: boolean;
   inGrace: boolean;
   graceThreshold: number | undefined;
@@ -340,11 +344,12 @@ function ProposalBody({
 
   /** Whether an amendment may be signed here, and if not, why. */
   function amendmentStanding() {
-    if (amendment.isError) {
-      return 'unlisted';
+    if (amendment.data === undefined) {
+      // Counted, so that asking again does not take the answer off the screen.
+      return amendment.errorUpdateCount > 0 ? 'unlisted' : 'working';
     }
-    if (amendment.data === undefined || charterInForce === undefined) {
-      return 'working';
+    if (charterInForce === undefined) {
+      return charterUnread ? 'uncheckable' : 'working';
     }
     if (!amendment.data.canTakeEffect) {
       return 'never';
@@ -358,6 +363,8 @@ function ProposalBody({
     const why =
       standing === 'unlisted'
         ? `This app couldn’t work out what this changes${cannot}.`
+        : standing === 'uncheckable' && live
+        ? 'This app couldn’t check which charter is in force, so you can’t sign it here.'
         : standing === 'working'
         ? 'Working out what this changes…'
         : standing === 'never'
