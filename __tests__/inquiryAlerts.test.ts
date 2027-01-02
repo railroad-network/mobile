@@ -9,7 +9,10 @@ import {runBackgroundSync, type SubscribeClient} from '../src/network/background
 import type {StationInquiryThread, StationMyInquiryRow} from '../src/network/StationClient';
 import type {PairedStation} from '../src/network/pairedStation';
 import type {Wallet} from '../src/wallet/Wallet';
-import {markInquirySeen} from '../src/marketplace/inquiryNews';
+import {allInquiryMarks, markInquirySeen} from '../src/marketplace/inquiryNews';
+import {unpairStation} from '../src/network/unpair';
+import {addPairedStation} from '../src/network/pairedStation';
+import {registerNotifier, resetNotifierForTests} from '../src/notifications/Notifications';
 
 class MemStore implements SecureStore {
   readonly map = new Map<string, Uint8Array>();
@@ -87,18 +90,18 @@ function phone() {
     myInquiries: async () => ({inquiries: [served.row]}),
     inquiryThread: read,
   };
-  const sync = (next: ReturnType<typeof inquiry>) => {
+  const sync = (next: ReturnType<typeof inquiry>, at: PairedStation = station) => {
     served = next;
     return runBackgroundSync({
       store,
       notifier,
       loadCredential: async () => ({address: SELF}) as unknown as Wallet,
-      loadStations: async () => [station],
+      loadStations: async () => [at],
       makeClient: () => client,
     });
   };
   const alerts = () => shown.filter(c => c.id === 'inquiry-inq');
-  return {sync, alerts, withdrawn, read, store};
+  return {sync, alerts, withdrawn, read, store, notifier, client};
 }
 
 test('a message from the other side is announced once, by address and in no words of theirs', async () => {
@@ -160,4 +163,50 @@ test('a thread opened while it was being read in the background stays seen', asy
   });
   await sync(next);
   expect(alerts()).toHaveLength(1);
+});
+
+const second: PairedStation = {address: 'rrn1second', host: '10.0.0.6', port: 7500, pairedAt: 2};
+
+test('a word written while the list was being read is announced once', async () => {
+  const {sync, alerts, read} = phone();
+  const listed = inquiry([], now() - 500);
+  const later = inquiry([OTHER], now() - 10);
+  read.mockResolvedValueOnce(later.thread);
+  await sync(listed);
+  await sync(later);
+  await sync(later);
+  expect(alerts()).toHaveLength(1);
+});
+
+test('unpairing one station leaves what was seen at another', async () => {
+  const {store, notifier} = phone();
+  await addPairedStation(station, store);
+  await addPairedStation(second, store);
+  await markInquirySeen(inquiry([OTHER]).thread, second.address, SELF, store);
+  registerNotifier(notifier);
+  try {
+    await unpairStation(station.address, () => {}, store);
+  } finally {
+    resetNotifierForTests();
+  }
+  expect((await allInquiryMarks(store))[second.address]?.inq?.seen).toBe(true);
+});
+
+test('a pass for another station takes down what was said of the first', async () => {
+  const {sync, withdrawn} = phone();
+  await sync(inquiry([OTHER]));
+  const other = inquiry([SELF]);
+  await sync(
+    {row: {...other.row, inquiry_id: 'elsewhere'}, thread: {...other.thread, inquiry_id: 'elsewhere'}},
+    second,
+  );
+  expect(withdrawn).toContain('inquiry-inq');
+});
+
+test('the reads of one pass can be given up on', async () => {
+  const {sync, client, read} = phone();
+  const listing = jest.spyOn(client, 'myInquiries');
+  await sync(inquiry([OTHER]));
+  expect(listing).toHaveBeenCalledWith({signal: expect.anything()});
+  expect(read).toHaveBeenCalledWith('inq', {signal: expect.anything()});
 });
