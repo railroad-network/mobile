@@ -17,12 +17,19 @@ import type {StationPendingCharter} from '../src/network/StationClient';
 import {asWriteError} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
 import {appFailure} from '../src/errors/failure';
+import {registerRrnCryptoFfi, type RrnCryptoFfi} from '../src/crypto/ffi';
+import {bytesToHex} from '../src/crypto/hex';
+import {deadlineLabel} from '../src/ledger';
 
 const unreachable = () => asWriteError(new StationClientError('unreachable', 'ECONNREFUSED'));
 
 const charterChanged = () => ({ok: false as const, failure: appFailure('not-sent', 'charter-changed')});
 
 jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
+
+registerRrnCryptoFfi({
+  Hash: {of: (data: Uint8Array) => ({toHex: () => `hash-of-${bytesToHex(data)}`})},
+} as unknown as RrnCryptoFfi);
 
 type Query<T> = {data?: T; isLoading: boolean; isError: boolean; refetch: () => void};
 let mockIdentity: {data?: {address?: string}} = {data: {address: 'rrn1self'}};
@@ -296,4 +303,85 @@ test('founders are shown in full', async () => {
   expect(textOf(founderText(self))).toBe(`${self} (you)`);
   expect(textOf(founderText(other))).toBe(other);
   expect((founderText(other).props as {selectable?: boolean}).selectable).toBe(true);
+});
+
+test('shows when the charter was written and the hash of what is signed', async () => {
+  const shown = pending();
+  mockPending.data = shown;
+  const r = await renderScreen();
+  expect(hasText(r, `Written ${deadlineLabel(shown.created_at)}`)).toBe(true);
+  expect(hasText(r, `hash-of-${shown.body_hex}`)).toBe(true);
+});
+
+test('a signature is not said to be in for a replacement the founder has not signed', async () => {
+  mockSign.mockResolvedValue({ok: true, pending: pending()});
+  const r = await renderScreen();
+  await act(async () => {
+    findButton(r, 'Sign the founding charter')!.props.onPress();
+  });
+  expect(hasText(r, 'Your signature is in')).toBe(true);
+
+  await pollReturns(r, pending({body_hex: 'ef'.repeat(8), signed_founders: []}));
+  await act(async () => {
+    findButton(r, 'Read the new version')!.props.onPress();
+  });
+
+  expect(hasText(r, 'Your signature is in')).toBe(false);
+  expect(isDisabled(findButton(r, 'Sign the founding charter')!)).toBe(false);
+});
+
+test('a body the phone cannot read is said so, and not offered for signing', async () => {
+  mockPending.data = pending({body_hex: 'abc'});
+  const r = await renderScreen();
+  expect(hasText(r, 'This phone can’t read the charter your station sent')).toBe(true);
+  expect(isDisabled(findButton(r, 'Sign the founding charter')!)).toBe(true);
+});
+
+test.each([
+  ['has since been ratified', {published: true}, 'Charter ratified'],
+  ['this founder has signed', {signed_founders: ['rrn1self']}, 'Your signature is in'],
+])('a replacement that %s says nothing about the charter on screen', async (_, over, said) => {
+  const r = await renderScreen();
+  await pollReturns(r, pending({body_hex: 'ef'.repeat(8), ...over}));
+  expect(hasText(r, 'The charter changed while you were reading it')).toBe(true);
+  expect(hasText(r, said)).toBe(false);
+  expect(hasText(r, 'Ratified')).toBe(false);
+});
+
+test('a replacement leaves the count and rows as last read for the charter on screen', async () => {
+  const r = await renderScreen();
+  await pollReturns(r, pending({signed_founders: ['rrn1b', 'rrn1self']}));
+  await pollReturns(r, pending({body_hex: 'ef'.repeat(8), signed_founders: []}));
+
+  expect(hasText(r, '2 of 3 needed')).toBe(true);
+  expect(hasText(r, 'Your signature is in')).toBe(true);
+  expect(hasText(r, 'Your signature is needed')).toBe(false);
+});
+
+test('a signature accepted as a replacement arrives is counted on the charter on screen', async () => {
+  let finishSign!: (result: unknown) => void;
+  mockSign.mockReturnValue(new Promise(resolve => (finishSign = resolve)));
+  const r = await renderScreen();
+  await act(async () => {
+    findButton(r, 'Sign the founding charter')!.props.onPress();
+  });
+  await pollReturns(r, pending({body_hex: 'ef'.repeat(8), signed_founders: []}));
+  await act(async () => {
+    finishSign({ok: true, pending: pending()});
+  });
+
+  expect(hasText(r, 'Your signature is in')).toBe(true);
+  expect(hasText(r, '2 of 3 needed')).toBe(true);
+});
+
+test('the signature that completes the charter is not followed by waiting for others', async () => {
+  mockPending.data = pending({signed_founders: ['rrn1b', 'rrn1c']});
+  mockSign.mockResolvedValue({ok: true, pending: pending()});
+  const r = await renderScreen();
+  await act(async () => {
+    findButton(r, 'Sign the founding charter')!.props.onPress();
+  });
+
+  expect(hasText(r, 'Charter ratified')).toBe(true);
+  expect(hasText(r, 'Waiting for the other founders')).toBe(false);
 });

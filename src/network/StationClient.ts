@@ -1697,7 +1697,7 @@ export interface EscalationView {
 }
 
 /** What proved an equivocation (ADR-0021 §5), as the station and the core spell it. */
-export type EquivocationBasis = 'cert_overspend' | 'cert_return' | 'outbox_fork';
+export type EquivocationBasis = 'cert_overspend' | 'cert_return';
 
 /**
  * Where an equivocation case stands (ADR-0025). `lapsed` = the round closed
@@ -1732,10 +1732,8 @@ export interface EquivocationCaseView {
   /** The member accused of equivocating, `rrn1…`. */
   subject: string;
   basis: EquivocationBasis;
-  /** The certificate concerned, hex, for a certificate basis. */
+  /** The certificate concerned, hex. */
   cert_id?: string;
-  /** The forked chain position, for an outbox fork. */
-  position?: number;
   /** Every equivocation record id attached to the case, hex. */
   attached: string[];
   /** The current round. */

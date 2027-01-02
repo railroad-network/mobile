@@ -23,7 +23,10 @@ import {ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Badge, Banner, Button, Card, ScreenHeader, Text} from '../../components';
+import {hashHex} from '../../crypto/hash';
+import {hexToBytes} from '../../crypto/hex';
 import {
+  deadlineLabel,
   useIdentity,
   usePendingCharter,
   useSignFoundingCharter,
@@ -129,23 +132,37 @@ function CeremonyBody({
   const status: CharterStatus = live.body_hex === reviewed.body_hex ? 'ready' : 'changed';
   // Hold the just-signed confirmation locally: the refetch that follows may lag,
   // and if this signature published the charter we want to say so immediately.
-  const [justSigned, setJustSigned] = useState(false);
+  const [signedBody, setSignedBody] = useState<string>();
+  const justSigned = signedBody === reviewed.body_hex;
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
 
   const isFounder = ownAddress !== undefined && reviewed.founders.includes(ownAddress);
-  const alreadySigned =
-    ownAddress !== undefined && live.signed_founders.includes(ownAddress);
-  const published = live.published;
+  // Signatures and ratification of a replacement say nothing about this charter,
+  // so they are kept as last read for the body on screen.
+  const [lastRead, setLastRead] = useState(reviewed);
+  if (status === 'ready' && lastRead !== live) {
+    setLastRead(live);
+  }
+  const progress = lastRead.body_hex === reviewed.body_hex ? lastRead : reviewed;
+  const signedFounders =
+    justSigned && ownAddress !== undefined && !progress.signed_founders.includes(ownAddress)
+      ? [...progress.signed_founders, ownAddress]
+      : progress.signed_founders;
+  const alreadySigned = ownAddress !== undefined && signedFounders.includes(ownAddress);
+  const published =
+    progress.published || (justSigned && signedFounders.length >= progress.threshold);
+  const bodyHash = hashOfBody(reviewed.body_hex);
+  const signable = status === 'ready' && bodyHash !== undefined;
 
   async function doSign() {
-    if (busy || status !== 'ready') return;
+    if (busy || !signable) return;
     setBusy(true);
     setFailure(null);
     const result = await signCharter(reviewed);
     setBusy(false);
     if (result.ok) {
-      setJustSigned(true);
+      setSignedBody(reviewed.body_hex);
       onSigned();
       return;
     }
@@ -179,6 +196,14 @@ function CeremonyBody({
           A community’s constitution. Its founders authorize it by each signing
           this same body from their own device.
         </Text>
+        <Text variant="caption" color={theme.colors.textSecondary}>
+          Written {deadlineLabel(reviewed.created_at)}
+        </Text>
+        {bodyHash !== undefined && (
+          <Text variant="mono" color={theme.colors.textSecondary} selectable>
+            {bodyHash}
+          </Text>
+        )}
       </View>
 
       {reviewed.founding_principles.length > 0 && (
@@ -203,17 +228,17 @@ function CeremonyBody({
             Signatures
           </Text>
           <Text variant="body" color={theme.colors.text}>
-            {live.signed_founders.length} of {live.threshold} needed
+            {signedFounders.length} of {progress.threshold} needed
           </Text>
         </View>
         <Text variant="caption" color={theme.colors.textSecondary}>
           Founded by {reviewed.founders.length}{' '}
           {reviewed.founders.length === 1 ? 'member' : 'members'}; it publishes once{' '}
-          {live.threshold} have signed.
+          {progress.threshold} have signed.
         </Text>
         <View style={{gap: theme.spacing.xs}}>
           {reviewed.founders.map(f => {
-            const signed = live.signed_founders.includes(f);
+            const signed = signedFounders.includes(f);
             const isYou = ownAddress !== undefined && f === ownAddress;
             return (
               <View key={f} style={styles.metaRow}>
@@ -246,6 +271,12 @@ function CeremonyBody({
         </Banner>
       )}
 
+      {bodyHash === undefined && (
+        <Banner variant="danger" title="This phone can’t read the charter your station sent">
+          Don’t rely on what is shown here. Ask whoever runs your station.
+        </Banner>
+      )}
+
       {failure !== null && (
         <Banner variant="danger" title={failureTitle(failure.outcome, 'sign-charter')}>
           <FailureNotice failure={failure} action="sign-charter" />
@@ -269,11 +300,11 @@ function CeremonyBody({
     }
 
     // This member has added their signature but the threshold isn't met yet.
-    if (alreadySigned || justSigned) {
+    if (alreadySigned) {
       return (
         <Banner variant="success" title="Your signature is in">
           Waiting for the other founders. The charter publishes once{' '}
-          {live.threshold} have signed.
+          {progress.threshold} have signed.
         </Banner>
       );
     }
@@ -292,7 +323,7 @@ function CeremonyBody({
             size="lg"
             fullWidth
             loading={busy}
-            disabled={status !== 'ready'}
+            disabled={!signable}
             onPress={doSign}>
             Sign the founding charter
           </Button>
@@ -307,6 +338,14 @@ function CeremonyBody({
         founding the community and follow the signing here.
       </Banner>
     );
+  }
+}
+
+function hashOfBody(bodyHex: string): string | undefined {
+  try {
+    return hashHex(hexToBytes(bodyHex));
+  } catch {
+    return undefined;
   }
 }
 

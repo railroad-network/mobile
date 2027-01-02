@@ -29,7 +29,6 @@ export const equivocationCopy = {
 export const BASIS_LABEL: Record<EquivocationBasis, string> = {
   cert_overspend: 'Spent past a headroom certificate',
   cert_return: 'Spent past what a certificate return declared',
-  outbox_fork: 'Signed two different entries at one position',
 };
 
 export const RESOLUTION_BADGE: Record<
@@ -57,7 +56,6 @@ export const NOT_VOTED: {label: string; variant: BadgeVariant} = {
 const EVIDENCE_KIND_LABEL: Record<string, string> = {
   'rrn.tx.proposal': 'Spend',
   'rrn.credit.cert_return': 'Certificate return',
-  'rrn.dtn.outbox': 'Outbox entry',
 };
 
 /** A signed record kind in words, or the kind itself when it has no label. */

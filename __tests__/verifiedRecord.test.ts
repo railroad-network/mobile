@@ -56,7 +56,7 @@ let govKind = 'statute';
 
 const EQUIV_ID = '44'.repeat(32);
 const EQUIV_BODY = 'a2';
-let equivBasis = 'outbox_fork';
+let equivBasis = 'cert_return';
 
 function fakeOpen(
   kind: string,
@@ -80,7 +80,6 @@ function fakeOpen(
         subject: addressOf(GOV_SIGNER),
         basis: equivBasis,
         certId: undefined,
-        position: 4,
         recordedAt: 1_000,
         evidence: [],
       },
@@ -308,15 +307,14 @@ describe('an equivocation record', () => {
   const stationHex = bytesToHex(STATION_KEY);
 
   afterEach(() => {
-    equivBasis = 'outbox_fork';
+    equivBasis = 'cert_return';
   });
 
   test('opens when the paired station signed it', () => {
     expect(openEquivocationRecord(servedCase(stationHex), EQUIV_ID, STATION_KEY)).toMatchObject({
       id: EQUIV_ID,
       subject: addressOf(GOV_SIGNER),
-      basis: 'outbox_fork',
-      position: 4,
+      basis: 'cert_return',
     });
   });
 
@@ -328,6 +326,13 @@ describe('an equivocation record', () => {
 
   test('of an unknown basis is refused, not shown under a fallback label', () => {
     equivBasis = 'double_vote';
+    expect(reasonOf(() => openEquivocationRecord(servedCase(stationHex), EQUIV_ID, STATION_KEY))).toBe(
+      'Malformed',
+    );
+  });
+
+  test('of the retired outbox basis is refused', () => {
+    equivBasis = 'outbox_fork';
     expect(reasonOf(() => openEquivocationRecord(servedCase(stationHex), EQUIV_ID, STATION_KEY))).toBe(
       'Malformed',
     );

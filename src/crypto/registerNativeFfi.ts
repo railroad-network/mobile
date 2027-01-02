@@ -173,7 +173,6 @@ function toVerifiedRecord(record: gen.VerifiedRecord): VerifiedRecord {
         tag: 'EquivocationRecord',
         inner: {
           ...p,
-          position: p.position === undefined ? undefined : Number(p.position),
           recordedAt: Number(p.recordedAt),
           evidence: p.evidence.map(e => ({
             ...e,

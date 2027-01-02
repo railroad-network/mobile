@@ -61,7 +61,6 @@ const PROPOSAL_KINDS: readonly StationProposalKind[] = [
 const EQUIVOCATION_BASES: readonly EquivocationBasis[] = [
   'cert_overspend',
   'cert_return',
-  'outbox_fork',
 ];
 
 function decodeHex(hex: string): Uint8Array {

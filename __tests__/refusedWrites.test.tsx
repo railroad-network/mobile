@@ -6,6 +6,7 @@ import ReactTestRenderer, {act} from 'react-test-renderer';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 
+import {registerRrnCryptoFfi, type RrnCryptoFfi} from '../src/crypto/ffi';
 import {recordError} from '../src/diagnostics/crashLog';
 import {clearAttempts} from '../src/ledger/attempts';
 import {StationClientError} from '../src/network/StationClient';
@@ -24,6 +25,10 @@ const mockClient = {
   pendingCharter: jest.fn(),
   submitCharterSignature: jest.fn(),
 };
+
+registerRrnCryptoFfi({
+  Hash: {of: () => ({toHex: () => 'the charter hash'})},
+} as unknown as RrnCryptoFfi);
 
 jest.mock('../src/network/useStation', () => ({
   ...jest.requireActual('../src/network/useStation'),

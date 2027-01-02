@@ -28,14 +28,14 @@ import {useTheme} from '../../theme';
 import type {OnboardingScreenProps} from '../../navigation/types';
 import {useOnboarding} from './OnboardingContext';
 import {OnboardingScaffold} from './OnboardingScaffold';
-import {recoveryAdviceCopy as copy} from './recoveryAdviceCopy';
+import {OtherDeviceAdvice, OtherDeviceQuestion, type OtherDeviceAnswer} from './OtherDevice';
 
 export function RecoverChoice({
   navigation,
 }: OnboardingScreenProps<'RecoverChoice'>) {
   const theme = useTheme();
   const {replacing, setRecoveredWallet} = useOnboarding();
-  const [answer, setAnswer] = useState<'nobody' | 'somebody'>();
+  const [answer, setAnswer] = useState<OtherDeviceAnswer>();
   const shown =
     replacing || answer === 'nobody' ? 'ways' : answer === undefined ? 'question' : 'advice';
 
@@ -60,37 +60,8 @@ export function RecoverChoice({
       <Heading level="headingMedium" style={{marginBottom: theme.spacing.sm}}>
         {replacing ? 'Restore this wallet' : 'Recover your identity'}
       </Heading>
-      {shown === 'question' && (
-        <View style={{gap: theme.spacing.md}}>
-          <Heading level="headingSmall">{copy.question}</Heading>
-          <Text variant="body" color={theme.colors.textSecondary}>
-            {copy.stolen}
-          </Text>
-          <Text variant="body" color={theme.colors.textSecondary}>
-            {copy.countsAsYes}
-          </Text>
-          <Button variant="secondary" size="lg" fullWidth onPress={() => setAnswer('nobody')}>
-            {copy.nobody}
-          </Button>
-          <Button variant="secondary" size="lg" fullWidth onPress={() => setAnswer('somebody')}>
-            {copy.somebody}
-          </Button>
-        </View>
-      )}
-
-      {shown === 'advice' && (
-        <View style={{gap: theme.spacing.md}}>
-          <Heading level="headingSmall">{copy.doNot}</Heading>
-          {[copy.whyNot, copy.whatToDo, copy.whatStays].map(sentence => (
-            <Text key={sentence} variant="body" color={theme.colors.textSecondary}>
-              {sentence}
-            </Text>
-          ))}
-          <Button variant="ghost" size="md" fullWidth onPress={() => setAnswer(undefined)}>
-            {copy.back}
-          </Button>
-        </View>
-      )}
+      {shown === 'question' && <OtherDeviceQuestion onAnswer={setAnswer} />}
+      {shown === 'advice' && <OtherDeviceAdvice onBack={() => setAnswer(undefined)} />}
 
       {shown === 'ways' && (
         <>

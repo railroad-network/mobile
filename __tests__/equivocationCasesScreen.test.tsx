@@ -40,7 +40,7 @@ function view(overrides: Partial<EquivocationCaseView>): EquivocationCaseView {
   return {
     case_id: 'aa'.repeat(32),
     subject: BOB,
-    basis: 'outbox_fork',
+    basis: 'cert_return',
     attached: [],
     round: 0,
     round_opened_at: 1,
@@ -88,7 +88,7 @@ test('rows name the accused, basis, round and resolution, and flag an awaited ba
   ];
   const r = await render({navigate: jest.fn()});
   expect(hasText(r, shortAddress(BOB))).toBe(true);
-  expect(hasText(r, 'Signed two different entries at one position')).toBe(true);
+  expect(hasText(r, 'Spent past what a certificate return declared')).toBe(true);
   expect(hasText(r, shortAddress(DAVE))).toBe(true);
   expect(hasText(r, 'Spent past what a certificate return declared')).toBe(true);
   expect(hasText(r, 'round 1')).toBe(true);
