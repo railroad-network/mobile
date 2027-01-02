@@ -28,7 +28,7 @@ import {revealDiagnostic, type Cause, type Failure} from './failure';
 type StationCause = Extract<Cause, {from: 'station'}>;
 type ChannelCause = Extract<Cause, {from: 'channel'}>;
 
-function reasonSentence({reason, params}: StationCause): string | undefined {
+function reasonSentence({reason, params, retryAt}: StationCause): string | undefined {
   if (
     reason === undefined ||
     !Object.prototype.hasOwnProperty.call(STATION_SENTENCES, reason)
@@ -39,7 +39,7 @@ function reasonSentence({reason, params}: StationCause): string | undefined {
   if (entry === 'general') {
     return undefined;
   }
-  return typeof entry === 'string' ? entry : entry(params);
+  return typeof entry === 'string' ? entry : entry(params, retryAt);
 }
 
 /** With no reason to go by, the number still tells some stations' answers apart. */

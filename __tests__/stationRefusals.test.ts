@@ -4,6 +4,7 @@
 import {describeFailure, failureDetails} from '../src/errors/describe';
 import type {Action} from '../src/errors/copy';
 import {failureFrom, revealDiagnostic} from '../src/errors/failure';
+import {deadlineLabel} from '../src/ledger/format';
 import {STATION_REASONS} from '../src/errors/stationReasons';
 import {StationClientError} from '../src/network/StationClient';
 import refusals from './fixtures/station_refusals.json';
@@ -178,4 +179,45 @@ test.each([
   const failure = failureOf(-32602, 'words', reason);
   expect(describeFailure(failure, action)).toBe(sentence);
   expect(failureDetails(failure)).toBeUndefined();
+});
+
+const ALLOWANCE =
+  'You have sent your station as much as it takes from one member for now. Try again after ';
+const ALWAYS = ' You can still confirm, dispute and vote.';
+
+describe('a member who has used up their daily allowance', () => {
+  beforeEach(() => jest.useFakeTimers({now: 1_800_000_000_000}));
+  afterEach(() => jest.useRealTimers());
+
+  const spent = (params: Record<string, unknown>) =>
+    failureFrom(
+      Object.assign(new StationClientError('method-error', 'write allowance', -32012), {
+        writeAttempted: true,
+        reason: 'station.write_allowance_exhausted',
+        params,
+      }),
+    );
+
+  test.each([
+    [3_600, 1_800_003_600],
+    [3_601, 1_800_003_660],
+    [1, 1_800_000_060],
+  ])('is told when, rounded up to the minute: after %i seconds', (retry_after_secs, at) => {
+    const failure = spent({retry_after_secs});
+    expect(failure.outcome).toBe('refused');
+    expect(describeFailure(failure, 'vouch')).toBe(`${ALLOWANCE}${deadlineLabel(at)}.${ALWAYS}`);
+  });
+
+  test('is told the same time however late the sentence is read', () => {
+    const failure = spent({retry_after_secs: 3_600});
+    const first = describeFailure(failure, 'pay');
+    jest.advanceTimersByTime(7_200_000);
+    expect(describeFailure(failure, 'pay')).toBe(first);
+  });
+
+  test.each([undefined, -5, 'soon'])('with a wait of %s, is told to try later', retry_after_secs => {
+    expect(describeFailure(spent({retry_after_secs}), 'message')).toBe(
+      `You have sent your station as much as it takes from one member for now. Try again later.${ALWAYS}`,
+    );
+  });
 });

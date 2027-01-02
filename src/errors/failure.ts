@@ -20,6 +20,7 @@ export type Cause =
       code: number;
       reason: string | undefined;
       params: Readonly<Record<string, unknown>>;
+      retryAt: number | undefined;
     }
   | {
       from: 'channel';
@@ -59,6 +60,13 @@ type CausedOutcome = Extract<Failure, {cause: Cause}>['outcome'];
 
 export const NO_DIAGNOSTIC = redact('');
 
+/** The unix second, on a whole minute, from which the station will take more. */
+function retryAt(wait: unknown): number | undefined {
+  return Number.isSafeInteger(wait) && (wait as number) >= 0
+    ? Math.ceil((Date.now() / 1000 + (wait as number)) / 60) * 60
+    : undefined;
+}
+
 function causeOf(error: unknown): Cause {
   if (error instanceof StationClientError) {
     return error.kind === 'method-error'
@@ -67,6 +75,7 @@ function causeOf(error: unknown): Cause {
           code: error.code ?? 0,
           reason: error.reason,
           params: error.params ?? {},
+          retryAt: retryAt(error.params?.retry_after_secs),
         }
       : {
           from: 'channel',
