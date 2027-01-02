@@ -1,4 +1,5 @@
-import {deadlineLabel, formatCommons} from '../ledger/format';
+import {dayAndTime, deadlineLabel, formatCommons} from '../ledger/format';
+import type {ClockRefusal} from '../network/stationTime';
 import type {StationRefusal} from '../network/stationHttp';
 import type {RecordUnverifiedReason} from '../wallet/verifiedRecord';
 import type {Outcome} from './failure';
@@ -70,6 +71,10 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   'station.read_only':
     'This station only shows records. Connect to your community’s main station to send this.',
   'station.listing_not_on_offer': 'This listing is no longer on offer.',
+  'station.money_only':
+    'Your station paired this phone for its money only: you can see your balance and payments and pay out what you hold.',
+  // The time the station names is in its sealed reply, and said from there.
+  'station.clock_skew': 'general',
   'station.member_ended':
     'A membership this needs has ended, so it can’t be done. Ask whoever runs your station.',
   'station.confirmation_needs_standing':
@@ -94,9 +99,11 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   },
   'ledger.not_enrolled':
     'You’re not enrolled in this community, so you can only spend what you hold. Ask whoever runs your station.',
-  'ledger.already_confirmed': 'You’ve already confirmed this.',
+  'ledger.already_confirmed': 'This has already been accepted.',
   'ledger.no_longer_open':
-    'This payment can’t be confirmed any more. It was settled, cancelled or disputed.',
+    'This payment is no longer waiting for an answer. It was settled, cancelled or disputed.',
+  'ledger.payment_not_taken_back':
+    'You can’t take back a payment. Ask the other person to say no, or wait for it to expire.',
   'ledger.not_confirmed': 'This payment can’t be disputed now.',
   'ledger.not_disputed': 'This dispute is no longer open.',
   'ledger.dispute_window_closed':
@@ -212,13 +219,32 @@ export const UNREACHABLE_SENTENCE =
 export const TOO_LARGE_SENTENCE =
   'The station’s reply was too large for this phone to accept.';
 
+/** Both clocks, and which one to put right. */
+function clockSentence({phoneTime, stationTime, wrong}: ClockRefusal): string {
+  // Each clock names its year when the other is in a different one.
+  const phone = dayAndTime(phoneTime, stationTime * 1000);
+  const station = dayAndTime(stationTime, phoneTime * 1000);
+  switch (wrong) {
+    case 'phone':
+      return `This phone’s clock is slow. It says ${phone} and your station says ${station}. Set the date and time on this phone.`;
+    case 'station':
+      return `Your station’s clock looks wrong. It says ${station} and this phone says ${phone}. Ask whoever runs your station.`;
+    case undefined:
+      return `This phone says ${phone} and your station says ${station}. Check the date and time on this phone. If they’re right, ask whoever runs your station.`;
+  }
+}
+
 export function refusalSentence(
   status: number,
   refusal: StationRefusal | null,
+  clock?: ClockRefusal,
 ): string {
   const notAccepted = 'The station didn’t accept this request. Try again.';
   switch (refusal) {
     case 'clock-skew':
+      if (clock !== undefined) {
+        return clockSentence(clock);
+      }
       return 'One of the two clocks is wrong: this phone’s and the station’s are more than five minutes apart. Check the date and time on this phone. If they’re right, ask whoever runs your station.';
     case 'not-paired':
       return 'The station didn’t recognise this phone. If it keeps happening, ask the station’s operator whether this phone is still paired.';

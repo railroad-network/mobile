@@ -17,6 +17,7 @@ import {
   relativeTime,
   shortAddress,
   MINUS,
+  dayAndTime,
 } from '../src/ledger/format';
 import {paymentCopy, paymentRole, stateBadge, tierBadge, tierLabel} from '../src/ledger/txDisplay';
 
@@ -280,4 +281,10 @@ describe('paymentRole + paymentCopy', () => {
       magnitude: '5.00',
     });
   });
+});
+
+test('a day and time read in one form, with the year only when it is another', () => {
+  const at = new Date(2027, 0, 4, 12, 18).getTime() / 1000;
+  expect(dayAndTime(at, new Date(2027, 5, 1).getTime())).toBe('Mon 4 Jan, 12:18');
+  expect(dayAndTime(at, new Date(2028, 0, 1).getTime())).toBe('Mon 4 Jan 2027, 12:18');
 });

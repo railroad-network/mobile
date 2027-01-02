@@ -38,9 +38,9 @@ import {
   parseAddressQr,
   parseCommons,
   shortAddress,
-  useActivity,
   useBalance,
-  waitingAmounts,
+  canSpendCenti,
+  MAX_PAYMENT_CENTI,
   useConnectivity,
   useIdentity,
   useSendProposal,
@@ -85,7 +85,6 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
 
   const {data: identity} = useIdentity();
   const {data: balance} = useBalance();
-  const {data: activity} = useActivity();
   const {isOffline} = useConnectivity();
   const {wallet} = useWalletSession();
   const sendProposal = useSendProposal();
@@ -120,20 +119,36 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   // An edited payment is not the one in doubt.
   const earlierInDoubt = unanswered && !sameAsFailed;
 
-  const otherWaitingOut = waitingAmounts(
-    activity?.filter(tx => tx.id !== checking?.id) ?? [],
-    Math.floor(Date.now() / 1000),
-  ).outCenti;
-  // A payment in the station's hands can show up as waiting, so what else is
+  // Whether the station's figure already holds a payment in doubt is not known,
+  // so nothing is drawn from it while that one is checked on.
+  const committed = checking === undefined ? balance?.committedCenti : undefined;
+  // A payment in the station's hands can show up as committed, so what else is
   // waiting stays as it was when this one was pressed.
-  const listedWaitingOut = activity === undefined ? undefined : otherWaitingOut;
   const [atPress, setAtPress] = useState<number>();
-  const waitingOut = busy ? atPress : listedWaitingOut;
-  const insufficient = balance !== undefined && amountCenti > balance.centi - (waitingOut ?? 0);
+  const waitingOut = busy ? atPress : committed;
+  const canSpend =
+    balance === undefined ? undefined : canSpendCenti(balance.centi, waitingOut, balance.floorCenti);
+  const overLimit = amountCenti > MAX_PAYMENT_CENTI;
+  const overSpendable = canSpend !== undefined && amountCenti > canSpend;
+  const insufficient =
+    !overSpendable && balance !== undefined && amountCenti > balance.centi - (waitingOut ?? 0);
   const availableAfter =
     balance === undefined || waitingOut === undefined
       ? undefined
       : balance.centi - waitingOut - amountCenti;
+  const limits = [
+    canSpend === 0
+      ? 'You can’t spend anything right now.'
+      : canSpend !== undefined && `You can spend up to ${formatCommons(canSpend)}.`,
+    `One payment can be at most ${formatCommons(MAX_PAYMENT_CENTI)}.`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const tooMuch = overSpendable && (
+    <Banner variant="warning" title="More than you can spend">
+      {`Your station will refuse it. You can spend up to ${formatCommons(canSpend)}.`}
+    </Banner>
+  );
 
   function resetFlow() {
     setStep('recipient');
@@ -171,6 +186,9 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
       setAmountError('Enter an amount greater than zero.');
       return;
     }
+    if (overLimit) {
+      return;
+    }
     setAmountError(null);
     setStep('review');
   }
@@ -187,7 +205,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
       setFailure({failure: appFailure('not-sent', 'own-address'), payment});
       return;
     }
-    setAtPress(listedWaitingOut);
+    setAtPress(committed);
     setBusy(true);
     setFailure(null);
     // The wallet is already unlocked for the session (the lock screen handled
@@ -300,11 +318,17 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
             setAmount(t);
             if (amountError !== null) setAmountError(null);
           }}
-          error={amountError ?? undefined}
+          error={
+            overLimit
+              ? `One payment can be at most ${formatCommons(MAX_PAYMENT_CENTI)}.`
+              : amountError ?? undefined
+          }
+          hint={limits}
           placeholder="0.00"
           keyboardType="decimal-pad"
           autoCorrect={false}
         />
+        {tooMuch}
         {insufficient && (
           <Banner variant="warning" title="This puts you in debt">
             That’s allowed — the Common nets to zero across the community. You’ll owe until you’re
@@ -355,6 +379,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
             </Text>
           </View>
         )}
+        {tooMuch}
         {insufficient && (
           <Banner variant="warning" title="This puts you in debt">
             You’ll owe until you’re paid back — the Common nets to zero across the community.

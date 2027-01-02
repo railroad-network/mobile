@@ -6,6 +6,7 @@ import {
   type StationErrorKind,
 } from '../network/StationClient';
 import {turnedAway, type StationRefusal} from '../network/stationHttp';
+import type {ClockRefusal} from '../network/stationTime';
 import {WalletGoneError} from '../wallet/dropped';
 import {CharterBodyMismatchError} from '../wallet/governance';
 import {
@@ -27,6 +28,7 @@ export type Cause =
       kind: Exclude<StationErrorKind, 'method-error'>;
       status: number | undefined;
       refusal: StationRefusal | null;
+      clock?: ClockRefusal;
     }
   | {from: 'record'; problem: RecordUnverifiedReason}
   | {from: 'app'; problem: AppProblem};
@@ -82,6 +84,7 @@ function causeOf(error: unknown): Cause {
           kind: error.kind,
           status: error.status,
           refusal: error.refusal ?? null,
+          clock: error.clock,
         };
   }
   if (error instanceof RecordUnverifiedError) {

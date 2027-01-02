@@ -15,6 +15,7 @@ import {
 import {StationClient, StationClientError} from '../src/network/StationClient';
 import {runSubscription} from '../src/network/stationSubscription';
 import {getCursor} from '../src/network/stationCursor';
+import {dayAndTime} from '../src/ledger/format';
 import type {Wallet} from '../src/wallet/Wallet';
 
 // --- in-memory secure store -------------------------------------------------
@@ -215,6 +216,7 @@ function stationReply(
   ) => {
     result?: string;
     error?: {code: number; message: string; reason?: unknown; params?: unknown};
+    station_time?: number;
   },
   overrides: ReplyOverrides = {},
 ): Uint8Array {
@@ -1227,5 +1229,146 @@ describe('an unsigned reply', () => {
     await loop;
 
     expect(status).toEqual([false, false]);
+  });
+});
+
+describe('a request refused for its time (ADR-0008 Clarification 2027-01-01)', () => {
+  const NOW = 1_700_000_000;
+  const CLOCK = {code: -32013, message: 'timestamp outside allowed clock skew', reason: 'station.clock_skew'};
+
+  function client(store: MemStore, phone: number, fetchImpl: typeof fetch) {
+    return new StationClient(makeWallet(MOBILE_TAG), STATION_ADDR, {
+      store,
+      fetchImpl,
+      now: () => phone,
+    });
+  }
+  const accepted = (at: number) =>
+    (async (_url: string, init: {body: Uint8Array}) =>
+      okResponse(
+        stationReply(init.body, () => ({result: '{}', station_time: at})),
+      )) as unknown as typeof fetch;
+  const refused = (at: number, overrides: ReplyOverrides = {}) =>
+    (async (_url: string, init: {body: Uint8Array}) =>
+      new Response('timestamp outside allowed clock skew', {
+        status: 401,
+        headers: {
+          'x-rrn-sealed-reply': bytesToHex(
+            stationReply(init.body, () => ({error: CLOCK, station_time: at}), overrides),
+          ),
+        },
+      })) as unknown as typeof fetch;
+  const refusal = (store: MemStore, phone: number, fetchImpl: typeof fetch) =>
+    client(store, phone, fetchImpl)
+      .whoami()
+      .then(
+        () => {
+          throw new Error('was accepted');
+        },
+        (e: StationClientError) => e,
+      );
+
+  test('says what both clocks say', async () => {
+    const store = await pairedStore();
+    const err = await refusal(store, NOW, refused(NOW + 7200));
+
+    expect(err).toMatchObject({kind: 'unauthenticated', refusal: 'clock-skew'});
+    expect(err.clock).toEqual({phoneTime: NOW, stationTime: NOW + 7200});
+    expect(err.message).toContain(dayAndTime(NOW, (NOW + 7200) * 1000));
+    expect(err.message).toContain(dayAndTime(NOW + 7200, (NOW + 7200) * 1000));
+    expect(err.message).toContain('Check the date and time on this phone.');
+  });
+
+  test('a phone behind what the station said before is the slow one', async () => {
+    const store = await pairedStore();
+    await client(store, NOW, accepted(NOW)).whoami();
+    const err = await refusal(store, NOW - 7200, refused(NOW + 60));
+
+    expect(err.clock?.wrong).toBe('phone');
+    expect(err.message).toContain('This phone’s clock is slow.');
+  });
+
+  test('a station behind what it said before is the one that looks wrong', async () => {
+    const store = await pairedStore();
+    await client(store, NOW, accepted(NOW)).whoami();
+    const err = await refusal(store, NOW + 60, refused(NOW - 7200));
+
+    expect(err.clock?.wrong).toBe('station');
+    expect(err.message).toContain('Your station’s clock looks wrong.');
+  });
+
+  test('the time in a refusal is not kept', async () => {
+    const store = await pairedStore();
+    await refusal(store, NOW, refused(NOW + 86400));
+    const err = await refusal(store, NOW, refused(NOW + 900));
+
+    // Had the first been kept, this phone would be called slow.
+    expect(err.clock?.wrong).toBeUndefined();
+  });
+
+  test('a station put right is believed again', async () => {
+    const store = await pairedStore();
+    await client(store, NOW + 86400, accepted(NOW + 86400)).whoami();
+    await client(store, NOW, accepted(NOW)).whoami();
+    const err = await refusal(store, NOW, refused(NOW + 900));
+
+    expect(err.clock?.wrong).toBeUndefined();
+  });
+
+  test('is the same refusal when it arrives as an ordinary reply', async () => {
+    const store = await pairedStore();
+    const carried = (async (_url: string, init: {body: Uint8Array}) =>
+      okResponse(
+        stationReply(init.body, () => ({error: CLOCK, station_time: NOW + 7200})),
+      )) as unknown as typeof fetch;
+    const err = await refusal(store, NOW, carried);
+
+    expect(err).toMatchObject({kind: 'unauthenticated', refusal: 'clock-skew', status: 401});
+    expect(err.clock?.stationTime).toBe(NOW + 7200);
+    expect((await refusal(store, NOW, refused(NOW + 900))).clock?.wrong).toBeUndefined();
+  });
+
+  test('another genuine reply in the refusal’s place leaves a write in doubt', async () => {
+    const store = await pairedStore();
+    const moved = (async (_url: string, init: {body: Uint8Array}) =>
+      new Response('timestamp outside allowed clock skew', {
+        status: 401,
+        headers: {
+          'x-rrn-sealed-reply': bytesToHex(
+            stationReply(init.body, () => ({result: '{}', station_time: NOW})),
+          ),
+        },
+      })) as unknown as typeof fetch;
+    const err = await refusal(store, NOW, moved);
+
+    // Not a refusal the station made, so a write is not called unsent.
+    expect(err.kind).toBe('request-mismatch');
+    expect(err.refusal).toBeUndefined();
+    expect(err.clock).toBeUndefined();
+  });
+
+  test('both years are said when the clocks are in different ones', async () => {
+    const store = await pairedStore();
+    const err = await refusal(store, NOW, refused(NOW - 365 * 86400));
+
+    expect(err.message).toContain(String(new Date(NOW * 1000).getFullYear()));
+    expect(err.message).toContain(String(new Date((NOW - 365 * 86400) * 1000).getFullYear()));
+  });
+
+  test('a time no calendar holds is not shown', async () => {
+    const store = await pairedStore();
+    const err = await refusal(store, NOW, refused(9e15));
+
+    expect(err.clock).toBeUndefined();
+    expect(err.message).toContain('One of the two clocks is wrong');
+  });
+
+  test('a time that does not verify is not shown', async () => {
+    const store = await pairedStore();
+    const err = await refusal(store, NOW, refused(NOW + 7200, {signWrong: true}));
+
+    expect(err).toMatchObject({refusal: 'clock-skew'});
+    expect(err.clock).toBeUndefined();
+    expect(err.message).toContain('One of the two clocks is wrong');
   });
 });

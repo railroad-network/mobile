@@ -47,7 +47,8 @@ export {
   useVerifiedDeclaration,
   useVerifiedEnding,
 } from './useEmergency';
-export {waitingAmounts, type Waiting} from './waiting';
+export {comingInCenti} from './waiting';
+export {canSpendCenti, MAX_PAYMENT_CENTI} from './limits';
 export {EMERGENCY_DRAFT, hasDrafts, MEASURE_DRAFT, PROPOSAL_DRAFT, useDraft} from './drafts';
 export {useToday} from './useToday';
 export {useAmendment, type Amendment} from './useAmendment';

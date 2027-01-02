@@ -114,4 +114,11 @@ export interface BootstrapGrace {
 export interface Balance {
   /** Signed balance in centi (mutual-credit; may be negative). */
   centi: number;
+  /**
+   * What the member has signed for that has not settled, certificates included,
+   * and the lowest balance they may sign down to (zero where they are not
+   * enrolled). Both are the station's figures; an older station sends neither.
+   */
+  committedCenti?: number;
+  floorCenti?: number;
 }

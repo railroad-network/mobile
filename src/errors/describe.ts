@@ -57,7 +57,7 @@ function numberSentence(code: number): string | undefined {
 
 function channelSentence(cause: ChannelCause, action: Action): string {
   if (cause.status !== undefined) {
-    return refusalSentence(cause.status, cause.refusal);
+    return refusalSentence(cause.status, cause.refusal, cause.clock);
   }
   switch (cause.kind) {
     case 'unreachable':

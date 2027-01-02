@@ -13,6 +13,8 @@ import okio.ForwardingSource
 import okio.buffer
 
 private const val MAX_UNZIPPED_BYTES = 16L * 1024 * 1024
+private const val SEALED_REPLY = "x-rrn-sealed-reply"
+private val SEALED_HEX = Regex("[0-9a-f]{1,8192}")
 
 /**
  * Configures the requests behind React Native's `fetch`, which the app uses only
@@ -58,10 +60,13 @@ private object StationReplyGuard : Interceptor {
       throw IOException("unusable HTTP status")
     }
     val body = response.body ?: return response
+    // React Native logs a malformed name, so only the header the app reads goes
+    // on, and only as it should look: a sealed reply, in hex.
+    val kept = Headers.Builder()
+    response.header(SEALED_REPLY)?.takeIf(SEALED_HEX::matches)?.let { kept.add(SEALED_REPLY, it) }
     return response
       .newBuilder()
-      // The app reads none of them, and React Native logs a malformed name.
-      .headers(Headers.Builder().build())
+      .headers(kept.build())
       .body(CappedBody(body))
       .build()
   }

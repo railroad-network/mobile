@@ -13,6 +13,7 @@ import fixture from './fixtures/cross_platform_channel.json';
 const req = fixture.request;
 const SEALED_REQUEST = utf8ToBytes('sealed request');
 const SEALED_REPLY = hexToBytes(fixture.sealed_ok_reply);
+let SEALED_REPLY_NOW = SEALED_REPLY;
 
 class MemStore implements SecureStore {
   readonly map = new Map<string, Uint8Array>();
@@ -31,7 +32,7 @@ class MemStore implements SecureStore {
 }
 
 const stationSignatures = new Set(
-  [fixture.ok_reply, fixture.err_reply, fixture.negative.reply].map(
+  [fixture.ok_reply, fixture.err_reply, fixture.negative.reply, fixture.stale_request.reply].map(
     r => `${r.signed_message}|${r.signature}`,
   ),
 );
@@ -99,13 +100,16 @@ function memberWallet(replyFrame: string): Wallet {
       return makeSignature(hexToBytes(req.signature));
     },
     open: async (sealed: Uint8Array) => {
-      expect(sealed).toEqual(SEALED_REPLY);
+      expect(sealed).toEqual(SEALED_REPLY_NOW);
       return hexToBytes(replyFrame);
     },
   } as unknown as Wallet;
 }
 
-async function balanceWith(replyFrame: string): Promise<{balance_centi: number}> {
+async function balanceWith(
+  replyFrame: string,
+  answer: () => Response = () => new Response(SEALED_REPLY.slice()),
+): Promise<{balance_centi: number}> {
   const store = new MemStore();
   await addPairedStation(
     {address: fixture.station_address, host: '192.168.1.5', port: 7500, pairedAt: 1},
@@ -114,7 +118,7 @@ async function balanceWith(replyFrame: string): Promise<{balance_centi: number}>
   const fetchImpl = (async (url: string, init: {body: Uint8Array}) => {
     expect(url).toBe('http://192.168.1.5:7500/rpc');
     expect(init.body).toEqual(SEALED_REQUEST);
-    return new Response(SEALED_REPLY.slice());
+    return answer();
   }) as unknown as typeof fetch;
   const client = new StationClient(memberWallet(replyFrame), fixture.station_address, {
     store,
@@ -126,6 +130,7 @@ async function balanceWith(replyFrame: string): Promise<{balance_centi: number}>
 
 beforeAll(() => registerRrnCryptoFfi(ffi));
 beforeEach(() => {
+  SEALED_REPLY_NOW = SEALED_REPLY;
   jest.spyOn(Date, 'now').mockReturnValue(req.fields.nonce);
 });
 afterEach(() => jest.restoreAllMocks());
@@ -133,6 +138,24 @@ afterEach(() => jest.restoreAllMocks());
 describe('channel replies against the station fixture', () => {
   it("accepts the station's reply bound to this request", async () => {
     expect(await balanceWith(fixture.ok_reply.frame)).toEqual({balance_centi: 2400});
+  });
+
+  it("reads the station's time from its sealed reply to a stale request", async () => {
+    const stale = fixture.stale_request;
+    const sealed = hexToBytes(stale.sealed_reply);
+    // The stand-in opens one sealed reply; this is the one it is given.
+    SEALED_REPLY_NOW = sealed;
+    const err = await balanceWith(
+      stale.reply.frame,
+      () =>
+        new Response(stale.body, {
+          status: stale.status,
+          headers: {[stale.header]: stale.sealed_reply},
+        }),
+    ).catch(e => e);
+
+    expect(err).toMatchObject({kind: 'unauthenticated', refusal: 'clock-skew'});
+    expect(err.clock).toEqual({phoneTime: req.fields.timestamp, stationTime: 1760403600});
   });
 
   it('a reply bound to another request is refused', async () => {

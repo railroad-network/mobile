@@ -58,6 +58,10 @@ export const SecureStoreKeys = {
    * persist to survive an app restart. Non-secret (a counter, not key material);
    * saved without a biometric gate. See {@link network/StationClient}. */
   STATION_NONCES: 'rrn.station.nonces',
+  /** Per-station clock, as last signed in an accepted reply: a JSON map of
+   * station address → Unix seconds. Non-secret. See
+   * {@link network/stationTime}. */
+  STATION_TIMES: 'rrn.station.times',
   /** Per-station push-event cursor for the subscribe long-poll (T1.3.5): a JSON
    * map of station address → the log seq to send as `last_seen_event_id`, so the
    * station returns only newer events; persisted so a restart resumes where it
