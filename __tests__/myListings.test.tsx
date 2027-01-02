@@ -107,7 +107,7 @@ test('renders own listings with their state', async () => {
 test('tapping a listing opens its detail', async () => {
   const navigation = nav();
   const r = await render(navigation);
-  await press(cardFor(r, 'active, titled “\u2068Sourdough loaves\u2069”'));
+  await press(cardFor(r, 'active, 3.50 Commons, titled “\u2068Sourdough loaves\u2069”'));
   expect(navigation.navigate).toHaveBeenCalledWith('ListingDetail', {listingId: 'id-active'});
 });
 
@@ -122,11 +122,17 @@ test('the card offers no close action — closing lives on the detail screen', a
 test('the state is spoken before the title, which is quoted last', async () => {
   mockRows.data = [row({title: 'Old chairs, closed'})];
   const r = await render();
-  expect(cardFor(r, 'active, titled “\u2068Old chairs, closed\u2069”')).toBeTruthy();
+  expect(cardFor(r, 'active, 3.50 Commons, titled “\u2068Old chairs, closed\u2069”')).toBeTruthy();
 });
 
 test('an empty list invites the first listing', async () => {
   mockRows.data = [];
   const r = await render();
   expect(hasText(r, 'Nothing listed yet')).toBe(true);
+});
+
+test('a listing with no price is spoken as free', async () => {
+  mockRows.data = [row({surface: 'commons', amount_centi: 0, title: 'Tool shed'})];
+  const r = await render();
+  expect(cardFor(r, 'active, Free, titled “\u2068Tool shed\u2069”')).toBeTruthy();
 });

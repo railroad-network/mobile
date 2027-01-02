@@ -55,4 +55,5 @@ test('renders zero without a sign', async () => {
 test('can drop the sign (balance hero)', async () => {
   const r = await render(<Amount centi={2400} signed={false} />);
   expect(digitsOf(r)).toBe('24.00');
+  expect(labelOf(r)).toBe('24.00 Commons');
 });

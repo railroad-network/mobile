@@ -13,7 +13,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Amount, Badge, Button, Card, Heading, ScreenHeader, Text} from '../../components';
 import {LoadErrorCard} from '../../components/LoadErrorCard';
-import {relativeTime} from '../../ledger';
+import {relativeTime, spokenCommons} from '../../ledger';
 import {categoryLabel, useMyListings, useRefreshMarketplace} from '../../marketplace';
 import type {StationListingState, StationMyListingRow} from '../../network/StationClient';
 import {spokenLabel} from '../../text/memberText';
@@ -116,7 +116,16 @@ function MyListingCard({
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={spokenLabel([stateLabel(row)], 'titled', row.title)}>
+      accessibilityLabel={spokenLabel(
+        [
+          stateLabel(row),
+          row.amount_centi === 0 && row.surface === 'commons'
+            ? 'Free'
+            : spokenCommons(row.amount_centi, row.amount_centi < 0),
+        ],
+        'titled',
+        row.title,
+      )}>
       <Card style={{backgroundColor: pressed ? theme.colors.surfaceSunken : undefined}}>
         <View style={styles.cardTop}>
           <View style={styles.cardHead}>
