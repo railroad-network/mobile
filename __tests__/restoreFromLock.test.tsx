@@ -24,6 +24,7 @@ import {
 import {getOutbox} from '../src/ledger/outbox';
 import {StationClientError, type StationClient} from '../src/network/StationClient';
 import type {VerifiedProposal} from '../src/wallet/verifiedRecord';
+import {recoveryAdviceCopy} from '../src/screens/onboarding/recoveryAdviceCopy';
 import {loadHeldShards, saveHeldShard} from '../src/wallet/heldShards';
 import {saveProfile} from '../src/wallet/profile';
 import {createWallet, loadWallet, saveWalletToBytes, Wallet} from '../src/wallet/Wallet';
@@ -244,6 +245,11 @@ async function restoreUpToNotNow(exported: string) {
   await press('Not now');
 }
 
+async function replaceAnyway() {
+  await press('Replace it anyway');
+  await press(recoveryAdviceCopy.nobody);
+}
+
 async function restoreUpToSave(exported: string) {
   await restoreUpToNotNow(exported);
   await settle(5000);
@@ -341,13 +347,35 @@ test('another identity replaces the wallet only once the member says so', async 
   await lockedOut();
   await restoreUpToSave(await exportOfAnotherIdentity());
 
-  await press('Replace it anyway');
+  await replaceAnyway();
   await settle(5000);
 
   expect(offered('Unlock')).toBe(false);
   phone.boot();
   expect((await loadWallet(NEW_PASS))?.address).not.toBe(member.address);
   expect(Object.keys(await loadHeldShards())).toEqual(['rrn1friend']);
+});
+
+test('replacing with another identity asks who can open its old phone first', async () => {
+  await memberPhone({locked: true});
+  phone.removeScreenLock();
+  await lockedOut();
+  const before = phone.services();
+  await restoreUpToSave(await exportOfAnotherIdentity());
+
+  await press('Replace it anyway');
+  await settle(5000);
+  expect(shown()).toContain(recoveryAdviceCopy.question);
+  expect(phone.services()).toEqual(before);
+
+  await press(recoveryAdviceCopy.somebody);
+  expect(shown()).toContain(recoveryAdviceCopy.doNot);
+  expect(offered('Replace it anyway')).toBe(false);
+  expect(offered(recoveryAdviceCopy.nobody)).toBe(false);
+
+  await press('Keep the stored wallet');
+  expect(offered('Unlock')).toBe(true);
+  expect(phone.services()).toEqual(before);
 });
 
 test('leaving the app while it restores ends at the lock screen', async () => {
@@ -386,7 +414,7 @@ test('leaving the app before saying to replace does not lock the restored wallet
   await restoreUpToSave(await exportOfAnotherIdentity());
 
   await leaveAndReturn();
-  await press('Replace it anyway');
+  await replaceAnyway();
   await settle(5000);
 
   expect(offered('Unlock')).toBe(false);
@@ -427,7 +455,7 @@ describe('what the replaced wallet had not heard back about', () => {
     await unlock();
     await restoreUpToSave(exported);
     if (otherIdentity) {
-      await press('Replace it anyway');
+      await replaceAnyway();
       await settle(5000);
     }
     expect(offered('Unlock')).toBe(false);
