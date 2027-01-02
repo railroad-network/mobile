@@ -193,3 +193,19 @@ test('a published listing is not kept', async () => {
   await advance(again);
   expect(again.root.find(n => n.props.accessibilityLabel === 'Title').props.value).toBe('');
 });
+
+test('a cancelled listing is not kept', async () => {
+  const first = await render();
+  await press(pressable(first, 'Services'));
+  await advance(first);
+  await type(first, 'Title', 'Maths tutoring');
+  const leave = (label: string) =>
+    first.root.find(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function');
+  await press(leave('Back'));
+  await press(leave('Cancel'));
+  act(() => first.unmount());
+
+  const again = await render();
+  await advance(again);
+  expect(again.root.find(n => n.props.accessibilityLabel === 'Title').props.value).toBe('');
+});

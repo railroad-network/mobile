@@ -17,6 +17,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {ThemeProvider} from '../src/theme';
 import {Vouch} from '../src/screens/main/Vouch';
 import {clearDrafts} from '../src/ledger/drafts';
+import {appFailure} from '../src/errors/failure';
 import {shortAddress} from '../src/ledger';
 import {asWriteError} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
@@ -417,4 +418,29 @@ test('a scanned code that is no address is not kept', async () => {
 
   const again = await renderVouch();
   expect(field(again, 'Vouch for').props.value).toBe('');
+});
+
+test.each([
+  ['is still on its way', undefined],
+  ['has gone', {ok: true, vouchId: 'ab', community: 'c'}],
+])('a failed vouch does not come back over a later one that %s', async (_, later) => {
+  const answers: ((result: unknown) => void)[] = [];
+  mockSubmitVouch.mockImplementation(() => new Promise(resolve => answers.push(resolve)));
+  const first = await renderVouch();
+  await toReview(first, {address: 'rrn1maria', statement: 'about maria'});
+  await press(button(first, 'Sign & vouch'));
+  act(() => first.unmount());
+
+  const second = await renderVouch();
+  await toReview(second, {address: 'rrn1tom', statement: 'about tom'});
+  await press(button(second, 'Sign & vouch'));
+  if (later !== undefined) {
+    await act(async () => answers[1](later));
+  }
+  await act(async () => answers[0]({ok: false, failure: appFailure('not-sent', 'locked')}));
+
+  expect(hasText(second, 'about maria')).toBe(false);
+  act(() => second.unmount());
+  const third = await renderVouch();
+  expect(field(third, 'Vouch for').props.value).toBe('');
 });

@@ -550,3 +550,18 @@ test('a scanned code that is no address is not kept', async () => {
   const again = await renderSend();
   expect(field(again, 'Pay to').props.value).toBe('');
 });
+
+test('a payment that went through does not come back for a field touched on the way', async () => {
+  let answer!: (result: unknown) => void;
+  mockSendProposal.mockReturnValue(new Promise(resolve => (answer = resolve)));
+  const first = await renderSend();
+  await toReview(first);
+  await press(button(first, 'Sign & propose'));
+  await press(first.root.find(n => n.props.accessibilityLabel === 'Back' && typeof n.props.onPress === 'function'));
+  await type(field(first, 'Amount'), '3.5');
+  await act(async () => answer({ok: true, id: 'deadbeefcafef00d'}));
+  act(() => first.unmount());
+
+  const again = await renderSend();
+  expect(field(again, 'Pay to').props.value).toBe('');
+});

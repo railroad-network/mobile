@@ -8,6 +8,9 @@ const drafts = new Map<string, {owner: string; value: unknown}>();
 const onRestore = new Map<string, Set<(value: unknown) => void>>();
 const keyOf = (owner: string, name: string) => `${owner} ${name}`;
 let cleared = 0;
+/** The latest send from each draft, so that an earlier one puts nothing back. */
+const latestSend = new Map<string, number>();
+let sends = 0;
 
 type Keep<T> = (next: T | ((was: T) => T)) => void;
 type SendDraft<T> = <R extends {ok: boolean}>(
@@ -54,7 +57,7 @@ export function useDraft<T>(name: string, empty: T): [T, Keep<T>, SendDraft<T>] 
     [key, owner, show],
   );
   const sendDraft = useCallback<SendDraft<T>>(
-    (send, refused) => dropWhileSending(key, send, refused),
+    (send, refused) => dropWhileSending(key, () => onScreen.current, send, refused),
     [key],
   );
   return [value, keep, sendDraft];
@@ -66,18 +69,31 @@ export function useDraft<T>(name: string, empty: T): [T, Keep<T>, SendDraft<T>] 
  */
 async function dropWhileSending<T, R extends {ok: boolean}>(
   key: string,
+  stillShown: () => boolean,
   send: () => Promise<R>,
   refused?: (was: T, result: R) => T,
 ): Promise<R> {
   const draft = drafts.get(key);
   const before = cleared;
+  const mine = ++sends;
+  latestSend.set(key, mine);
   drafts.delete(key);
   let result: R | undefined;
   try {
     result = await send();
     return result;
   } finally {
-    if (!result?.ok && draft !== undefined && !drafts.has(key) && before === cleared) {
+    if (result?.ok) {
+      // What was touched on the way goes with what was sent.
+      if (stillShown()) {
+        drafts.delete(key);
+      }
+    } else if (
+      latestSend.get(key) === mine &&
+      draft !== undefined &&
+      !drafts.has(key) &&
+      before === cleared
+    ) {
       const value =
         result !== undefined && refused ? refused(draft.value as T, result) : draft.value;
       drafts.set(key, {owner: draft.owner, value});

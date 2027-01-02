@@ -35,6 +35,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Amount, Badge, Banner, Button, Card, Field, ScreenHeader, Text} from '../../components';
 import {FailureNotice} from '../../components/FailureNotice';
 import type {Failure} from '../../errors/failure';
+import {dropDraft} from '../../ledger/drafts';
 import {parseCommons, useDraft} from '../../ledger';
 import {formatCommonsMagnitude, ungroupAmount} from '../../ledger/format';
 import {
@@ -52,6 +53,7 @@ import {
 import type {StationListingDetail} from '../../network/StationClient';
 import {isEmptyPatch} from '../../wallet/listing';
 import {useTheme, type Theme} from '../../theme';
+import {useWalletSession} from '../../wallet/WalletSession';
 import type {MainStackScreenProps} from '../../navigation/types';
 
 /** The ordered steps of the create flow — the whole listing. */
@@ -164,6 +166,7 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const createListing = useCreateListing();
+  const {wallet} = useWalletSession();
   const editListing = useEditListing();
 
   const editListingId = route.params?.editListingId;
@@ -218,6 +221,9 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
     setError(undefined);
     setFailed(undefined);
     if (stepIndex === 0) {
+      if (!editing) {
+        dropDraft(wallet?.address ?? '', 'listing');
+      }
       navigation.goBack();
     } else {
       setStepIndex(i => i - 1);
