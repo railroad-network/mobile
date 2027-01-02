@@ -85,12 +85,10 @@ function phone() {
     neverAsked: async () => false,
   };
   let served = inquiry([]);
-  const read = jest.fn(async () => served.thread);
   const client: SubscribeClient = {
     myCases: async () => ({cards: [], more: 0}),
     subscribe: async () => ({lastSeenEventId: 0, events: []}),
     myInquiries: async () => ({inquiries: [served.row]}),
-    inquiryThread: read,
   };
   const sync = (next: ReturnType<typeof inquiry>, at: PairedStation = station) => {
     served = next;
@@ -103,11 +101,11 @@ function phone() {
     });
   };
   const alerts = () => shown.filter(c => c.id === 'inquiry-inq');
-  return {sync, alerts, withdrawn, read, store, notifier, client};
+  return {sync, alerts, withdrawn, store, notifier, client};
 }
 
 test('a message from the other side is announced once, by address and in no words of theirs', async () => {
-  const {sync, alerts, read} = phone();
+  const {sync, alerts} = phone();
   const theirs = inquiry([OTHER]);
   await sync(theirs);
   await sync(theirs);
@@ -116,7 +114,6 @@ test('a message from the other side is announced once, by address and in no word
   expect(alerts()[0].title).toBe('rrn1other…aaaaa');
   expect(JSON.stringify(alerts())).not.toContain('private words');
   expect(JSON.stringify(alerts())).not.toContain('Seed potatoes');
-  expect(read).not.toHaveBeenCalled();
 });
 
 test('the member’s own message is not announced', async () => {
@@ -133,10 +130,11 @@ test('a later message from the other side is announced again', async () => {
 });
 
 test('a conversation is warned about once, a day before it closes for quiet', async () => {
+  const young = phone();
+  await young.sync(inquiry([SELF], now() - 5 * DAY));
+  expect(young.alerts()).toHaveLength(0);
+
   const {sync, alerts} = phone();
-  const early = inquiry([SELF], now() - 5 * DAY);
-  await sync(early);
-  expect(alerts()).toHaveLength(0);
 
   const late = inquiry([SELF], now() - 6 * DAY - 60);
   await sync(late);
@@ -162,12 +160,11 @@ test('a list from before what the thread screen saw changes nothing', async () =
 });
 
 test('a station that does not say who wrote last has no conversation called new', async () => {
-  const {sync, alerts, read} = phone();
+  const {sync, alerts} = phone();
   const theirs = inquiry([OTHER]);
   delete theirs.row.last_sender;
   await sync(theirs);
   expect(alerts()).toHaveLength(0);
-  expect(read).not.toHaveBeenCalled();
 });
 
 const second: PairedStation = {address: 'rrn1second', host: '10.0.0.6', port: 7500, pairedAt: 2};

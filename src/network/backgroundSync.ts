@@ -45,7 +45,6 @@ import {
   StationClient,
   type MyCases,
   type StationEvent,
-  type StationInquiryThread,
   type StationMyInquiryRow,
 } from './StationClient';
 import type {Wallet} from '../wallet/Wallet';
@@ -54,10 +53,6 @@ import type {Wallet} from '../wallet/Wallet';
 export interface SubscribeClient {
   myCases(options?: {skip?: number; signal?: AbortSignal}): Promise<MyCases>;
   myInquiries(options?: {signal?: AbortSignal}): Promise<{inquiries: StationMyInquiryRow[]}>;
-  inquiryThread(
-    inquiryId: string,
-    options?: {signal?: AbortSignal},
-  ): Promise<StationInquiryThread>;
   subscribe(
     lastSeenEventId: number,
     options?: {signal?: AbortSignal},
@@ -79,8 +74,6 @@ export interface BackgroundSyncDeps {
   /** External abort (e.g. the OS reclaiming the task). */
   signal?: AbortSignal;
 }
-
-const THREADS_PER_PASS = 5;
 
 /** Default cap on each call's wait — short, to fit a background budget. */
 const DEFAULT_TIMEOUT_MS = 8_000;
@@ -193,11 +186,9 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
                 async signal =>
                   readInquiryNews(
                     (await client.myInquiries({signal})).inquiries,
-                    id => client.inquiryThread(id, {signal}),
                     station.address,
                     wallet.address,
                     store,
-                    {limit: THREADS_PER_PASS, signal},
                   ),
                 left,
                 deps.signal,

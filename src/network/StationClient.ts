@@ -2118,6 +2118,9 @@ export interface StationMyInquiryRow {
   /** The most recent offer on the table (opening, last counter, or agreed price),
    * in centi-Commons. */
   latest_offer_centi?: number;
+  /** The `rrn1…` address that wrote the latest message, the opening one
+   * counting. An older station does not send it. */
+  last_sender?: string;
   /** Unix seconds of the latest activity — rows sort by this, newest first. */
   last_activity_at: number;
 }

@@ -1,5 +1,4 @@
 /** How much a member may pay. */
-import type {Balance} from './types';
 
 /** From 50.00 a payment needs checks that do not exist yet, so the station refuses it. */
 export const MAX_PAYMENT_CENTI = 4999;

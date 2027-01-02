@@ -1,7 +1,6 @@
 /**
- * What is new in the member's conversations. The station lists when each was
- * last written to and not by whom, so a conversation that changed is read to
- * tell the other side's words from the member's own.
+ * What is new in the member's conversations, from the station's list: when each
+ * was last written to, and by whom.
  */
 import {SecureStoreKeys} from '../crypto/constants';
 import type {SecureStore} from '../crypto/SecureStore';
@@ -65,23 +64,6 @@ function theyWroteLast(thread: StationInquiryThread, self: string): boolean {
   return (last?.sender ?? thread.buyer) !== self;
 }
 
-/**
- * Stores what a read found. A mark for the same activity stays, seen or not, and
- * so does one that changed during the read: the thread screen saw it then, and
- * may have seen more.
- */
-function keepUnlessKnown(
-  current: InquiryMarks,
-  beforeReading: InquiryMarks,
-  id: string,
-  found: InquiryMark,
-): void {
-  const held = current[id]?.lastActivityAt;
-  if (held !== found.lastActivityAt && held === beforeReading[id]?.lastActivityAt) {
-    current[id] = found;
-  }
-}
-
 export interface InquiryNews {
   openRows: StationMyInquiryRow[];
   marks: InquiryMarks;
@@ -90,42 +72,22 @@ export interface InquiryNews {
 
 export async function readInquiryNews(
   listed: StationMyInquiryRow[],
-  readThread: (inquiryId: string) => Promise<StationInquiryThread>,
   station: string,
   self: string,
   store: SecureStore,
-  {limit, signal}: {limit: number; signal?: AbortSignal},
 ): Promise<InquiryNews> {
   const rows = listed.filter(row => row.state === 'open');
-  const known = await updateInquiryMarks(station, store, () => {});
-  const changed = rows
-    .filter(row => known[row.inquiry_id]?.lastActivityAt !== row.last_activity_at)
-    .slice(0, limit);
-  const found: InquiryMarks = {};
-  for (const row of changed) {
-    if (signal?.aborted) {
-      break;
-    }
-    const thread = await readThread(row.inquiry_id).catch(() => undefined);
-    if (thread !== undefined) {
-      found[row.inquiry_id] = {
-        // The thread's own time: it may be newer than the list's.
-        lastActivityAt: thread.last_activity_at,
-        otherSideWroteLast: theyWroteLast(thread, self),
-        seen: false,
-      };
-    }
-  }
   const open = new Set(rows.map(row => row.inquiry_id));
   let gone: string[] = [];
   const marks = await updateInquiryMarks(station, store, current => {
-    for (const [id, mark] of Object.entries(found)) {
-      keepUnlessKnown(current, known, id, mark);
+    for (const {inquiry_id: id, last_sender: sender, last_activity_at: at} of rows) {
+      // A mark as new as the row stays, seen or not: the thread screen can have
+      // read past what this list holds.
+      if (sender !== undefined && !(current[id]?.lastActivityAt >= at)) {
+        current[id] = {lastActivityAt: at, otherSideWroteLast: sender !== self, seen: false};
+      }
     }
-    // Only what was marked before the list was read can be missing from it.
-    gone = Object.keys(current).filter(
-      id => !open.has(id) && current[id].lastActivityAt === known[id]?.lastActivityAt,
-    );
+    gone = Object.keys(current).filter(id => !open.has(id));
     gone.forEach(id => delete current[id]);
   });
   return {openRows: rows, marks, gone};

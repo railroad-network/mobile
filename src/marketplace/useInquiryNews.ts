@@ -9,8 +9,6 @@ import {inquiryNotificationId} from '../notifications/inquiryNotification';
 import {useWalletSession} from '../wallet/WalletSession';
 import {isUnread, markInquirySeen, readInquiryNews} from './inquiryNews';
 
-const THREADS_PER_LOOK = 20;
-
 const newsKey = (station: string | null) => ['marketplace', 'inquiryNews', station] as const;
 
 export function useUnreadInquiries(listed: StationMyInquiryRow[] | undefined): Set<string> {
@@ -29,11 +27,9 @@ export function useUnreadInquiries(listed: StationMyInquiryRow[] | undefined): S
     queryFn: async (): Promise<string[]> => {
       const {marks, gone} = await readInquiryNews(
         (await client!.myInquiries()).inquiries,
-        id => client!.inquiryThread(id),
         station!,
         wallet!.address,
         getSecureStore(),
-        {limit: THREADS_PER_LOOK},
       );
       for (const id of gone) {
         await getNotifier()?.withdraw(inquiryNotificationId(id));
