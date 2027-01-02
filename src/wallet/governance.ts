@@ -34,11 +34,16 @@ const VOTE_KIND = 'rrn.gov.vote';
 /** A ballot choice — the text discriminant the station's `VoteChoice` encodes to. */
 export type VoteChoice = 'yes' | 'no' | 'abstain';
 
-/** A rule as the member typed it. An empty `appliesTo` makes it a statute. */
+/**
+ * A proposal as the member wrote it. With `endsAt` it is a measure under an
+ * emergency; without, a rule, which an empty `appliesTo` makes a statute.
+ */
 export interface ProposalDraft {
   title: string;
   body: string;
   appliesTo: string;
+  /** When a measure lapses, unix seconds. */
+  endsAt?: number;
 }
 
 export interface SignedProposal {
@@ -48,8 +53,8 @@ export interface SignedProposal {
   signature: Uint8Array;
 }
 
-export function trimmedDraft({title, body, appliesTo}: ProposalDraft): ProposalDraft {
-  return {title: title.trim(), body: body.trim(), appliesTo: appliesTo.trim()};
+export function trimmedDraft({title, body, appliesTo, endsAt}: ProposalDraft): ProposalDraft {
+  return {title: title.trim(), body: body.trim(), appliesTo: appliesTo.trim(), endsAt};
 }
 
 /**
@@ -61,9 +66,14 @@ export async function createSignedProposal(
   draft: ProposalDraft,
   createdAt: number,
 ): Promise<SignedProposal> {
-  const {title, body, appliesTo} = trimmedDraft(draft);
+  const {title, body, appliesTo, endsAt} = trimmedDraft(draft);
   const kind: CborValue =
-    appliesTo === ''
+    endsAt !== undefined
+      ? map([
+          ['type', text('emergency')],
+          ['expires_at', int(endsAt)],
+        ])
+      : appliesTo === ''
       ? map([['type', text('statute')]])
       : map([
           ['type', text('administrative_rule')],

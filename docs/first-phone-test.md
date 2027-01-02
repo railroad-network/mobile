@@ -52,7 +52,7 @@ community's wallet, station or passphrase into this test.
 ## About three hours
 
 The times are a guess for a person doing this the first time. It splits well
-into two sessions: parts 1 to 7, then 9 to 11.
+into two sessions: parts 1 to 8, then 9 to 11.
 
 | Part | Time | Can be skipped the first time |
 | --- | --- | --- |
@@ -63,7 +63,7 @@ into two sessions: parts 1 to 7, then 9 to 11.
 | 5. Pay, confirm, settle | 25 min | station off, the limit |
 | 6. Contest and judge | 15 min | appeal |
 | 7. Propose and vote | 10 min | |
-| 8. Emergencies | not written | |
+| 8. Emergencies | 15 min | the measure |
 | 9. Market | 25 min | vouching |
 | 10. Lose and restore a phone | 20 min, plus 15 for 10.5 | screen-lock removal |
 | 11. Notifications with the app closed | 10 min, plus up to 45 min waiting | |
@@ -247,7 +247,58 @@ again the app shows the choices again, but a second vote is refused.
 
 ## 8. Emergencies
 
-*Left for the emergency screens. Their steps go here.*
+The station signed the charter as a founder, so with three phones there are
+four voters and three signatures put an emergency in force. With two phones
+there are three voters and two do. It is a real emergency, not a practice: run
+it only on this test station, and end it in 8.7.
+
+8.1. On **A**: **Community → Charter & proposals → Emergencies → Ask for an
+emergency**. Fill **What is happening** and **What it is about**, choose
+**1 day**, and tap **Review**.
+**See:** that a decision still takes at least a day, that nothing here moves
+money, that a rehearsal counts as a real one, that it takes force once at least
+two thirds of the voters have signed, and that it cannot be taken back.
+
+8.2. Before signing, switch to another app, come back, unlock and open **Ask
+for an emergency** again.
+**See:** what you typed is there. **Review**, then **Sign and ask**.
+**See:** the request, "Asked by you", "1 of 3 have signed" (with two phones,
+"1 of 2") and "You've signed this."
+**Fail:** the text is gone, or the request is listed twice.
+
+8.3. On **B**: **Community → Charter & proposals**.
+**See:** "1 emergency request is waiting for signatures." Tap **Emergencies**.
+The request shows A's words and A's short address, and how many have signed.
+**Fail:** it names who has signed, or the words differ from what A typed.
+
+8.4. On **B**, tap **Sign this request**.
+**See:** "2 of 3 have signed" and "You've signed this." With two phones it
+takes force at once: go on to 8.5 and look for what it describes.
+
+8.5. **(needs C)** On **C**: **Emergencies → Sign this request**.
+**See:** it takes force **at once**. It moves to **In force**, with "Signed by"
+and the three who signed. Within a quarter of a minute, Home on all three
+phones shows **Emergency in force** with A's words, when it ends, and that the
+charter is frozen.
+**Fail:** it still waits after the third signature, a phone shows no banner
+after pulling down on Home, or the words or the end differ between phones.
+
+8.6. *(Skip the first time.)* On **B**: **Emergencies → Propose a measure**.
+Fill **Title** and **Text**, choose an end, **Review**, **Sign and send**.
+**See:** before signing, that co-signing and voting close at least a day after
+it is sent. After sending, "Others must co-sign it." **Co-sign** it on **A** and
+**C** (with two phones, on **A**), then the operator, as in 7.2:
+`rrn governance cosign <proposal_id>`.
+**See:** it opens for voting; vote on the phones. It closes a day later, so you
+will see it in force only if you look tomorrow.
+**Fail:** no end can be chosen, or the station refuses what the phone offered.
+
+8.7. On **A**: **Emergencies → Ask to end it**.
+**See:** "1 of 3 have signed to end it" (with two phones, "1 of 2").
+On **B**, **Sign to end it**. **(needs C)** On **C**, the same.
+**See:** with the last signature the banner leaves every phone, and
+**Emergencies** says no emergency is in force.
+**Fail:** the banner stays after pulling down on Home.
 
 ## 9. Market
 

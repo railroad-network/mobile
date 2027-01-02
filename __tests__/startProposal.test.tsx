@@ -132,7 +132,12 @@ jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 type Renderer = ReactTestRenderer.ReactTestRenderer;
 type Instance = ReactTestRenderer.ReactTestInstance;
 
-const navigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn()};
+const navigation = {
+  navigate: jest.fn(),
+  goBack: jest.fn(),
+  replace: jest.fn(),
+  isFocused: () => true,
+};
 let renderer: Renderer;
 let queries: QueryClient;
 

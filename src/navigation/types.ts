@@ -135,7 +135,8 @@ export type MainStackParamList = {
   Contract: {contractId: string};
   /** The governance hub (T1.9.8): the Charter, proposals, and statutes in force. */
   Governance: undefined;
-  StartProposal: undefined;
+  /** With `measure`, a measure under the emergency in force. */
+  StartProposal: {measure?: boolean} | undefined;
   Emergencies: undefined;
   AskForEmergency: undefined;
   /**

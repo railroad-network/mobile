@@ -48,7 +48,7 @@ export {
   useVerifiedEnding,
 } from './useEmergency';
 export {waitingAmounts, type Waiting} from './waiting';
-export {EMERGENCY_DRAFT, hasDrafts, PROPOSAL_DRAFT, useDraft} from './drafts';
+export {EMERGENCY_DRAFT, hasDrafts, MEASURE_DRAFT, PROPOSAL_DRAFT, useDraft} from './drafts';
 export {useToday} from './useToday';
 export {clearDecisions, getDecision, type CancelReason, type Decision} from './decisions';
 export {
@@ -89,6 +89,7 @@ export {
   useSettleAgreement,
   useSignFoundingCharter,
   useStatutes,
+  useUnansweredProposals,
   useSubmitProposal,
   useSubmitVouch,
   useVerifiedEquivocation,

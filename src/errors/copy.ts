@@ -70,6 +70,8 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   'station.read_only':
     'This station only shows records. Connect to your community’s main station to send this.',
   'station.listing_not_on_offer': 'This listing is no longer on offer.',
+  'station.member_ended':
+    'A membership this needs has ended, so it can’t be done. Ask whoever runs your station.',
   'station.confirmation_needs_standing':
     'Confirming a payment this large needs Member standing. Build your standing first.',
   'station.charter_already_published':

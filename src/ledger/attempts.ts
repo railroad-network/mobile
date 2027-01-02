@@ -435,6 +435,7 @@ type Written<R, T> = WriteResult<{record: R; answer: T | undefined; repeat: bool
 interface Unanswered {
   signer: string;
   target: string;
+  choice: readonly unknown[];
   record: unknown;
   signedAt: number;
   toldOfChange: boolean;
@@ -443,8 +444,22 @@ interface Unanswered {
 const unanswered = new Map<string, Unanswered>();
 const writing = new Map<string, {signer: string; target: string; result: Promise<unknown>}>();
 
+type Target = Pick<Write<unknown, unknown>, 'signer' | 'station' | 'target'>;
+
+const targetKey = ({signer, station, target}: Target) =>
+  JSON.stringify([signer, station, ...target]);
+
+/**
+ * The choice of each try on record under `target`, oldest first: pressing again
+ * with one of them presents its record.
+ */
+export function unansweredChoices(target: Target): (readonly unknown[])[] {
+  const key = targetKey(target);
+  return [...unanswered.values()].filter(e => e.target === key).map(e => e.choice);
+}
+
 export function writeOnce<R, T>(write: Write<R, T>): Promise<Written<R, T>> {
-  const target = JSON.stringify([write.signer, write.station, ...write.target]);
+  const target = targetKey(write);
   const key = JSON.stringify([target, ...write.choice]);
   const sending = writing.get(key);
   if (sending !== undefined) {
@@ -506,6 +521,7 @@ async function attempt<R, T>(
   const entry = kept ?? {
     signer,
     target,
+    choice: write.choice,
     record,
     signedAt: Math.floor(Date.now() / 1000),
     toldOfChange: false,

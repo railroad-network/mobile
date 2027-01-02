@@ -1521,7 +1521,7 @@ const FfiConverterTypeCharterChange = (() => {
 })();
 
 export type CharterAmendment = {
-  chains: boolean;
+  canTakeEffect: boolean;
   changes: Array<CharterChange>;
 };
 
@@ -1547,17 +1547,17 @@ const FfiConverterTypeCharterAmendment = (() => {
   class FFIConverter extends AbstractFfiConverterByteArray<TypeName> {
     read(from: RustBuffer): TypeName {
       return {
-        chains: FfiConverterBool.read(from),
+        canTakeEffect: FfiConverterBool.read(from),
         changes: FfiConverterSequenceTypeCharterChange.read(from),
       };
     }
     write(value: TypeName, into: RustBuffer): void {
-      FfiConverterBool.write(value.chains, into);
+      FfiConverterBool.write(value.canTakeEffect, into);
       FfiConverterSequenceTypeCharterChange.write(value.changes, into);
     }
     allocationSize(value: TypeName): number {
       return (
-        FfiConverterBool.allocationSize(value.chains) +
+        FfiConverterBool.allocationSize(value.canTakeEffect) +
         FfiConverterSequenceTypeCharterChange.allocationSize(value.changes)
       );
     }

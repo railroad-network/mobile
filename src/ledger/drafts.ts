@@ -3,6 +3,7 @@ import {useCallback, useEffect, useRef, useState} from 'react';
 import {useWalletSession} from '../wallet/WalletSession';
 
 export const PROPOSAL_DRAFT = 'proposal';
+export const MEASURE_DRAFT = 'measure';
 export const EMERGENCY_DRAFT = 'emergency';
 
 const drafts = new Map<string, {owner: string; value: unknown}>();

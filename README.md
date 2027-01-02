@@ -64,7 +64,8 @@ end to end on a physical Android device against a real station:
   co-sign and vote, and sign the *founding* Charter on-device so a phone-held
   founder takes part in the genesis ceremony without the key leaving the phone.
   A charter amendment can be read but not yet signed here. Ask for an emergency,
-  sign one and ask to end one, with a banner for every emergency in force.
+  sign one and ask to end one, with a banner for every emergency in force, and
+  propose a measure while one is.
 - **Disputes.** Contest a confirmed payment, respond as the other party, rule
   as a seated juror, escalate and appeal; rule on or re-seat an equivocation
   case.

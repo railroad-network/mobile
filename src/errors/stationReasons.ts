@@ -31,6 +31,18 @@ export const STATION_REASONS = {
     },
     {
       "methods": [
+        "submit_listing",
+        "submit_listing_update",
+        "submit_inquiry",
+        "submit_inquiry_close",
+        "submit_contract"
+      ],
+      "params": {},
+      "reason": "station.member_ended",
+      "sentence": "A membership this needs has ended, so it can’t be done. Ask whoever runs your station."
+    },
+    {
+      "methods": [
         "submit_confirmation"
       ],
       "params": {},

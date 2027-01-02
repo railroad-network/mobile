@@ -81,6 +81,7 @@ import {createSignedVouch} from '../wallet/vouch';
 import {saveVouchNickname} from '../wallet/vouchNicknames';
 import {
   confirmOnce,
+  unansweredChoices,
   hasUnansweredPayment,
   isConfirmationUnanswered,
   payOnce,
@@ -90,7 +91,6 @@ import {
   type PayResult,
 } from './attempts';
 import {applyDecisions, recordDecision, type Decision} from './decisions';
-import {dropDraft, PROPOSAL_DRAFT} from './drafts';
 import {shortAddress} from './format';
 import {addToOutbox, getOutbox} from './outbox';
 import type {Balance, Identity, Transaction} from './types';
@@ -538,13 +538,8 @@ export function useSubmitProposal(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      const signer = wallet.address;
-      const {title, body, appliesTo} = trimmedDraft(draft);
       const result = await writeOnce({
-        signer,
-        station: client.stationAddress,
-        target: ['proposal'],
-        choice: [title, body, appliesTo],
+        ...proposalTry(wallet.address, client.stationAddress, draft),
         makesAnother: {},
         sign: () => createSignedProposal(wallet, draft, nowSecs()),
         submit: p => client.submitGovProposal(p.payloadBytes, p.signature),
@@ -554,11 +549,43 @@ export function useSubmitProposal(): (
       if (!result.ok) {
         return result;
       }
-      dropDraft(signer, PROPOSAL_DRAFT);
       await queryClient.invalidateQueries({queryKey: ledgerKeys.proposals(client.stationAddress)});
       return {ok: true, proposalId: result.record.proposalId};
     },
     [client, wallet, queryClient],
+  );
+}
+
+type ProposalKindSent = 'rule' | 'measure';
+
+const proposalTarget = (signer: string, station: string, kind: ProposalKindSent) => ({
+  signer,
+  station,
+  target: ['proposal', kind],
+});
+
+/** What names one try of a proposal: pressing again with the same is the same try. */
+function proposalTry(signer: string, station: string, draft: ProposalDraft) {
+  const {title, body, appliesTo, endsAt} = trimmedDraft(draft);
+  return {
+    ...proposalTarget(signer, station, endsAt === undefined ? 'rule' : 'measure'),
+    choice: [title, body, appliesTo, endsAt],
+  };
+}
+
+/** Proposals of a kind that were sent and got no answer, as they were signed. */
+export function useUnansweredProposals(): (kind: ProposalKindSent) => ProposalDraft[] {
+  const client = useStationClient();
+  const {wallet} = useWalletSession();
+  return useCallback(
+    kind =>
+      client === null || wallet === null
+        ? []
+        : unansweredChoices(proposalTarget(wallet.address, client.stationAddress, kind)).map(
+            ([title, body, appliesTo, endsAt]) =>
+              ({title, body, appliesTo, endsAt} as ProposalDraft),
+          ),
+    [client, wallet],
   );
 }
 
