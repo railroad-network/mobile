@@ -64,6 +64,10 @@ const mockCase = {
   /** Reads that fail before the station is reached again. */
   failures: 0,
   charterUnreadable: false,
+  /** The title the author signed. */
+  title: 'Fix a spelling mistake',
+  /** The station does not answer for the proposal itself. */
+  detailUnreadable: false,
 };
 
 const mockStation = {
@@ -109,6 +113,9 @@ const mockStation = {
     };
   },
   async governanceProposal() {
+    if (mockCase.detailUnreadable) {
+      throw new StationClientError('unreachable', 'no route');
+    }
     return {
       proposal_id: ID,
       author: 'rrn1qauthorabcdefghijklmnop',
@@ -161,7 +168,7 @@ beforeAll(() =>
         inner: {
           id: bytesToHex(expected),
           author: 'rrn1qauthorabcdefghijklmnop',
-          title: 'Fix a spelling mistake',
+          title: mockCase.title,
           body: 'Only the spelling.',
           kind: 'charter_amendment',
           createdAt: NOW - 3600,
@@ -207,6 +214,8 @@ function use(name: string, over: Partial<typeof mockCase> = {}): void {
     changes: undefined,
     failures: 0,
     charterUnreadable: false,
+    title: 'Fix a spelling mistake',
+    detailUnreadable: false,
     ...over,
   });
 }
@@ -547,15 +556,16 @@ test('every change is stated before any clause, however long a clause is', async
   expect(order.indexOf('Rights every member has: 1 removed, 1 added.')).toBeGreaterThan(-1);
 });
 
-test('a screen reader hears where the author’s text begins and ends', async () => {
+test('a screen reader hears whose text a clause is, and nothing of the app’s after it', async () => {
   use('quorum-and-approval-cut', {changes: clauses([], ['Nothing changes.'])});
   await render();
 
   const block = renderer.root.find(
     n => (n.type as unknown as string) === 'Text' && textOf(n).includes('Nothing changes.'),
   );
+  // No closing words: a clause could write them and go on as the app.
   expect(block.props.accessibilityLabel.replace(/[⁨⁩]/g, '')).toBe(
-    'The author’s text: Nothing changes. End of the author’s text.',
+    'The author’s text: Nothing changes.',
   );
 });
 
@@ -565,4 +575,113 @@ test('the author’s description is marked as theirs too', async () => {
 
   const order = plain();
   expect(order[order.indexOf('Only the spelling.') - 1]).toBe('In the author’s words:');
+});
+
+const inert = (field: string, from: number, to: number) => [
+  {
+    field,
+    from: {tag: 'Count', value: from},
+    to: {tag: 'Count', value: to},
+    effect: {tag: 'NoEffect', inForce: 67},
+  },
+];
+const at = (start: string) => plain().findIndex(text => text.startsWith(start));
+
+test('what members lose or stop being needed for is named first', async () => {
+  use('quorum-and-approval-cut', {
+    changes: [
+      ...number('deliberation_window_days', 7, 8),
+      ...number('charter_quorum_pct', 50, 1),
+      ...clauses(['Anyone may leave'], []),
+    ],
+  });
+  await render();
+
+  expect(at('Rights every member has:')).toBeLessThan(
+    at('Voters who must take part to change the charter:'),
+  );
+  expect(at('Voters who must take part to change the charter:')).toBeLessThan(
+    at('How long a rule is open:'),
+  );
+});
+
+test('a change with no effect cannot stand in front of one that has it', async () => {
+  use('quorum-and-approval-cut', {
+    changes: [
+      ...inert('emergency_threshold_pct', 67, 1),
+      ...inert('emergency_quorum_pct', 67, 1),
+      ...number('deliberation_window_days', 7, 1),
+    ],
+  });
+  await render();
+
+  expect(at('How long a rule is open:')).toBeLessThan(
+    at('Yes votes an emergency measure needs:'),
+  );
+  expect(at('How long a rule is open:')).toBeLessThan(
+    at('Voters who must take part in an emergency measure:'),
+  );
+});
+
+test('a list fixed at founding is not counted as though it changed', async () => {
+  use('quorum-and-approval-cut', {
+    changes: [
+      {
+        field: 'founders',
+        from: {tag: 'Entries', value: ['a']},
+        to: {tag: 'Entries', value: ['a', 'b']},
+        effect: {tag: 'FixedAtFounding'},
+      },
+    ],
+  });
+  await render();
+
+  expect(
+    shows('Founders: 1 added. Fixed when the charter was founded, so this has no effect.'),
+  ).toBe(true);
+});
+
+test('the count says a new order too', async () => {
+  use('quorum-and-approval-cut', {changes: clauses(['A', 'B', 'C'], ['C', 'B', 'A2'])});
+  await render();
+
+  expect(shows('Rights every member has: 1 removed, 1 added, the rest reordered.')).toBe(true);
+});
+
+test('the author’s title cannot be drawn as the app’s lines are', async () => {
+  use('quorum-and-approval-cut', {title: 'Small fix\nYes votes a rule needs: 50% → 80%'});
+  await render();
+
+  expect(plain()).toContain('Small fix Yes votes a rule needs: 50% → 80%');
+  const title = renderer.root.find(
+    n => (n.type as unknown as string) === 'Text' && textOf(n).includes('Small fix'),
+  );
+  const line = renderer.root.find(
+    n => (n.type as unknown as string) === 'Text' && textOf(n).startsWith('Voters who must'),
+  );
+  expect(StyleSheet.flatten(title.props.style).fontWeight).not.toBe(
+    StyleSheet.flatten(line.props.style).fontWeight,
+  );
+});
+
+test('while the proposal cannot be read the screen keeps its title', async () => {
+  use('quorum-and-approval-cut', {detailUnreadable: true});
+  await render();
+
+  expect(shows('Couldn’t load this proposal')).toBe(true);
+  expect(plain()).toContain('Proposal');
+});
+
+test('a later failed read puts nothing above what the amendment changes', async () => {
+  use('quorum-and-approval-cut');
+  await render();
+  mockCase.detailUnreadable = true;
+
+  await act(async () => {
+    await queries.invalidateQueries();
+    // React Query tells its readers on the next turn.
+    await new Promise(resolve => setTimeout(resolve, 0));
+  });
+
+  expect(plain().filter(text => text !== '‹ Back')[0]).toBe('This changes the charter');
 });
