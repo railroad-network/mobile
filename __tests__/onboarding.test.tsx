@@ -196,6 +196,20 @@ beforeEach(() => {
   mockHasWallet.mockResolvedValue(false);
 });
 
+// --- What the first screens promise -----------------------------------------
+
+test('welcome says who can read the balance, not that it lives on no server', async () => {
+  const r = await renderScreen(<Welcome navigation={nav()} route={{} as any} />);
+  expect(hasText(r, 'whoever runs it can read your balance')).toBe(true);
+  expect(hasText(r, 'anyone’s server') || hasText(r, "anyone's server")).toBe(false);
+});
+
+test('a forgotten passphrase leaves the circle and an export whose passphrase is known', async () => {
+  const r = await renderScreen(<Passphrase navigation={nav()} route={{} as any} />);
+  expect(hasText(r, 'a wallet export whose passphrase you remember')).toBe(true);
+  expect(hasText(r, 'only social recovery')).toBe(false);
+});
+
 // --- Passphrase -------------------------------------------------------------
 
 describe('Passphrase', () => {

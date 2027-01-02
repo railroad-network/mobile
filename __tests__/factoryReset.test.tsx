@@ -120,3 +120,14 @@ test('the reset takes inquiry notifications down before it forgets which they ar
   expect(mockForget).toHaveBeenCalled();
   expect(mockReset).toHaveBeenCalled();
 });
+
+test('says a saved export can undo the erase, as the recovery circle can', async () => {
+  const r = await render();
+  expect(
+    r.root.findAll(
+      n =>
+        (n.type as unknown as string) === 'Text' &&
+        textOf(n).includes('Unless you have a recovery circle or a saved wallet export'),
+    ),
+  ).not.toHaveLength(0);
+});

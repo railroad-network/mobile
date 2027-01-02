@@ -230,15 +230,33 @@ test('the confirmed screen shows the reversal when an upheld dispute voids the p
   expect(hasText(r, 'This payment was reversed')).toBe(true);
 });
 
-test('rejecting records a cancelled decision with the right reason', async () => {
-  const r = await renderScreen();
+test('reject asks first, and says what is true', async () => {
+  const navigation = nav();
+  const r = await renderScreen(navigation);
   await press(button(r, 'Reject'));
-  expect(mockRecord).toHaveBeenCalledWith(PROPOSAL_ID, {
-    state: 'cancelled',
-    reason: 'rejected_by_receiver',
-  });
+
+  expect(mockRecord).not.toHaveBeenCalled();
+  expect(hasText(r, 'rrn1qvalley is not told')).toBe(true);
+  expect(hasText(r, 'ends by itself on ')).toBe(true);
+  expect(hasText(r, 'Proposal rejected')).toBe(false);
+
+  await press(button(r, 'Go back'));
+  expect(mockRecord).not.toHaveBeenCalled();
+  expect(navigation.goBack).not.toHaveBeenCalled();
+  expect(buttons(r, 'All good — I received this')).not.toHaveLength(0);
+});
+
+test('saying yes leaves it unconfirmed on this phone and claims no refusal', async () => {
+  const navigation = nav();
+  const r = await renderScreen(navigation);
+  await press(button(r, 'Reject'));
+  await press(button(r, 'Yes, leave it'));
+
+  expect(mockRecord).toHaveBeenCalledWith(PROPOSAL_ID, {state: 'set-aside'});
   expect(mockConfirmProposal).not.toHaveBeenCalled();
-  expect(hasText(r, 'Proposal rejected')).toBe(true);
+  expect(navigation.goBack).toHaveBeenCalledTimes(1);
+  expect(hasText(r, 'rejected')).toBe(false);
+  expect(hasText(r, 'Cancelled')).toBe(false);
 });
 
 test('an expired proposal cannot be confirmed', async () => {
@@ -330,14 +348,16 @@ test('a request shows the whole address of who asks, above the button that pays'
   expect(addressAboveButton(r, 'Pay 15.00')).toBe(requester);
 });
 
-test('declining a payment request is the same local reject', async () => {
+test('declining a payment request asks the same way', async () => {
   mockVerified.data = verifiedProposal({amountCenti: -2000});
   const r = await renderScreen();
   await press(button(r, 'Decline'));
-  expect(mockRecord).toHaveBeenCalledWith(PROPOSAL_ID, {
-    state: 'cancelled',
-    reason: 'rejected_by_receiver',
-  });
+  expect(mockRecord).not.toHaveBeenCalled();
+  expect(hasText(r, 'Leave this request unpaid?')).toBe(true);
+  expect(hasText(r, 'rrn1qvalley is not told')).toBe(true);
+
+  await press(button(r, 'Yes, leave it'));
+  expect(mockRecord).toHaveBeenCalledWith(PROPOSAL_ID, {state: 'set-aside'});
   expect(mockConfirmProposal).not.toHaveBeenCalled();
 });
 

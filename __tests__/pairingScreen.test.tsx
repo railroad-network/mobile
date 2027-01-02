@@ -209,7 +209,8 @@ describe('Pairing screen', () => {
     await unlock(tree);
 
     const text = textOf(tree);
-    expect(text).toContain('Show the operator this code and your phone’s address.');
+    expect(text).toContain('Show this code and your phone’s address to whoever runs the station.');
+    expect(text).not.toContain('pair-mobile');
     expect(text).toContain('Your phone');
     expect(text).toContain('rrn190u2l…l67ar');
     expect(text).toContain(PHONE_ADDRESS);

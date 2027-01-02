@@ -6,6 +6,8 @@
  * drive the countdown and the expired-and-uncomfirmable state.
  */
 import {applyDecisions, clearDecisions, recordDecision} from '../src/ledger/decisions';
+import {inboxOf} from '../src/ledger/useLedger';
+import {waitingAmounts} from '../src/ledger/waiting';
 import {
   isExpired,
   settlementAt,
@@ -35,10 +37,18 @@ describe('applyDecisions', () => {
     expect(out.confirmedAt).toBe(500);
   });
 
-  test('folds a rejected decision onto the matching tx', () => {
-    recordDecision('x', {state: 'cancelled', reason: 'rejected_by_receiver'});
+  test('a payment set aside stays pending, as it is at the station', () => {
+    recordDecision('x', {state: 'set-aside'});
     const [out] = applyDecisions([tx({id: 'x'})]);
-    expect(out.state).toBe('cancelled');
+    expect(out.state).toBe('pending');
+    expect(out.setAside).toBe(true);
+  });
+
+  test('a payment set aside is not asked for again, nor counted as coming in', () => {
+    recordDecision('x', {state: 'set-aside'});
+    const rows = applyDecisions([tx({id: 'x'}), tx({id: 'y', amountCenti: 300})]);
+    expect(inboxOf(rows).map(row => row.id)).toEqual(['y']);
+    expect(waitingAmounts(rows, 0)).toEqual({inCenti: 300, outCenti: 0});
   });
 
   test('leaves undecided transactions untouched', () => {

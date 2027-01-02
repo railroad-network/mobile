@@ -160,7 +160,7 @@ beforeEach(() => {
 test('a payment and a confirmation the restore lost leave the screen', async () => {
   await pay(request(100));
   recordDecision('confirmed', {state: 'confirmed', confirmedAt: 5});
-  recordDecision('rejected', {state: 'cancelled', reason: 'rejected_by_receiver'});
+  recordDecision('aside', {state: 'set-aside'});
 
   addToOutbox('rrn1other', pending('elsewhere'));
 
@@ -169,8 +169,12 @@ test('a payment and a confirmation the restore lost leave the screen', async () 
 
   expect(getOutbox(STATION)).toEqual([]);
   expect(getOutbox('rrn1other')).toHaveLength(1);
-  // A rejection never went to the station, so a restore cannot have lost it.
-  expect(states('confirmed', 'rejected')).toEqual(['pending', 'cancelled']);
+  // Nothing of it went to the station, so a restore cannot have lost it.
+  expect(applyDecisions(['confirmed', 'aside'].map(pending)).map(tx => tx.setAside)).toEqual([
+    undefined,
+    true,
+  ]);
+  expect(states('confirmed')).toEqual(['pending']);
 });
 
 async function backgroundPassNoticesRestore(): Promise<void> {
