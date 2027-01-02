@@ -1,12 +1,16 @@
 /**
  * @format
  *
- * The confirmation inbox plumbing (T1.2.6): the local decisions overlay folds
- * confirm/reject choices onto the ledger, and the expiry/settlement helpers
- * drive the countdown and the expired-and-uncomfirmable state.
+ * The confirmation inbox plumbing: the local decisions overlay folds this
+ * phone’s choices onto the ledger, and the expiry/settlement helpers drive the
+ * countdown and the expired-and-unconfirmable state.
  */
+import React from 'react';
+import ReactTestRenderer, {act} from 'react-test-renderer';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+
 import {applyDecisions, clearDecisions, recordDecision} from '../src/ledger/decisions';
-import {inboxOf} from '../src/ledger/useLedger';
+import {inboxOf, ledgerKeys, useRecordDecision} from '../src/ledger/useLedger';
 import {waitingAmounts} from '../src/ledger/waiting';
 import {
   isExpired,
@@ -65,6 +69,30 @@ describe('applyDecisions', () => {
     expect(applyDecisions([tx({id: 'x', state: 'settled'})])[0].state).toBe('settled');
     expect(applyDecisions([tx({id: 'x', state: 'disputed'})])[0].state).toBe('disputed');
   });
+});
+
+test('a payment set aside leaves the list at once, without reading the station again', async () => {
+  const client = new QueryClient();
+  const key = [...ledgerKeys.activity('rrn1station'), 'rrn1me'];
+  client.setQueryData(key, [tx({id: 'x'})]);
+  const invalidate = jest.spyOn(client, 'invalidateQueries');
+  let record!: ReturnType<typeof useRecordDecision>;
+  function Probe() {
+    record = useRecordDecision();
+    return null;
+  }
+  act(() => {
+    ReactTestRenderer.create(
+      React.createElement(QueryClientProvider, {client}, React.createElement(Probe)),
+    );
+  });
+
+  await act(() => record('x', {state: 'set-aside'}));
+
+  expect(inboxOf(client.getQueryData<Transaction[]>(key)!)).toEqual([]);
+  expect(invalidate).not.toHaveBeenCalled();
+  clearDecisions();
+  client.clear();
 });
 
 describe('isExpired / settlementAt', () => {

@@ -157,7 +157,7 @@ beforeEach(() => {
   duringSubmit = () => {};
 });
 
-test('a payment and a confirmation the restore lost leave the screen', async () => {
+test('a restore drops what it lost, and keeps what was set aside', async () => {
   await pay(request(100));
   recordDecision('confirmed', {state: 'confirmed', confirmedAt: 5});
   recordDecision('aside', {state: 'set-aside'});
@@ -169,7 +169,7 @@ test('a payment and a confirmation the restore lost leave the screen', async () 
 
   expect(getOutbox(STATION)).toEqual([]);
   expect(getOutbox('rrn1other')).toHaveLength(1);
-  // Nothing of it went to the station, so a restore cannot have lost it.
+  // What was set aside never went to the station, so a restore cannot have lost it.
   expect(applyDecisions(['confirmed', 'aside'].map(pending)).map(tx => tx.setAside)).toEqual([
     undefined,
     true,

@@ -127,7 +127,7 @@ test('says a saved export can undo the erase, as the recovery circle can', async
     r.root.findAll(
       n =>
         (n.type as unknown as string) === 'Text' &&
-        textOf(n).includes('Unless you have a recovery circle or a saved wallet export'),
+        textOf(n).includes('Unless you have a recovery circle, or a wallet export whose passphrase you remember'),
     ),
   ).not.toHaveLength(0);
 });

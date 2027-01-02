@@ -39,7 +39,6 @@ const metrics = {
 type Json = ReactTestRenderer.ReactTestRendererJSON;
 type Label = {text: string; color: string; behind: string};
 
-/** Every string drawn, with its colour and the nearest fill behind it. */
 function labels(node: Json | string, behind: string, color: string, out: Label[]): Label[] {
   if (typeof node === 'string') {
     out.push({text: node, color, behind});
@@ -103,10 +102,6 @@ async function lockScreenAfter(result: UnlockResult) {
   const field = () => r.root.find(n => typeof n.props.onChangeText === 'function');
   await act(async () => field().props.onChangeText('correct horse battery'));
   await act(async () => field().props.onSubmitEditing());
-  // A wrong passphrase is cleared, which disables the button again.
-  await act(async () => field().props.onChangeText('x'));
-  await act(async () => field().props.onChangeText('correct horse battery'));
-  await act(async () => field().props.onSubmitEditing());
   return r;
 }
 
@@ -162,6 +157,9 @@ function Pieces() {
         <Field label="Label" hint="Hint" value="typed" onChangeText={() => {}} />
         <Field label="Label" error="Error" value="typed" onChangeText={() => {}} />
       </Card>
+      <View style={{backgroundColor: colors.accentTint}}>
+        <Text color={colors.textMuted}>muted on an accent tint</Text>
+      </View>
     </View>
   );
 }
