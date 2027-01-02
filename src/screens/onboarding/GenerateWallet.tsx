@@ -302,6 +302,7 @@ export function GenerateWallet({
   ) {
     return (
       <OnboardingScaffold
+        key={otherDevice ?? 'asking'}
         onBack={
           error.kind === 'other-identity' ? () => setOtherDevice(undefined) : returnToLockScreen
         }
@@ -315,16 +316,12 @@ export function GenerateWallet({
         {otherDevice === 'somebody' ? (
           <OtherDeviceAdvice onBack={() => setOtherDevice('asking')} />
         ) : (
-          <View style={{gap: theme.spacing.md}}>
-            <Text variant="body" color={theme.colors.textSecondary}>
-              {recoveryAdviceCopy.stolen}
-            </Text>
-            <OtherDeviceQuestion
-              onAnswer={answer =>
-                answer === 'nobody' ? replaceAnyway() : setOtherDevice('somebody')
-              }
-            />
-          </View>
+          <OtherDeviceQuestion
+            warning={recoveryAdviceCopy.stolen}
+            onAnswer={answer =>
+              answer === 'nobody' ? replaceAnyway() : setOtherDevice('somebody')
+            }
+          />
         )}
       </OnboardingScaffold>
     );
@@ -333,6 +330,7 @@ export function GenerateWallet({
   if (error?.kind === 'other-identity') {
     return (
       <OnboardingScaffold
+        key="identity"
         center
         footer={
           <>

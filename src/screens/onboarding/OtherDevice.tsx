@@ -7,12 +7,24 @@ import {recoveryAdviceCopy as copy} from './recoveryAdviceCopy';
 
 export type OtherDeviceAnswer = 'nobody' | 'somebody';
 
-export function OtherDeviceQuestion({onAnswer}: {onAnswer: (answer: OtherDeviceAnswer) => void}) {
+export function OtherDeviceQuestion({
+  onAnswer,
+  warning,
+}: {
+  onAnswer: (answer: OtherDeviceAnswer) => void;
+  /** Said above the answers, where nothing comes after them to say it. */
+  warning?: string;
+}) {
   const theme = useTheme();
   const [more, setMore] = useState(false);
   return (
     <View style={{gap: theme.spacing.md}}>
       <Heading level="headingSmall">{copy.question}</Heading>
+      {warning !== undefined && (
+        <Text variant="body" color={theme.colors.textSecondary}>
+          {warning}
+        </Text>
+      )}
       <Text variant="body" color={theme.colors.textSecondary}>
         {copy.countsAsYes}
       </Text>
