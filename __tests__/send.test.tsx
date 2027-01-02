@@ -431,3 +431,15 @@ test('a payment being checked on is not counted a second time as waiting', async
   expect(hasText(r, 'Balance after this: +14.00')).toBe(true);
   expect(hasText(r, 'Waiting to go out')).toBe(false);
 });
+
+test('an amount changed while a payment is on its way is judged as typed', async () => {
+  mockSendProposal.mockReturnValue(new Promise(() => {}));
+  const r = await renderSend();
+  await toReview(r, {amount: '5.00'});
+  await press(button(r, 'Sign & propose'));
+  await press(r.root.find(n => n.props.accessibilityLabel === 'Back' && typeof n.props.onPress === 'function'));
+  await type(field(r, 'Amount'), '100');
+
+  expect(hasText(r, 'Available after: −76.00')).toBe(true);
+  expect(hasText(r, 'This puts you in debt')).toBe(true);
+});
