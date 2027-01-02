@@ -14,11 +14,12 @@ export interface Waiting {
 
 export function waitingAmounts(txs: readonly Transaction[], now: number): Waiting {
   const waiting = {outCenti: 0, inCenti: 0};
-  for (const {state, direction, amountCenti, expiresAt} of txs) {
+  for (const {state, direction, amountCenti, expiresAt, setAside} of txs) {
     const unconfirmed = state === 'pending';
     if (
       state === 'settled' ||
       state === 'cancelled' ||
+      setAside ||
       (unconfirmed && expiresAt !== undefined && now > expiresAt + STATION_CLOCK_SKEW_SECS)
     ) {
       continue;

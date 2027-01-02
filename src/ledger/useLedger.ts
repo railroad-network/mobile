@@ -9,7 +9,7 @@
  * disabled and resolve to no data (the screens show a lock / "pair a station"
  * state accordingly).
  *
- * The activity list still folds in the local outbox and any local confirm/reject
+ * The activity list still folds in the local outbox and any local
  * decisions on top of the station's authoritative view — see {@link assembleActivity}.
  */
 import {useCallback, useRef, useSyncExternalStore} from 'react';
@@ -141,7 +141,7 @@ export function stationRowToTransaction(row: StationTransactionRow): Transaction
 /**
  * Assembles the activity list from the station's transactions plus the local
  * overlays: proposals freshly sent through that station and still in the outbox
- * (not yet reflected by the station) and local confirm/reject decisions. The
+ * (not yet reflected by the station) and local decisions. The
  * station's row wins on a collision — it is authoritative — so a sent payment
  * de-dupes to one entry once the station has it. Newest first (History's day
  * grouping relies on the order).
@@ -289,10 +289,15 @@ export function useActivity(): UseQueryResult<Transaction[]> {
   return useActivityQuery();
 }
 
+/** The incoming proposals still waiting for this member to answer. */
+export function inboxOf(txs: Transaction[]): Transaction[] {
+  return txs.filter(tx => tx.direction === 'in' && tx.state === 'pending' && !tx.setAside);
+}
+
 /**
  * The receiver's inbox: incoming proposals still awaiting this member's
  * confirmation. Derived from the same activity query (a `select` filter), so
- * confirming or rejecting one removes it from the inbox on the next refresh.
+ * confirming one or setting it aside removes it from the inbox on the next refresh.
  */
 export function useInbox(): UseQueryResult<Transaction[]> {
   const client = useStationClient();
@@ -304,7 +309,7 @@ export function useInbox(): UseQueryResult<Transaction[]> {
       const {transactions} = await client!.transactions(wallet!.address);
       return assembleActivity(client!.stationAddress, transactions.map(stationRowToTransaction));
     },
-    select: txs => txs.filter(tx => tx.direction === 'in' && tx.state === 'pending'),
+    select: inboxOf,
   });
 }
 
@@ -1250,7 +1255,7 @@ export function useEnqueueTransaction(): (
 }
 
 /**
- * Returns a function that records a local confirm/reject decision on a proposal
+ * Returns a function that records a local decision on a proposal
  * and refreshes the ledger so the change (and its removal from the inbox) shows
  * immediately. The signed confirmation is transmitted by the ConfirmReceived
  * flow; this overlays the local state until the station reflects it.
@@ -1378,9 +1383,9 @@ export function useSettleAgreement(): (args: {
  * Returns a function that confirms an incoming proposal: it signs the
  * confirmation with the session wallet, transmits it, and overlays the local
  * `confirmed` state until the station reflects it. A retry after a lost reply
- * presents the same confirmation (see {@link confirmOnce}). Rejecting is a
- * purely local decision (see {@link useRecordDecision}) — only confirmation is
- * transmitted.
+ * presents the same confirmation (see {@link confirmOnce}). Setting a proposal
+ * aside is a purely local decision (see {@link useRecordDecision}) — only
+ * confirmation is transmitted.
  */
 export function useConfirmProposal(): (v: VerifiedProposal) => Promise<WriteResult> {
   const client = useStationClient();

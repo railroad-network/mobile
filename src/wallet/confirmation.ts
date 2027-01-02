@@ -11,9 +11,9 @@
  * `TransactionId`) as a CBOR byte string; `confirmer` is this wallet's address,
  * also a byte string of the raw public-key bytes.
  *
- * Rejecting a proposal signs nothing — it is a local state change (the proposal
- * becomes `cancelled` with reason `rejected_by_receiver`); only confirmation
- * puts the receiver's name on the ledger, so only it is signed here.
+ * Not confirming signs nothing — the proposal stays pending until it expires;
+ * only confirmation puts the receiver's name on the ledger, so only it is signed
+ * here.
  */
 import {bytes, canonicalBytes, int, map, text, type CborValue} from '../crypto/cbor';
 import type {Wallet} from './Wallet';

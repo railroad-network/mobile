@@ -1,25 +1,16 @@
 /**
- * The confirm and reject choices made on this phone on incoming proposals, kept
- * until the station's rows show them. {@link applyDecisions} folds them onto
- * the activity list, flipping a confirmed proposal to `confirmed` (with its
- * `confirmedAt`) and a rejected one to `cancelled`. A rejection is never sent:
- * it is a choice of this phone's.
+ * What was chosen on this phone about incoming proposals, kept until the
+ * station's rows show it. {@link applyDecisions} folds it onto the activity
+ * list: a confirmed proposal flips to `confirmed` (with its `confirmedAt`). One
+ * set aside is only marked, since nothing is signed or sent and it stays pending
+ * at the station until it expires.
  *
  * Not persisted, not authoritative; cleared on app restart.
  */
-import type {Transaction, TransactionState} from './types';
+import type {Transaction} from './types';
 
-/** Why a proposal was cancelled — mirrors the station's `CancelReason` strings. */
-export type CancelReason = 'rejected_by_receiver' | 'expired';
-
-/** A local confirm/reject decision on one proposal. */
-export interface Decision {
-  state: Extract<TransactionState, 'confirmed' | 'cancelled'>;
-  /** Unix seconds the receiver confirmed (present when `state` is confirmed). */
-  confirmedAt?: number;
-  /** Why it was cancelled (present when `state` is cancelled). */
-  reason?: CancelReason;
-}
+/** A local choice about one proposal. */
+export type Decision = {state: 'confirmed'; confirmedAt: number} | {state: 'set-aside'};
 
 const decisions = new Map<string, Decision>();
 
@@ -38,7 +29,7 @@ export function clearDecisions(): void {
   decisions.clear();
 }
 
-/** Forgets confirmations. A rejection never left the phone, so it stays. */
+/** Forgets confirmations. What was set aside never left the phone, so it stays. */
 export function clearConfirmedDecisions(): void {
   for (const [id, decision] of decisions) {
     if (decision.state === 'confirmed') {
@@ -61,10 +52,12 @@ export function applyDecisions(txs: Transaction[]): Transaction[] {
     // `pending`: a stale local decision must never mask the row the station now
     // reports — most importantly a `cancelled` row for a dispute-voided transfer
     // the receiver had earlier confirmed. Only overlay while the station has not
-    // yet reconciled the confirm/reject (still `pending`).
+    // yet reconciled the choice (still `pending`).
     if (tx.state !== 'pending') {
       return tx;
     }
-    return {...tx, state: decision.state, confirmedAt: decision.confirmedAt ?? tx.confirmedAt};
+    return decision.state === 'confirmed'
+      ? {...tx, state: 'confirmed' as const, confirmedAt: decision.confirmedAt}
+      : {...tx, setAside: true};
   });
 }

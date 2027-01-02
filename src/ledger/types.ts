@@ -16,7 +16,7 @@ export type TransactionState =
   | 'window'
   /** Settled and final. */
   | 'settled'
-  /** Cancelled or rejected before settlement. */
+  /** Cancelled before settlement. */
   | 'cancelled'
   /** Under dispute. */
   | 'disputed';
@@ -48,6 +48,8 @@ export interface Transaction {
    * memo. Absent on a direct pay. */
   listingTitle?: string;
   state: TransactionState;
+  /** This member chose on this phone not to confirm it. Only while `pending`. */
+  setAside?: boolean;
   /**
    * The oracle tier governing this transaction (T1.8.1): `1` — settlement window
    * only — or `2` — reputation-staked confirmation. Absent (treated as Tier 1) on

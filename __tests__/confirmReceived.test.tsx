@@ -238,6 +238,7 @@ test('reject asks first, and says what is true', async () => {
   expect(mockRecord).not.toHaveBeenCalled();
   expect(hasText(r, 'rrn1qvalley is not told')).toBe(true);
   expect(hasText(r, 'ends by itself on ')).toBe(true);
+  expect(hasText(r, 'This phone stops asking you about it for now.')).toBe(true);
   expect(hasText(r, 'Proposal rejected')).toBe(false);
 
   await press(button(r, 'Go back'));

@@ -51,7 +51,7 @@ export {waitingAmounts, type Waiting} from './waiting';
 export {EMERGENCY_DRAFT, hasDrafts, MEASURE_DRAFT, PROPOSAL_DRAFT, useDraft} from './drafts';
 export {useToday} from './useToday';
 export {useAmendment, type Amendment} from './useAmendment';
-export {clearDecisions, getDecision, type CancelReason, type Decision} from './decisions';
+export {clearDecisions, getDecision, type Decision} from './decisions';
 export {
   caseKeys,
   inquiryMemo,
