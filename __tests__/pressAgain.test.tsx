@@ -429,6 +429,23 @@ describe('a vouch too old for the station to take', () => {
     expect(sent(mockClient.submitVouch)).toEqual(['record-1', 'record-1', 'record-2']);
   });
 
+  test('is not signed and sent again when the member’s allowance is spent', async () => {
+    mockClient.submitVouch
+      .mockRejectedValueOnce(lost())
+      .mockRejectedValue(
+        Object.assign(new StationClientError('method-error', 'no', -32012), {
+          writeAttempted: true,
+          reason: 'station.write_allowance_exhausted',
+          params: {retry_after_secs: 600},
+        }),
+      );
+    await run(vouch('known'));
+    jest.advanceTimersByTime(301_000);
+
+    expect(await outcomeOf(vouch('known'))).toBe('earlier-unknown');
+    expect(sent(mockClient.submitVouch)).toEqual(['record-1', 'record-1']);
+  });
+
   test('is kept while the station could still take it', async () => {
     mockClient.submitVouch.mockRejectedValueOnce(lost()).mockRejectedValue(refused());
     await run(vouch('known'));
