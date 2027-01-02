@@ -15,9 +15,13 @@ const SELF = 'rrn1self';
 const OTHER = 'rrn1other';
 const mockMap = new Map<string, Uint8Array>();
 const mockStore = {
-  save: async (key: string, value: Uint8Array) => void mockMap.set(key, value),
+  save: async (key: string, value: Uint8Array) => {
+    mockMap.set(key, value);
+  },
   load: async (key: string) => mockMap.get(key) ?? null,
-  delete: async (key: string) => void mockMap.delete(key),
+  delete: async (key: string) => {
+    mockMap.delete(key);
+  },
   has: async (key: string) => mockMap.has(key),
 };
 jest.mock('../src/crypto/SecureStore', () => ({getSecureStore: () => mockStore}));

@@ -30,6 +30,8 @@ export async function announceInquiries(
   for (const id of gone) {
     await notifier.withdraw(inquiryNotificationId(id));
   }
+  // The app shows one station at a time, so what was said of another goes.
+  await unannounceInquiries(notifier, store, other => other !== station);
   // Android drops a blocked notification without an error, and news recorded as
   // told then would never be.
   if (!(await notifier.allowed())) {
@@ -61,11 +63,14 @@ export async function announceInquiries(
   }
 }
 
+/** Takes down notifications, so that what is unread can be said again. */
 export async function unannounceInquiries(
   notifier: Notifier | null,
   store: SecureStore,
+  of: (station: string) => boolean = () => true,
 ): Promise<void> {
-  for (const [station, marks] of Object.entries(await allInquiryMarks(store))) {
+  const marked = Object.entries(await allInquiryMarks(store)).filter(([station]) => of(station));
+  for (const [station, marks] of marked) {
     const said = Object.keys(marks).filter(id => marks[id].announced || marks[id].closingWarned);
     for (const id of said) {
       await notifier?.withdraw(inquiryNotificationId(id));
@@ -79,10 +84,15 @@ export async function unannounceInquiries(
   }
 }
 
+/**
+ * The notifications and what was kept: of one station that is unpaired, or of
+ * all of them for another identity or an erased phone.
+ */
 export async function forgetInquiries(
   notifier: Notifier | null,
   store: SecureStore,
+  station?: string,
 ): Promise<void> {
-  await unannounceInquiries(notifier, store);
-  await forgetInquiryMarks(store);
+  await unannounceInquiries(notifier, store, of => station === undefined || of === station);
+  await forgetInquiryMarks(store, station);
 }

@@ -13,7 +13,7 @@ const THREADS_PER_LOOK = 20;
 
 const newsKey = (station: string | null) => ['marketplace', 'inquiryNews', station] as const;
 
-export function useUnreadInquiries(rows: StationMyInquiryRow[] | undefined): Set<string> {
+export function useUnreadInquiries(listed: StationMyInquiryRow[] | undefined): Set<string> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   const station = client?.stationAddress ?? null;
@@ -21,12 +21,14 @@ export function useUnreadInquiries(rows: StationMyInquiryRow[] | undefined): Set
     queryKey: [
       ...newsKey(station),
       wallet?.address,
-      rows?.map(row => `${row.inquiry_id}:${row.state}:${row.last_activity_at}`),
+      listed?.map(row => `${row.inquiry_id}:${row.state}:${row.last_activity_at}`),
     ],
-    enabled: client !== null && wallet !== null && rows !== undefined,
+    enabled: client !== null && wallet !== null && listed !== undefined,
+    // The list is read again here: a cached one can be older than what the
+    // thread screen has already marked.
     queryFn: async (): Promise<string[]> => {
       const {marks, gone} = await readInquiryNews(
-        rows!,
+        (await client!.myInquiries()).inquiries,
         id => client!.inquiryThread(id),
         station!,
         wallet!.address,

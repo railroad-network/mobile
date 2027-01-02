@@ -53,8 +53,11 @@ import type {Wallet} from '../wallet/Wallet';
 /** The subset of {@link StationClient} the drain uses. */
 export interface SubscribeClient {
   myCases(options?: {skip?: number; signal?: AbortSignal}): Promise<MyCases>;
-  myInquiries(): Promise<{inquiries: StationMyInquiryRow[]}>;
-  inquiryThread(inquiryId: string): Promise<StationInquiryThread>;
+  myInquiries(options?: {signal?: AbortSignal}): Promise<{inquiries: StationMyInquiryRow[]}>;
+  inquiryThread(
+    inquiryId: string,
+    options?: {signal?: AbortSignal},
+  ): Promise<StationInquiryThread>;
   subscribe(
     lastSeenEventId: number,
     options?: {signal?: AbortSignal},
@@ -172,6 +175,8 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
       if (prefs.notificationsEnabled) {
         // No answer leaves what is shown and remembered. Neither that nor a
         // notification that fails stops the events below.
+        // Cases and conversations share one wait, ahead of the payment events.
+        const askedAt = Date.now();
         const cases = await capped(
           signal => readCases(client, {signal}),
           callTimeoutMs,
@@ -180,19 +185,23 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
         if (cases !== undefined && (await stillPaired())) {
           await announceCases(cases, station.address, notifier, store).catch(() => {});
         }
-        const news = await capped(
-          async signal =>
-            readInquiryNews(
-              (await client.myInquiries()).inquiries,
-              id => client.inquiryThread(id),
-              station.address,
-              wallet.address,
-              store,
-              {limit: THREADS_PER_PASS, signal},
-            ),
-          callTimeoutMs,
-          deps.signal,
-        ).catch(() => undefined);
+        const left = callTimeoutMs - (Date.now() - askedAt);
+        const news =
+          left <= 0
+            ? undefined
+            : await capped(
+                async signal =>
+                  readInquiryNews(
+                    (await client.myInquiries({signal})).inquiries,
+                    id => client.inquiryThread(id, {signal}),
+                    station.address,
+                    wallet.address,
+                    store,
+                    {limit: THREADS_PER_PASS, signal},
+                  ),
+                left,
+                deps.signal,
+              ).catch(() => undefined);
         if (news !== undefined && (await stillPaired())) {
           await announceInquiries(
             news,

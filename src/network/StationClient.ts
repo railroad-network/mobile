@@ -576,8 +576,11 @@ export class StationClient {
    * an unknown id) with a `method-error`, so the screen cannot confirm an inquiry
    * the member is not part of.
    */
-  async inquiryThread(inquiryId: string): Promise<StationInquiryThread> {
-    const result = await this.call('inquiry_thread', {inquiry_id: inquiryId});
+  async inquiryThread(
+    inquiryId: string,
+    {signal}: {signal?: AbortSignal} = {},
+  ): Promise<StationInquiryThread> {
+    const result = await this.call('inquiry_thread', {inquiry_id: inquiryId}, {signal});
     requireAskedFor(result.inquiry_id, inquiryId, 'inquiry');
     return result as unknown as StationInquiryThread;
   }
@@ -587,8 +590,10 @@ export class StationClient {
    * newest activity first. The member is the authenticated signer, so there is no
    * address param — a mobile only ever lists its own.
    */
-  async myInquiries(): Promise<{inquiries: StationMyInquiryRow[]}> {
-    const result = await this.call('my_inquiries', {});
+  async myInquiries({signal}: {signal?: AbortSignal} = {}): Promise<{
+    inquiries: StationMyInquiryRow[];
+  }> {
+    const result = await this.call('my_inquiries', {}, {signal});
     const inquiries = Array.isArray(result.inquiries)
       ? (result.inquiries as StationMyInquiryRow[])
       : [];

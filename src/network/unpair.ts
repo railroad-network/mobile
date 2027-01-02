@@ -28,6 +28,6 @@ export async function unpairStation(
   }
   await clearCursor(address, store);
   await retractAllCases(getNotifier(), store).catch(() => {});
-  await forgetInquiries(getNotifier(), store).catch(() => {});
+  await forgetInquiries(getNotifier(), store, address).catch(() => {});
   await removePairedStation(address, store);
 }

@@ -66,16 +66,18 @@ function theyWroteLast(thread: StationInquiryThread, self: string): boolean {
 }
 
 /**
- * Stores what a read found, unless the conversation's mark changed while it was
- * reading: the thread screen saw it then, and may have seen more.
+ * Stores what a read found. A mark for the same activity stays, seen or not, and
+ * so does one that changed during the read: the thread screen saw it then, and
+ * may have seen more.
  */
-function keepUnlessChanged(
+function keepUnlessKnown(
   current: InquiryMarks,
   beforeReading: InquiryMarks,
   id: string,
   found: InquiryMark,
 ): void {
-  if (current[id]?.lastActivityAt === beforeReading[id]?.lastActivityAt) {
+  const held = current[id]?.lastActivityAt;
+  if (held !== found.lastActivityAt && held === beforeReading[id]?.lastActivityAt) {
     current[id] = found;
   }
 }
@@ -107,7 +109,8 @@ export async function readInquiryNews(
     const thread = await readThread(row.inquiry_id).catch(() => undefined);
     if (thread !== undefined) {
       found[row.inquiry_id] = {
-        lastActivityAt: row.last_activity_at,
+        // The thread's own time: it may be newer than the list's.
+        lastActivityAt: thread.last_activity_at,
         otherSideWroteLast: theyWroteLast(thread, self),
         seen: false,
       };
@@ -117,9 +120,12 @@ export async function readInquiryNews(
   let gone: string[] = [];
   const marks = await updateInquiryMarks(station, store, current => {
     for (const [id, mark] of Object.entries(found)) {
-      keepUnlessChanged(current, known, id, mark);
+      keepUnlessKnown(current, known, id, mark);
     }
-    gone = Object.keys(current).filter(id => !open.has(id));
+    // Only what was marked before the list was read can be missing from it.
+    gone = Object.keys(current).filter(
+      id => !open.has(id) && current[id].lastActivityAt === known[id]?.lastActivityAt,
+    );
     gone.forEach(id => delete current[id]);
   });
   return {openRows: rows, marks, gone};
@@ -144,8 +150,19 @@ export function markInquirySeen(
   });
 }
 
-export function forgetInquiryMarks(store: SecureStore): Promise<void> {
-  return inTurn(() => store.delete(SecureStoreKeys.INQUIRY_MARKS));
+/** Forgets one station's marks, or every station's. */
+export function forgetInquiryMarks(store: SecureStore, station?: string): Promise<void> {
+  return inTurn(async () => {
+    if (station === undefined) {
+      await store.delete(SecureStoreKeys.INQUIRY_MARKS);
+      return;
+    }
+    const stored = await load(store);
+    delete stored[station];
+    await store.save(SecureStoreKeys.INQUIRY_MARKS, utf8ToBytes(JSON.stringify(stored)), {
+      requireBiometric: false,
+    });
+  });
 }
 
 export function allInquiryMarks(store: SecureStore): Promise<Stored> {
