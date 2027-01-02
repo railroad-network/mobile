@@ -24,6 +24,7 @@ import {asWriteError} from '../src/ledger/useLedger';
 import {StationClientError, type CaseCard} from '../src/network/StationClient';
 import {registerRrnCryptoFfi} from '../src/crypto/ffi';
 import {bytesToHex} from '../src/crypto/hex';
+import {disputeCopy} from '../src/screens/main/disputeCopy';
 
 const answered = (message: string, reason?: string) =>
   asWriteError(
@@ -1196,4 +1197,13 @@ test.each([
   const r = await renderDetail();
   expect(pressableByLabel(r, label).onPress).toBeUndefined();
   expect(hasText(r, 'This couldn’t be checked')).toBe(true);
+});
+
+test('a signed payment between other people is reported, not shown as the one disputed', async () => {
+  mockDispute.data = detail();
+  mockVerified = {data: verifiedRequest({sender: OTHER, receiver: JUROR2}), isError: false, error: null};
+  const r = await renderDetail();
+  expect(hasText(r, 'doesn’t match the signed payment')).toBe(true);
+  expect(hasText(r, disputeCopy.subject)).toBe(false);
+  expect(pressableByLabel(r, 'File response').onPress).toBeUndefined();
 });
