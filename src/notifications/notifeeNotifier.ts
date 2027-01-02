@@ -10,6 +10,7 @@
  * Permission is requested lazily (when the user enables notifications), not at
  * launch.
  */
+import {Linking, Platform} from 'react-native';
 import notifee, {
   AndroidImportance,
   AndroidVisibility,
@@ -46,6 +47,11 @@ class NotifeeNotifier implements Notifier {
       isAuthorized(await notifee.getNotificationSettings()) &&
       !(await notifee.isChannelBlocked(CHANNEL_ID))
     );
+  }
+
+  async neverAsked(): Promise<boolean> {
+    const {authorizationStatus} = await notifee.getNotificationSettings();
+    return authorizationStatus === AuthorizationStatus.NOT_DETERMINED;
   }
 
   async ensureChannel(): Promise<void> {
@@ -87,6 +93,15 @@ class NotifeeNotifier implements Notifier {
 
   async withdraw(id: string): Promise<void> {
     await notifee.cancelNotification(id);
+  }
+
+  async openPhoneSettings(): Promise<void> {
+    // The library opens nothing on iOS.
+    if (Platform.OS === 'android') {
+      await notifee.openNotificationSettings();
+    } else {
+      await Linking.openSettings();
+    }
   }
 }
 

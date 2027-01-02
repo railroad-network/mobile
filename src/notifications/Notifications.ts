@@ -32,11 +32,14 @@ export interface Notifier {
   ensureChannel(): Promise<void>;
   /** Whether the phone lets the app show notifications. Asks for nothing. */
   allowed(): Promise<boolean>;
+  /** Whether the permission prompt was never shown. Only iOS can tell. */
+  neverAsked(): Promise<boolean>;
   /** Displays a local notification. */
   display(content: NotificationContent): Promise<void>;
   /** The words of the notification of this id, if it is still on screen. */
   shown(id: string): Promise<{title?: string; body?: string} | undefined>;
   withdraw(id: string): Promise<void>;
+  openPhoneSettings(): Promise<void>;
 }
 
 let notifier: Notifier | null = null;

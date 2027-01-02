@@ -68,6 +68,23 @@ jest.mock('../src/wallet/recoveryConfig', () => ({
   loadRecoveryConfig: () => Promise.resolve(mockRecoveryConfig),
 }));
 
+let mockPrefs: Record<string, unknown>;
+const mockDismiss = jest.fn(async () => ({...mockPrefs, blockedNoticeDismissed: true}));
+jest.mock('../src/notifications/notificationPrefs', () => ({
+  ...jest.requireActual('../src/notifications/notificationPrefs'),
+  getPrefs: async () => mockPrefs,
+  setBlockedNoticeDismissed: () => mockDismiss(),
+}));
+let mockAllowed: boolean;
+const mockOpenSettings = jest.fn(async () => {});
+jest.mock('../src/notifications/Notifications', () => ({
+  getNotifier: () => ({
+    allowed: async () => mockAllowed,
+    neverAsked: async () => false,
+    openPhoneSettings: mockOpenSettings,
+  }),
+}));
+
 // The "pair a station" prompt reads the active station; default to one paired
 // (so the normal data-bearing states render). Individual tests override it.
 let mockActiveStation: {station: unknown; isLoading: boolean; needsChoice: boolean} = {
@@ -160,6 +177,8 @@ beforeEach(() => {
   Object.assign(mockActivity, {data: txns(), isLoading: false});
   Object.assign(mockInbox, {data: [], isLoading: false});
   mockConnectivity = {level: 'mesh', isOffline: false, isConnecting: false};
+  mockPrefs = {notificationsEnabled: true, backgroundSyncEnabled: true, kinds: {}};
+  mockAllowed = true;
   mockActiveStation = {
     station: {address: 'rrn1station', host: 'h', port: 7500, pairedAt: 1},
     isLoading: false,
@@ -449,4 +468,55 @@ test('a payment waiting to be confirmed is titled the same way', async () => {
   const nodes = textNodes(r);
   expect(nodes).toContain('Request from \u2068Valley Farm\u2069');
   expect(nodes).toContain('“\u2068Grain — 2 sacks\u2069”');
+});
+
+const NOTICE = 'Something is waiting for you here';
+
+const aPaymentWaits = () =>
+  Object.assign(mockInbox, {
+    data: [{...txns()[1], id: 'tx_wait', state: 'pending'}],
+    isLoading: false,
+  });
+
+test('says once, where a payment waits, that the phone cannot tell the member', async () => {
+  aPaymentWaits();
+  mockAllowed = false;
+  const r = await renderHome();
+  expect(hasText(r, NOTICE)).toBe(true);
+
+  await press(button(r, 'Open phone settings'));
+  expect(mockOpenSettings).toHaveBeenCalled();
+
+  await press(button(r, 'Got it'));
+  expect(mockDismiss).toHaveBeenCalled();
+  expect(hasText(r, NOTICE)).toBe(false);
+});
+
+test.each([
+  ['nothing waits', () => {}],
+  ['the phone allows them', () => {
+    aPaymentWaits();
+    mockAllowed = true;
+  }],
+  ['it was already said', () => {
+    aPaymentWaits();
+    mockPrefs = {...mockPrefs, blockedNoticeDismissed: true};
+  }],
+  ['the member turned incoming payments off', () => {
+    aPaymentWaits();
+    mockPrefs = {...mockPrefs, kinds: {proposal_received: false}};
+  }],
+  ['the only payment has expired', () => {
+    aPaymentWaits();
+    mockInbox.data = [{...mockInbox.data![0], expiresAt: 1}];
+  }],
+  ['the member never asked for any', () => {
+    aPaymentWaits();
+    mockPrefs = {...mockPrefs, backgroundSyncEnabled: false};
+  }],
+])('says nothing of blocking when %s', async (name, set) => {
+  mockAllowed = false;
+  set();
+  const r = await renderHome();
+  expect(hasText(r, NOTICE)).toBe(false);
 });
