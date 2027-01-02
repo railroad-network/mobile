@@ -150,3 +150,9 @@ test('an offer on the table is spoken with the row', async () => {
   const r = await render();
   expect(cardFor(r, 'agreed, 5.00 Commons, titled “\u2068Seed potatoes\u2069”')).toBeTruthy();
 });
+
+test('a negative offer keeps its minus when spoken', async () => {
+  mockRows.data = [row({state: 'closed', outcome: 'agreed', latest_offer_centi: -500})];
+  const r = await render();
+  expect(cardFor(r, 'agreed, minus 5.00 Commons, titled “\u2068Seed potatoes\u2069”')).toBeTruthy();
+});

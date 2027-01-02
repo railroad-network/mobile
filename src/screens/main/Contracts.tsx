@@ -13,7 +13,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Badge, Card, Heading, ScreenHeader, Text} from '../../components';
 import {LoadErrorCard} from '../../components/LoadErrorCard';
-import {formatCommons, shortAddress} from '../../ledger';
+import {formatCommons, shortAddress, spokenCommons} from '../../ledger';
 import {useMyContracts, useRefreshMarketplace} from '../../marketplace';
 import type {StationContractRow} from '../../network/StationClient';
 import {spokenLabel} from '../../text/memberText';
@@ -112,7 +112,14 @@ function ContractRowCard({
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={spokenLabel([stateLabel(row.state)], 'titled', row.listing_title)}>
+      accessibilityLabel={spokenLabel(
+        [
+          stateLabel(row.state),
+          `${spokenCommons(row.commons_per_period_centi, row.commons_per_period_centi < 0)} per period`,
+        ],
+        'titled',
+        row.listing_title,
+      )}>
       <Card style={{backgroundColor: pressed ? theme.colors.surfaceSunken : undefined}}>
         <View style={styles.cardTop}>
           <View style={styles.cardHead}>

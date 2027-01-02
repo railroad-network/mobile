@@ -136,3 +136,9 @@ test('a listing with no price is spoken as free', async () => {
   const r = await render();
   expect(cardFor(r, 'active, Free, titled “\u2068Tool shed\u2069”')).toBeTruthy();
 });
+
+test('a subsidy keeps its minus when spoken', async () => {
+  mockRows.data = [row({surface: 'commons', amount_centi: -500, title: 'Seed share'})];
+  const r = await render();
+  expect(cardFor(r, 'active, minus 5.00 Commons, titled “\u2068Seed share\u2069”')).toBeTruthy();
+});

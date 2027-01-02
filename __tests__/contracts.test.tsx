@@ -117,7 +117,7 @@ test('a row opens its contract', async () => {
 test('the state is spoken before the title, which is quoted last', async () => {
   mockList.data = [row({listing_title: 'Lawn, ended'})];
   const r = await render(jest.fn());
-  const label = 'active, titled “\u2068Lawn, ended\u2069”';
+  const label = 'active, 5.00 Commons per period, titled “\u2068Lawn, ended\u2069”';
   expect(
     r.root.findAll(n => n.props.accessibilityLabel === label).length,
   ).toBeGreaterThan(0);
