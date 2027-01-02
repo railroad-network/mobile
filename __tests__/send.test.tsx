@@ -31,6 +31,8 @@ const unsettled = (outcome: 'other-station') => ({
   failure: {outcome, diagnostic: NO_DIAGNOSTIC},
 });
 
+import type {Transaction} from '../src/ledger';
+
 jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 
 // --- Mocks ------------------------------------------------------------------
@@ -50,10 +52,12 @@ let mockOffline = false;
 // The send hook is the seam under test at the screen level: assert the screen
 // calls it with the right args and reacts to its typed result.
 const mockSendProposal = jest.fn();
+const mockActivity: {data?: Transaction[]} = {};
 jest.mock('../src/ledger', () => ({
   ...jest.requireActual('../src/ledger'),
   useIdentity: () => mockIdentity,
   useBalance: () => mockBalance,
+  useActivity: () => mockActivity,
   useConnectivity: () => ({level: 'mesh', isOffline: mockOffline}),
   useSendProposal: () => mockSendProposal,
 }));
@@ -152,6 +156,7 @@ beforeEach(() => {
   mockIsValid.mockReturnValue(true);
   mockIdentity.data = {address: 'rrn1qme'};
   mockBalance.data = {centi: 2400};
+  mockActivity.data = [];
   mockOffline = false;
   mockSendProposal.mockResolvedValue({ok: true, id: 'deadbeefcafef00d'});
 });
@@ -364,4 +369,35 @@ test('checking after a change of station is not titled as a payment that was not
   expect(hasText(r, 'Sent to your other station')).toBe(true);
   expect(hasText(r, 'Payment not sent')).toBe(false);
   expect(button(r, 'Sign & propose')).toBeTruthy();
+});
+
+const sentAlready = {
+  id: 'sent',
+  direction: 'out',
+  amountCenti: -1000,
+  state: 'pending',
+  timestamp: 1,
+  expiresAt: Number.MAX_SAFE_INTEGER,
+} as Transaction;
+
+test('what is already waiting to go out comes off before a payment is judged', async () => {
+  mockActivity.data = [sentAlready];
+  const r = await renderSend();
+  await type(field(r, 'Pay to'), 'rrn1receiver');
+  await press(button(r, 'Continue'));
+  await type(field(r, 'Amount'), '20.00');
+
+  expect(hasText(r, 'Available after: −6.00')).toBe(true);
+  expect(hasText(r, 'This puts you in debt')).toBe(true);
+
+  await press(button(r, 'Review payment'));
+  expect(hasText(r, 'Waiting to go out: 10.00')).toBe(true);
+  expect(hasText(r, 'Balance after this and what’s waiting: −6.00')).toBe(true);
+});
+
+test('nothing is said about what is left until the waiting payments are known', async () => {
+  mockActivity.data = undefined;
+  const r = await renderSend();
+  await toReview(r);
+  expect(hasText(r, 'Balance after')).toBe(false);
 });
