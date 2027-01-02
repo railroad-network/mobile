@@ -172,6 +172,16 @@ test('a reply stamped by a slower phone than one’s own is still announced', as
   expect(alerts()).toHaveLength(1);
 });
 
+test('an answer that leaves the time as it was is still announced', async () => {
+  const {sync, alerts} = phone();
+  const at = now() - 60;
+  await sync(inquiry([SELF], at));
+  // The station gives no time earlier than the opening, so a reply stamped before
+  // it changes only who wrote last.
+  await sync(inquiry([SELF, OTHER], at));
+  expect(alerts()).toHaveLength(1);
+});
+
 test('a station that does not say who wrote last has no conversation called new', async () => {
   const {sync, alerts} = phone();
   const theirs = inquiry([OTHER]);

@@ -19,7 +19,9 @@ export function useUnreadInquiries(listed: StationMyInquiryRow[] | undefined): S
     queryKey: [
       ...newsKey(station),
       wallet?.address,
-      listed?.map(row => `${row.inquiry_id}:${row.state}:${row.last_activity_at}`),
+      listed?.map(
+        row => `${row.inquiry_id}:${row.state}:${row.last_activity_at}:${row.last_sender}`,
+      ),
     ],
     enabled: client !== null && wallet !== null && listed !== undefined,
     // The list is read again here: a cached one can be older than what the

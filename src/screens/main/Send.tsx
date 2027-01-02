@@ -38,7 +38,6 @@ import {
   parseAddressQr,
   parseCommons,
   shortAddress,
-  useActivity,
   useBalance,
   canSpendCenti,
   MAX_PAYMENT_CENTI,
@@ -86,7 +85,6 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
 
   const {data: identity} = useIdentity();
   const {data: balance} = useBalance();
-  const {data: activity} = useActivity();
   const {isOffline} = useConnectivity();
   const {wallet} = useWalletSession();
   const sendProposal = useSendProposal();
@@ -121,19 +119,13 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   // An edited payment is not the one in doubt.
   const earlierInDoubt = unanswered && !sameAsFailed;
 
-  // The station counts a payment it holds, so one being checked on is left out.
-  // Until the list shows it, whether the station's figure holds it is not known.
-  const committed = balance?.committedCenti;
-  const checked = activity?.find(tx => tx.id === checking?.id);
-  const counted = checked !== undefined && checked.state !== 'settled' && checked.state !== 'cancelled';
-  const listedWaitingOut =
-    committed === undefined || (checking !== undefined && checked === undefined)
-      ? undefined
-      : Math.max(0, committed - (counted ? amountCenti : 0));
+  // Whether the station's figure already holds a payment in doubt is not known,
+  // so nothing is drawn from it while that one is checked on.
+  const committed = checking === undefined ? balance?.committedCenti : undefined;
   // A payment in the station's hands can show up as committed, so what else is
   // waiting stays as it was when this one was pressed.
   const [atPress, setAtPress] = useState<number>();
-  const waitingOut = busy ? atPress : listedWaitingOut;
+  const waitingOut = busy ? atPress : committed;
   const canSpend =
     balance === undefined ? undefined : canSpendCenti(balance.centi, waitingOut, balance.floorCenti);
   const overLimit = amountCenti > MAX_PAYMENT_CENTI;
@@ -213,7 +205,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
       setFailure({failure: appFailure('not-sent', 'own-address'), payment});
       return;
     }
-    setAtPress(listedWaitingOut);
+    setAtPress(committed);
     setBusy(true);
     setFailure(null);
     // The wallet is already unlocked for the session (the lock screen handled

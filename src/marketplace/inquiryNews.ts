@@ -1,7 +1,8 @@
 /**
  * What is new in the member's conversations, from the station's list: when each
  * was last written to, and by whom. The time is the one the writer's own phone
- * put on the message, so a later message can carry an earlier one.
+ * put on the message, and never before the conversation opened, so a later
+ * message can carry an earlier time or leave it as it was.
  */
 import {SecureStoreKeys} from '../crypto/constants';
 import type {SecureStore} from '../crypto/SecureStore';
@@ -84,10 +85,15 @@ export async function readInquiryNews(
   const open = new Set(rows.map(row => row.inquiry_id));
   let gone: string[] = [];
   const marks = await updateInquiryMarks(station, store, current => {
-    const untouched = (id: string) => current[id]?.lastActivityAt === before[id]?.lastActivityAt;
+    const untouched = (id: string) =>
+      JSON.stringify(current[id]) === JSON.stringify(before[id]);
     for (const {inquiry_id: id, last_sender: sender, last_activity_at: at} of rows) {
-      if (sender !== undefined && current[id]?.lastActivityAt !== at && untouched(id)) {
-        current[id] = {lastActivityAt: at, otherSideWroteLast: sender !== self, seen: false};
+      if (sender === undefined || !untouched(id)) {
+        continue;
+      }
+      const theirs = sender !== self;
+      if (current[id]?.lastActivityAt !== at || current[id].otherSideWroteLast !== theirs) {
+        current[id] = {lastActivityAt: at, otherSideWroteLast: theirs, seen: false};
       }
     }
     // Only what was marked before the list was read can be missing from it.

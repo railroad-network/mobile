@@ -373,15 +373,6 @@ test('checking after a change of station is not titled as a payment that was not
   expect(button(r, 'Sign & propose')).toBeTruthy();
 });
 
-const sentAlready = {
-  id: 'sent',
-  direction: 'out',
-  amountCenti: -1000,
-  state: 'pending',
-  timestamp: 1,
-  expiresAt: Number.MAX_SAFE_INTEGER,
-} as Transaction;
-
 const figures = (committedCenti: number) => ({centi: 2400, committedCenti, floorCenti: -2000});
 
 async function toAmount(r: Renderer, amount: string): Promise<void> {
@@ -472,29 +463,7 @@ test('a payment that is being sent is not counted a second time as waiting', asy
   expect(hasText(r, 'Waiting to go out')).toBe(false);
 });
 
-test('a payment being checked on is not counted a second time as waiting', async () => {
-  mockBalance.data = figures(0);
-  mockSendProposal.mockResolvedValueOnce({
-    ok: false,
-    failure: appFailure('unknown', 'locked'),
-    unanswered: {stationAddress: 'rrn1station', id: 'sent'},
-  });
-  const r = await renderSend();
-  await toReview(r, {amount: '10.00'});
-  await press(button(r, 'Sign & propose'));
-  // The station has it, and counts it. The screen draws again with that.
-  mockActivity.data = [sentAlready];
-  mockBalance.data = figures(1000);
-  await press(r.root.find(n => n.props.accessibilityLabel === 'Back' && typeof n.props.onPress === 'function'));
-  await press(button(r, 'Review payment'));
-  mockSendProposal.mockReturnValue(new Promise(() => {}));
-  await press(button(r, 'Check again'));
-
-  expect(hasText(r, 'Balance after this: +14.00')).toBe(true);
-  expect(hasText(r, 'Waiting to go out')).toBe(false);
-});
-
-test('a payment being checked on that is not yet listed has no figure drawn', async () => {
+test('a payment in doubt has no figure drawn while it is checked on', async () => {
   mockBalance.data = figures(0);
   mockSendProposal.mockResolvedValueOnce({
     ok: false,
@@ -504,12 +473,13 @@ test('a payment being checked on that is not yet listed has no figure drawn', as
   const r = await renderSend();
   await toReview(r, {amount: '30.00'});
   await press(button(r, 'Sign & propose'));
-  // The balance has it before the list does.
+  // Whether the station's figure holds this payment is not known.
   mockBalance.data = figures(3000);
   await press(r.root.find(n => n.props.accessibilityLabel === 'Back' && typeof n.props.onPress === 'function'));
 
   expect(hasText(r, 'More than you can spend')).toBe(false);
   expect(hasText(r, 'Available after')).toBe(false);
+  expect(hasText(r, 'Balance after')).toBe(false);
 });
 
 test('an amount changed while a payment is on its way is judged as typed', async () => {
