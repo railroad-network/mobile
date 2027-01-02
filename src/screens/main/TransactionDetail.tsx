@@ -29,6 +29,7 @@ import {
   tierLabel,
   txPaymentCopy,
   useActivity,
+  useDraft,
   useRaiseDispute,
   useVerifiedProposal,
 } from '../../ledger';
@@ -136,8 +137,8 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
   const [showLogNote, setShowLogNote] = useState(false);
 
   const raiseDispute = useRaiseDispute();
-  const [disputing, setDisputing] = useState(false);
-  const [reason, setReason] = useState('');
+  const [reason, setReason, sendDraft] = useDraft(`dispute ${route.params.id}`, '');
+  const [disputing, setDisputing] = useState(reason !== '');
   const reasonFits = trimmedFitsBytes(reason, MAX_DISPUTE_TEXT_BYTES);
   const [raising, setRaising] = useState(false);
   const [disputeFailure, setDisputeFailure] = useState<Failure | null>(null);
@@ -151,7 +152,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
     if (payment === undefined || raising || reason.trim().length === 0 || !reasonFits) return;
     setRaising(true);
     setDisputeFailure(null);
-    const result = await raiseDispute(payment, reason.trim());
+    const result = await sendDraft(() => raiseDispute(payment, reason.trim()));
     setRaising(false);
     if (result.ok) {
       setDisputing(false);
@@ -271,6 +272,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
                     size="md"
                     onPress={() => {
                       setDisputing(false);
+                      setReason('');
                       setDisputeFailure(null);
                     }}>
                     Cancel

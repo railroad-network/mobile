@@ -16,6 +16,8 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
 import {Vouch} from '../src/screens/main/Vouch';
+import {clearDrafts} from '../src/ledger/drafts';
+import {appFailure} from '../src/errors/failure';
 import {shortAddress} from '../src/ledger';
 import {asWriteError} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
@@ -132,6 +134,7 @@ async function toReview(
 }
 
 beforeEach(() => {
+  clearDrafts();
   jest.clearAllMocks();
   mockIsValid.mockReturnValue(true);
   mockIdentity.data = {address: 'rrn1qme'};
@@ -369,4 +372,75 @@ test('the first step speaks of no stake', async () => {
   const r = await renderVouch();
   expect(hasText(r, 'give your word that they’re real')).toBe(true);
   expect(hasText(r, 'stake')).toBe(false);
+});
+
+test('a statement being written is there when the screen is opened again', async () => {
+  const first = await renderVouch();
+  await type(field(first, 'Vouch for'), 'rrn1neighbour');
+  await press(button(first, 'Continue'));
+  await type(field(first, 'Your statement'), 'Known for years');
+  act(() => first.unmount());
+
+  const again = await renderVouch();
+  expect(field(again, 'Vouch for').props.value).toBe('rrn1neighbour');
+  await press(button(again, 'Continue'));
+  expect(field(again, 'Your statement').props.value).toBe('Known for years');
+});
+
+test('a statement written about one person does not follow to the next', async () => {
+  const r = await renderVouch();
+  await type(field(r, 'Vouch for'), 'rrn1maria');
+  await press(button(r, 'Continue'));
+  await type(field(r, 'Your statement'), 'My neighbour for ten years');
+  act(() => r.unmount());
+
+  const again = await renderVouch();
+  await type(field(again, 'Vouch for'), 'rrn1tom');
+  await press(button(again, 'Continue'));
+  expect(field(again, 'Your statement').props.value).toBe('');
+});
+
+jest.mock('../src/components/QRScanner', () => {
+  const {Pressable} = require('react-native');
+  return {
+    QRScanner: ({onScan}: {onScan: (value: string) => void}) => (
+      <Pressable accessibilityLabel="scan" onPress={() => onScan('rrnshard1:not-an-address')} />
+    ),
+  };
+});
+
+test('a scanned code that is no address is not kept', async () => {
+  mockIsValid.mockReturnValue(false);
+  const first = await renderVouch();
+  await press(button(first, 'Scan their QR code'));
+  await press(first.root.findAll(n => n.props.accessibilityLabel === 'scan')[0]);
+  act(() => first.unmount());
+
+  const again = await renderVouch();
+  expect(field(again, 'Vouch for').props.value).toBe('');
+});
+
+test.each([
+  ['is still on its way', undefined],
+  ['has gone', {ok: true, vouchId: 'ab', community: 'c'}],
+])('a failed vouch does not come back over a later one that %s', async (_, later) => {
+  const answers: ((result: unknown) => void)[] = [];
+  mockSubmitVouch.mockImplementation(() => new Promise(resolve => answers.push(resolve)));
+  const first = await renderVouch();
+  await toReview(first, {address: 'rrn1maria', statement: 'about maria'});
+  await press(button(first, 'Sign & vouch'));
+  act(() => first.unmount());
+
+  const second = await renderVouch();
+  await toReview(second, {address: 'rrn1tom', statement: 'about tom'});
+  await press(button(second, 'Sign & vouch'));
+  if (later !== undefined) {
+    await act(async () => answers[1](later));
+  }
+  await act(async () => answers[0]({ok: false, failure: appFailure('not-sent', 'locked')}));
+
+  expect(hasText(second, 'about maria')).toBe(false);
+  act(() => second.unmount());
+  const third = await renderVouch();
+  expect(field(third, 'Vouch for').props.value).toBe('');
 });

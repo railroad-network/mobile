@@ -45,6 +45,7 @@ import {
   parseOfferCommons,
   shortAddress,
   ungroupAmount,
+  useDraft,
 } from '../../ledger';
 import {
   bandVariant,
@@ -196,6 +197,8 @@ function DetailBody({
   );
 }
 
+const NOTHING_TYPED = {message: '', offerText: ''};
+
 /**
  * Inquire — opens the buyer↔provider thread (T1.7.4). The member writes an
  * opening message and, on a negotiable listing, an opening offer; sending signs
@@ -216,9 +219,14 @@ function InquireAction({
   navigation: MainStackScreenProps<'ListingDetail'>['navigation'];
 }) {
   const openInquiry = useOpenInquiry();
-  const [composing, setComposing] = useState(false);
-  const [message, setMessage] = useState('');
-  const [offerText, setOfferText] = useState('');
+  const [typed, setTyped, sendDraft] = useDraft(`inquire ${listing.listing_id}`, NOTHING_TYPED);
+  const {message} = typed;
+  const offersInvited = listing.pricing_model === 'negotiable' || listing.negotiable;
+  // An offer kept from before the price was fixed is neither shown nor sent.
+  const offerText = offersInvited ? typed.offerText : '';
+  const setMessage = (next: string) => setTyped(was => ({...was, message: next}));
+  const setOfferText = (next: string) => setTyped(was => ({...was, offerText: next}));
+  const [composing, setComposing] = useState(message !== '' || typed.offerText !== '');
   const [sending, setSending] = useState(false);
   const [failure, setFailure] = useState<Failure | undefined>();
 
@@ -234,11 +242,9 @@ function InquireAction({
   const onSend = async () => {
     setSending(true);
     setFailure(undefined);
-    const result = await openInquiry({
-      listingId: listing.listing_id,
-      message: message.trim(),
-      offerCenti,
-    });
+    const result = await sendDraft(() =>
+      openInquiry({listingId: listing.listing_id, message: message.trim(), offerCenti}),
+    );
     setSending(false);
     if (result.ok) {
       // Replace, not push: backing out of the thread returns to the listing, not
@@ -288,9 +294,9 @@ function InquireAction({
         value={offerText}
         onChangeText={setOfferText}
         keyboardType="numbers-and-punctuation"
-        editable={!sending && (listing.pricing_model === 'negotiable' || listing.negotiable)}
+        editable={!sending && offersInvited}
         hint={
-          listing.pricing_model === 'negotiable' || listing.negotiable
+          offersInvited
             ? 'In Commons — leave blank to accept the listed price'
             : 'This listing’s price is fixed, so offers aren’t invited'
         }
@@ -306,7 +312,10 @@ function InquireAction({
       <Button
         fullWidth
         variant="secondary"
-        onPress={() => setComposing(false)}
+        onPress={() => {
+          setComposing(false);
+          setTyped(NOTHING_TYPED);
+        }}
         disabled={sending}>
         Cancel
       </Button>

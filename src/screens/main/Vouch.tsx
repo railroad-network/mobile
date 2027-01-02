@@ -31,6 +31,7 @@ import {
   useIdentity,
   useSubmitVouch,
   useVouchCounts,
+  useDraft,
 } from '../../ledger';
 import {cleanMemberText, isolateMemberText} from '../../text/memberText';
 import {NICKNAME_MAX} from '../../wallet/vouchNicknames';
@@ -46,6 +47,8 @@ const STATEMENT_MAX = 200;
 
 type Step = 'subject' | 'details' | 'review' | 'success';
 
+const NOTHING_TYPED = {subjectInput: '', subject: '', nickname: '', statement: ''};
+
 export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
@@ -56,12 +59,14 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   const submitVouch = useSubmitVouch();
 
   const [step, setStep] = useState<Step>('subject');
-  const [subjectInput, setSubjectInput] = useState('');
-  const [subject, setSubject] = useState('');
+  const [typed, setTyped, sendDraft] = useDraft('vouch', NOTHING_TYPED);
+  const {subjectInput, subject, nickname, statement} = typed;
+  const setSubjectInput = (next: string) => setTyped(was => ({...was, subjectInput: next}));
+  const setSubject = (next: string) => setTyped(was => ({...was, subject: next}));
+  const setNickname = (next: string) => setTyped(was => ({...was, nickname: next}));
+  const setStatement = (next: string) => setTyped(was => ({...was, statement: next}));
   const [scanning, setScanning] = useState(false);
-  const [nickname, setNickname] = useState('');
   const [offeredName, setOfferedName] = useState('');
-  const [statement, setStatement] = useState('');
   const [subjectError, setSubjectError] = useState<string | null>(null);
 
   // Submit step.
@@ -90,6 +95,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
     }
     if (scanned.address !== subject) {
       setNickname('');
+      setStatement('');
     }
     setSubject(scanned.address);
     setOfferedName(cleanMemberText(scanned.nickname ?? ''));
@@ -109,7 +115,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
     }
     setBusy(true);
     setFailure(null);
-    const result = await submitVouch(subject, statement.trim(), nickname.trim());
+    const result = await sendDraft(() => submitVouch(subject, statement.trim(), nickname.trim()));
     setBusy(false);
     if (result.ok) {
       setVouchId(result.vouchId);
@@ -148,7 +154,10 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
             <QRScanner
               onScan={value => {
                 setScanning(false);
-                setSubjectInput(value.trim());
+                // Only an address is kept: a scan may be of anything.
+                if (parseAddressQr(value) !== null) {
+                  setSubjectInput(value.trim());
+                }
                 acceptSubject(value);
               }}
               style={styles.scanner}

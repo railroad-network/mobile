@@ -5,7 +5,7 @@ import {Banner, Button, Field, Text} from '../../components';
 import {FailureNotice} from '../../components/FailureNotice';
 import {DISPUTE_TEXT_TOO_LONG, failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
-import {useRespondToDispute} from '../../ledger';
+import {useDraft, useRespondToDispute} from '../../ledger';
 import {MAX_DISPUTE_TEXT_BYTES, trimmedFitsBytes} from '../../text/stationLimits';
 import type {Theme} from '../../theme';
 import type {VerifiedProposal} from '../../wallet/verifiedRecord';
@@ -14,8 +14,7 @@ import {disputeCopy as copy} from './disputeCopy';
 export function RespondForm({
   theme,
   payment,
-  draft,
-  onDraft,
+  draftId,
   onActed,
   forVoters = false,
 }: {
@@ -23,11 +22,11 @@ export function RespondForm({
   forVoters?: boolean;
   theme: Theme;
   payment: VerifiedProposal | undefined;
-  draft: string;
-  onDraft: (text: string) => void;
+  draftId: string;
   onActed: () => void;
 }) {
   const respond = useRespondToDispute();
+  const [draft, setDraft, sendDraft] = useDraft(`dispute-answer ${draftId}`, '');
   const [busy, setBusy] = useState(false);
   const [filed, setFiled] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -37,7 +36,7 @@ export function RespondForm({
     if (busy || payment === undefined || draft.trim().length === 0 || !fits) return;
     setBusy(true);
     setFailure(null);
-    const result = await respond(payment, draft.trim());
+    const result = await sendDraft(() => respond(payment, draft.trim()));
     setBusy(false);
     if (result.ok) {
       setFiled(true);
@@ -72,7 +71,7 @@ export function RespondForm({
           label={copy.responseLabel}
           placeholder={copy.responsePlaceholder}
           value={draft}
-          onChangeText={onDraft}
+          onChangeText={setDraft}
           multiline
           error={fits ? undefined : DISPUTE_TEXT_TOO_LONG}
         />

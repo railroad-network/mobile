@@ -17,6 +17,7 @@ import {ThemeProvider} from '../src/theme';
 import {TransactionDetail, forLabel} from '../src/screens/main/TransactionDetail';
 import type {Transaction} from '../src/ledger';
 import {RecordUnverifiedError, type VerifiedProposal} from '../src/wallet/verifiedRecord';
+import {clearDrafts} from '../src/ledger/drafts';
 
 const ADDR = 'rrn1qvalleyfarm000000000000000000000000000';
 
@@ -111,6 +112,7 @@ async function press(node: Instance): Promise<void> {
 }
 
 beforeEach(() => {
+  clearDrafts();
   jest.clearAllMocks();
   mockActivity.data = [tx()];
   mockVerified = {data: signed(), isError: false, error: null};
@@ -306,4 +308,33 @@ test('a dispute reason past 2,048 bytes is stopped at the field', async () => {
 
   expect(hasText(r, 'Your text is too long. Shorten it and send it again.')).toBe(true);
   expect(button(r, 'Raise dispute').props.accessibilityState?.disabled).toBe(true);
+});
+
+test('a grievance being written is there when the payment is opened again', async () => {
+  const wrong = (r: Renderer) =>
+    r.root.find(n => n.props.accessibilityLabel === 'What’s wrong?' && n.props.onChangeText !== undefined);
+  const first = await openDispute();
+  await act(async () => wrong(first).props.onChangeText('never came'));
+  act(() => first.unmount());
+
+  const again = await renderDetail();
+  expect(wrong(again).props.value).toBe('never came');
+});
+
+test('a cancelled grievance is not kept', async () => {
+  const first = await openDispute();
+  const field = first.root.find(
+    n => n.props.accessibilityLabel === 'What’s wrong?' && n.props.onChangeText !== undefined,
+  );
+  await act(async () => field.props.onChangeText('never came'));
+  await press(button(first, 'Cancel'));
+  act(() => first.unmount());
+
+  const again = await renderDetail();
+  expect(again.root.findAll(n => n.props.accessibilityLabel === 'What’s wrong?')).toHaveLength(0);
+  await press(button(again, 'Raise a dispute'));
+  expect(
+    again.root.find(n => n.props.accessibilityLabel === 'What’s wrong?' && n.props.onChangeText !== undefined)
+      .props.value,
+  ).toBe('');
 });

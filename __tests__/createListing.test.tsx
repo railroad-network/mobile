@@ -14,6 +14,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
 import {CreateListing} from '../src/screens/main/CreateListing';
+import {clearDrafts} from '../src/ledger/drafts';
 import type {ListingDraft} from '../src/marketplace';
 
 const mockCreate = jest.fn(async (_draft: ListingDraft) => ({ok: true, listingId: 'abc'}) as const);
@@ -24,6 +25,10 @@ jest.mock('../src/marketplace', () => ({
   // reads their results, so no-op stubs keep the test off react-query/station.
   useEditListing: () => jest.fn(),
   useListingDetail: () => ({data: undefined, isError: false}),
+}));
+
+jest.mock('../src/wallet/WalletSession', () => ({
+  useWalletSession: () => ({wallet: {address: 'rrn1qme'}}),
 }));
 
 const metrics = {
@@ -91,6 +96,7 @@ afterEach(() => {
   act(() => current?.unmount());
   current = undefined;
   jest.clearAllMocks();
+  clearDrafts();
 });
 
 async function advance(r: Renderer): Promise<void> {
@@ -154,4 +160,52 @@ test('blocks advancing past basics without a title', async () => {
   await advance(r); // leave surface (goods default)
   await advance(r); // try to leave basics with no title
   expect(hasText(r, 'Give your listing a title.')).toBe(true);
+});
+
+test('a new listing being written is there when the screen is opened again', async () => {
+  const first = await render();
+  await press(pressable(first, 'Services'));
+  await advance(first);
+  await type(first, 'Title', 'Maths tutoring');
+  act(() => first.unmount());
+
+  const again = await render();
+  await advance(again);
+  expect(again.root.find(n => n.props.accessibilityLabel === 'Title').props.value).toBe('Maths tutoring');
+});
+
+test('a published listing is not kept', async () => {
+  const first = await render();
+  await press(pressable(first, 'Services'));
+  await advance(first);
+  await type(first, 'Title', 'Maths tutoring');
+  await advance(first);
+  await press(pressable(first, 'Education'));
+  await advance(first);
+  await type(first, 'Amount', '8.00');
+  await advance(first);
+  await advance(first);
+  await advance(first);
+  await press(pressable(first, 'Publish listing'));
+  act(() => first.unmount());
+
+  const again = await render();
+  await advance(again);
+  expect(again.root.find(n => n.props.accessibilityLabel === 'Title').props.value).toBe('');
+});
+
+test('a cancelled listing is not kept', async () => {
+  const first = await render();
+  await press(pressable(first, 'Services'));
+  await advance(first);
+  await type(first, 'Title', 'Maths tutoring');
+  const leave = (label: string) =>
+    first.root.find(n => n.props.accessibilityLabel === label && typeof n.props.onPress === 'function');
+  await press(leave('Back'));
+  await press(leave('Cancel'));
+  act(() => first.unmount());
+
+  const again = await render();
+  await advance(again);
+  expect(again.root.find(n => n.props.accessibilityLabel === 'Title').props.value).toBe('');
 });

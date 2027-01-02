@@ -14,6 +14,7 @@ import ReactTestRenderer, {act} from 'react-test-renderer';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {Inquiry} from '../src/screens/main/Inquiry';
+import {clearDrafts} from '../src/ledger/drafts';
 import {ThemeProvider} from '../src/theme';
 import type {
   StationContractRow,
@@ -209,6 +210,7 @@ afterEach(() => {
   current = undefined;
 });
 beforeEach(() => {
+  clearDrafts();
   jest.clearAllMocks();
   mockThread.data = thread();
   mockThread.isLoading = false;
@@ -785,4 +787,36 @@ test.each([
   expect(hasText(r, title)).toBe(true);
   expect(hasText(r, 'Inquiry declined')).toBe(false);
   expect(findButton(r, 'Set up recurring contract')).toBeUndefined();
+});
+
+test('a reply being written is there when the thread is opened again', async () => {
+  const first = await render();
+  await type(input(first, 'Message'), 'How about a Tuesday?');
+  act(() => first.unmount());
+
+  const again = await render();
+  expect(input(again, 'Message').props.value).toBe('How about a Tuesday?');
+});
+
+test('a reply handed to the station is not kept while it is on its way', async () => {
+  mockSend.mockReturnValueOnce(new Promise(() => {}));
+  const first = await render();
+  await type(input(first, 'Message'), 'How about a Tuesday?');
+  await press(button(first, 'Send'));
+  act(() => first.unmount());
+
+  const again = await render();
+  expect(input(again, 'Message').props.value).toBe('');
+});
+
+test('an offer kept from before the price was fixed is not sent', async () => {
+  const first = await render();
+  await type(input(first, 'Message'), 'Saturday?');
+  await type(input(first, 'Counter-offer (optional)'), '5');
+  act(() => first.unmount());
+
+  mockThread.data = thread({negotiable: false});
+  const again = await render();
+  await press(button(again, 'Send'));
+  expect(mockSend).toHaveBeenCalledWith(expect.objectContaining({counterOfferCenti: null}));
 });

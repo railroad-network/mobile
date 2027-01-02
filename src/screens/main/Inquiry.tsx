@@ -41,6 +41,7 @@ import {
   usePassed,
   useSettleAgreement,
   type PaymentHandle,
+  useDraft,
 } from '../../ledger';
 import {
   bandVariant,
@@ -693,6 +694,8 @@ function MessageBubble({theme, entry, mine}: {theme: Theme; entry: ThreadEntry; 
 
 // --- composer + actions -----------------------------------------------------
 
+const NOTHING_TYPED = {body: '', offerText: ''};
+
 function Composer({
   theme,
   thread,
@@ -704,8 +707,12 @@ function Composer({
 }) {
   const send = useSendInquiryMessage();
   const close = useCloseInquiry();
-  const [body, setBody] = useState('');
-  const [offerText, setOfferText] = useState('');
+  const [typed, setTyped, sendDraft] = useDraft(`inquiry ${thread.inquiry_id}`, NOTHING_TYPED);
+  const {body} = typed;
+  // An offer kept from before the price was fixed is neither shown nor sent.
+  const offerText = thread.negotiable ? typed.offerText : '';
+  const setBody = (next: string) => setTyped(was => ({...was, body: next}));
+  const setOfferText = (next: string) => setTyped(was => ({...was, offerText: next}));
   const [busy, setBusy] = useState(false);
   const [sentOnRepeat, setSentOnRepeat] = useState(false);
   const [failed, setFailed] = useState<
@@ -755,10 +762,11 @@ function Composer({
 
   const onSend = () =>
     run('message', async () => {
-      const result = await send({inquiryId: thread.inquiry_id, body: body.trim(), counterOfferCenti: offerCenti});
+      const result = await sendDraft(() =>
+        send({inquiryId: thread.inquiry_id, body: body.trim(), counterOfferCenti: offerCenti}),
+      );
       if (result.ok) {
-        setBody('');
-        setOfferText('');
+        setTyped(NOTHING_TYPED);
         setSentOnRepeat(result.repeat === true);
       }
       return result;

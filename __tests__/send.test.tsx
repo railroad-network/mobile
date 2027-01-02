@@ -17,6 +17,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
 import {Send} from '../src/screens/main/Send';
+import {clearDrafts} from '../src/ledger/drafts';
 import {asWriteError} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
 import {appFailure, NO_DIAGNOSTIC} from '../src/errors/failure';
@@ -151,6 +152,7 @@ async function toReview(r: Renderer, {address = 'rrn1receiver', amount = '3.50'}
 }
 
 beforeEach(() => {
+  clearDrafts();
   jest.clearAllMocks();
   mockNicknames.saved = {};
   mockIsValid.mockReturnValue(true);
@@ -455,4 +457,111 @@ test('no figure is drawn from a list that had not arrived when a payment was pre
   await press(button(r, 'Sign & propose'));
 
   expect(hasText(r, 'Balance after')).toBe(false);
+});
+
+test('a half-written payment is there when the screen is opened again', async () => {
+  const first = await renderSend();
+  await type(field(first, 'Pay to'), 'rrn1receiver');
+  await press(button(first, 'Continue'));
+  await type(field(first, 'Amount'), '3.50');
+  await type(field(first, 'What’s this for?'), 'Grain');
+  act(() => first.unmount());
+
+  const again = await renderSend();
+  expect(field(again, 'Pay to').props.value).toBe('rrn1receiver');
+  await press(button(again, 'Continue'));
+  expect(field(again, 'Amount').props.value).toBe('3.50');
+  expect(field(again, 'What’s this for?').props.value).toBe('Grain');
+});
+
+test('a payment handed to the station is not kept, and comes back if it did not go', async () => {
+  let answer!: (result: unknown) => void;
+  mockSendProposal.mockReturnValue(new Promise(resolve => (answer = resolve)));
+  const first = await renderSend();
+  await toReview(first);
+  await press(button(first, 'Sign & propose'));
+  act(() => first.unmount());
+
+  const during = await renderSend();
+  expect(field(during, 'Pay to').props.value).toBe('');
+  act(() => during.unmount());
+
+  await act(async () => answer({ok: false, failure: appFailure('not-sent', 'locked')}));
+  const after = await renderSend();
+  expect(field(after, 'Pay to').props.value).toBe('rrn1receiver');
+});
+
+const unknownOutcome = {
+  ok: false,
+  failure: appFailure('unknown', 'locked'),
+  unanswered: {stationAddress: 'rrn1station', id: 'tx1'},
+};
+
+async function reopenAtReview() {
+  const r = await renderSend();
+  await press(button(r, 'Continue'));
+  await press(button(r, 'Review payment'));
+  return r;
+}
+
+test('a payment that may have gone through comes back as one to check, not to send', async () => {
+  mockSendProposal.mockResolvedValue(unknownOutcome);
+  const first = await renderSend();
+  await toReview(first);
+  await press(button(first, 'Sign & propose'));
+  act(() => first.unmount());
+
+  const again = await reopenAtReview();
+  expect(button(again, 'Check again')).toBeDefined();
+});
+
+test('a screen opened while the payment was on its way shows what became of it', async () => {
+  let answer!: (result: unknown) => void;
+  mockSendProposal.mockReturnValue(new Promise(resolve => (answer = resolve)));
+  const first = await renderSend();
+  await toReview(first);
+  await press(button(first, 'Sign & propose'));
+  act(() => first.unmount());
+
+  const during = await renderSend();
+  await act(async () => answer(unknownOutcome));
+  expect(field(during, 'Pay to').props.value).toBe('rrn1receiver');
+  await press(button(during, 'Continue'));
+  await press(button(during, 'Review payment'));
+  expect(button(during, 'Check again')).toBeDefined();
+});
+
+jest.mock('../src/components/QRScanner', () => {
+  const {Pressable} = require('react-native');
+  return {
+    QRScanner: ({onScan}: {onScan: (value: string) => void}) => (
+      <Pressable accessibilityLabel="scan" onPress={() => onScan('rrnshard1:not-an-address')} />
+    ),
+  };
+});
+
+test('a scanned code that is no address is not kept', async () => {
+  mockIsValid.mockReturnValue(false);
+  const first = await renderSend();
+  await press(button(first, 'Scan a QR code'));
+  await press(first.root.findAll(n => n.props.accessibilityLabel === 'scan')[0]);
+  act(() => first.unmount());
+
+  const again = await renderSend();
+  expect(field(again, 'Pay to').props.value).toBe('');
+});
+
+test('a payment that went through does not come back for a field touched on the way', async () => {
+  let answer!: (result: unknown) => void;
+  mockSendProposal.mockReturnValue(new Promise(resolve => (answer = resolve)));
+  const first = await renderSend();
+  await toReview(first);
+  await press(button(first, 'Sign & propose'));
+  await press(first.root.find(n => n.props.accessibilityLabel === 'Back' && typeof n.props.onPress === 'function'));
+  await type(field(first, 'Amount'), '3.5');
+  await act(async () => answer({ok: true, id: 'deadbeefcafef00d'}));
+  act(() => first.unmount());
+
+  const again = await renderSend();
+  expect(field(again, 'Pay to').props.value).toBe('');
 });

@@ -18,6 +18,7 @@ import {StyleSheet, View} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 
 import {Button, Field, Heading, StarMark, Text} from '../../components';
+import {hasDrafts} from '../../ledger/drafts';
 import {darkColors} from '../../theme';
 import type {RootScreenProps} from '../../navigation/types';
 import {useWalletSession, type UnlockResult} from '../../wallet/WalletSession';
@@ -66,6 +67,11 @@ export function Lock({navigation}: RootScreenProps<'Lock'>) {
         <Text variant="body" color={darkColors.textSecondary} style={styles.subtitle}>
           Unlock your wallet to continue.
         </Text>
+        {hasDrafts() && (
+          <Text variant="caption" color={darkColors.textSecondary} style={styles.subtitle}>
+            What you were typing is kept until you unlock.
+          </Text>
+        )}
         <Field
           label="Passphrase"
           value={passphrase}
