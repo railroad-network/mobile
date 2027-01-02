@@ -70,6 +70,10 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   'station.read_only':
     'This station only shows records. Connect to your community’s main station to send this.',
   'station.listing_not_on_offer': 'This listing is no longer on offer.',
+  'station.money_only':
+    'Your station paired this phone for its money only: you can see your balance and payments and pay out what you hold.',
+  // The time the station names is in its sealed reply, and said from there.
+  'station.clock_skew': 'general',
   'station.member_ended':
     'A membership this needs has ended, so it can’t be done. Ask whoever runs your station.',
   'station.confirmation_needs_standing':
@@ -94,9 +98,11 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   },
   'ledger.not_enrolled':
     'You’re not enrolled in this community, so you can only spend what you hold. Ask whoever runs your station.',
-  'ledger.already_confirmed': 'You’ve already confirmed this.',
+  'ledger.already_confirmed': 'This has already been accepted.',
   'ledger.no_longer_open':
-    'This payment can’t be confirmed any more. It was settled, cancelled or disputed.',
+    'This payment is no longer waiting for an answer. It was settled, cancelled or disputed.',
+  'ledger.payment_not_taken_back':
+    'You can’t take back a payment. Ask the other person to say no, or wait for it to expire.',
   'ledger.not_confirmed': 'This payment can’t be disputed now.',
   'ledger.not_disputed': 'This dispute is no longer open.',
   'ledger.dispute_window_closed':

@@ -31,6 +31,14 @@ export const STATION_REASONS = {
     },
     {
       "methods": [
+        "any"
+      ],
+      "params": {},
+      "reason": "station.money_only",
+      "sentence": "Your station paired this device for its money only: you can see your balance and payments and pay out what you hold."
+    },
+    {
+      "methods": [
         "submit_listing",
         "submit_listing_update",
         "submit_inquiry",
@@ -86,6 +94,16 @@ export const STATION_REASONS = {
       },
       "reason": "station.write_allowance_exhausted",
       "sentence": "You have sent your station as much as it takes from one member for now. Try again later. You can still confirm, dispute and vote."
+    },
+    {
+      "methods": [
+        "any"
+      ],
+      "params": {
+        "station_time": "unix seconds"
+      },
+      "reason": "station.clock_skew",
+      "sentence": "This phone’s clock and your station’s are more than five minutes apart. Your station says {station_time}."
     },
     {
       "methods": [
@@ -147,19 +165,29 @@ export const STATION_REASONS = {
     },
     {
       "methods": [
-        "submit_confirmation"
+        "submit_confirmation",
+        "submit_close"
       ],
       "params": {},
       "reason": "ledger.already_confirmed",
-      "sentence": "You’ve already confirmed this."
+      "sentence": "This has already been confirmed."
     },
     {
       "methods": [
-        "submit_confirmation"
+        "submit_confirmation",
+        "submit_close"
       ],
       "params": {},
       "reason": "ledger.no_longer_open",
-      "sentence": "This payment can’t be confirmed any more. It was settled, cancelled or disputed."
+      "sentence": "This payment is no longer waiting for an answer. It was settled, cancelled or disputed."
+    },
+    {
+      "methods": [
+        "submit_close"
+      ],
+      "params": {},
+      "reason": "ledger.payment_not_taken_back",
+      "sentence": "You can’t take back a payment. Ask the other person to say no, or wait for it to expire."
     },
     {
       "methods": [
