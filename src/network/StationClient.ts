@@ -197,9 +197,15 @@ export class StationClient {
   }
 
   /** `balance` — the signed-integer centi balance of `address` (defaults to us). */
-  async balance(address?: string): Promise<{balance_centi: number}> {
+  async balance(
+    address?: string,
+  ): Promise<{balance_centi: number; committed_centi?: number; floor_centi?: number}> {
     const params = address === undefined ? {} : {address};
-    return this.call('balance', params) as Promise<{balance_centi: number}>;
+    return this.call('balance', params) as Promise<{
+      balance_centi: number;
+      committed_centi?: number;
+      floor_centi?: number;
+    }>;
   }
 
   /**

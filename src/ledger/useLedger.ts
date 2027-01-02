@@ -266,7 +266,11 @@ export function useBalance(): UseQueryResult<Balance> {
     enabled: client !== null && wallet !== null,
     queryFn: async (): Promise<Balance> => {
       const result = await client!.balance(wallet!.address);
-      return {centi: result.balance_centi};
+      return {
+        centi: result.balance_centi,
+        committedCenti: result.committed_centi,
+        floorCenti: result.floor_centi,
+      };
     },
   });
 }

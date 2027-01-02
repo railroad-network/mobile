@@ -437,7 +437,7 @@ test('more than one payment may be is said while typed, and not reviewed', async
   mockBalance.data = {centi: 100000, committedCenti: 0, floorCenti: -2000};
   const r = await renderSend();
   await toAmount(r, '50.00');
-  expect(hasText(r, 'One payment can be at most 49.99. Send it in parts.')).toBe(true);
+  expect(hasText(r, 'One payment can be at most 49.99.')).toBe(true);
 
   await press(button(r, 'Review payment'));
   expect(hasText(r, 'Sign & propose')).toBe(false);
