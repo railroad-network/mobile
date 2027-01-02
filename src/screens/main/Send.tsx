@@ -45,6 +45,7 @@ import {
   useIdentity,
   useSendProposal,
   type PaymentHandle,
+  useDraft,
 } from '../../ledger';
 import {FailureNotice} from '../../components/FailureNotice';
 import {EARLIER_MAY_GO_THROUGH, failureTitle} from '../../errors/copy';
@@ -58,6 +59,8 @@ import {PaymentParty} from './PaymentParty';
 const MEMO_MAX = 200;
 
 type Step = 'recipient' | 'amount' | 'review' | 'success';
+
+const NOTHING_TYPED = {recipient: '', amount: '', memo: ''};
 
 interface SendFailure {
   failure: Failure;
@@ -81,10 +84,12 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   const sendProposal = useSendProposal();
 
   const [step, setStep] = useState<Step>('recipient');
-  const [recipient, setRecipient] = useState('');
+  const [typed, setTyped, handOver] = useDraft('send', NOTHING_TYPED);
+  const {recipient, amount, memo} = typed;
+  const setRecipient = (next: string) => setTyped(was => ({...was, recipient: next}));
+  const setAmount = (next: string) => setTyped(was => ({...was, amount: next}));
+  const setMemo = (next: string) => setTyped(was => ({...was, memo: next}));
   const [scanning, setScanning] = useState(false);
-  const [amount, setAmount] = useState('');
-  const [memo, setMemo] = useState('');
   const [recipientError, setRecipientError] = useState<string | null>(null);
   const [amountError, setAmountError] = useState<string | null>(null);
 
@@ -125,10 +130,8 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
 
   function resetFlow() {
     setStep('recipient');
-    setRecipient('');
+    setTyped(NOTHING_TYPED);
     setScanning(false);
-    setAmount('');
-    setMemo('');
     setRecipientError(null);
     setAmountError(null);
     setFailure(null);
@@ -183,7 +186,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
     setFailure(null);
     // The wallet is already unlocked for the session (the lock screen handled
     // that), so signing and sending happen with no further prompt.
-    const result = await sendProposal(addr, amountCenti, memo, checking);
+    const result = await handOver(() => sendProposal(addr, amountCenti, memo, checking));
     setBusy(false);
     if (result.ok) {
       setSentId(result.id);

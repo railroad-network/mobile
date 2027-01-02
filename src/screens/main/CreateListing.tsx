@@ -35,7 +35,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Amount, Badge, Banner, Button, Card, Field, ScreenHeader, Text} from '../../components';
 import {FailureNotice} from '../../components/FailureNotice';
 import type {Failure} from '../../errors/failure';
-import {parseCommons} from '../../ledger';
+import {parseCommons, useDraft} from '../../ledger';
 import {formatCommonsMagnitude, ungroupAmount} from '../../ledger/format';
 import {
   CATEGORIES,
@@ -173,7 +173,12 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
   const detail = useListingDetail(editListingId ?? '');
   const original = detail.data;
 
-  const [form, setForm] = useState<FormState>(INITIAL);
+  // A new listing is kept across a lock. An edit starts from the listing again.
+  const [kept, keep, handOver] = useDraft('listing', INITIAL);
+  const [form, setForm] = useState<FormState>(editing ? INITIAL : kept);
+  useEffect(() => {
+    if (!editing && form !== INITIAL) keep(form);
+  }, [editing, form, keep]);
   const [seeded, setSeeded] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [error, setError] = useState<string | undefined>();
@@ -229,7 +234,7 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
     setSubmitting(true);
     setError(undefined);
     setFailed(undefined);
-    const result = await createListing(draft.draft);
+    const result = await handOver(() => createListing(draft.draft));
     setSubmitting(false);
     if (result.ok) {
       navigation.goBack();
