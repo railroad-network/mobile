@@ -2,7 +2,8 @@
  * Color tokens — translated 1:1 from the Railroad Network Design System
  * (`tokens/colors.css`'s semantic aliases; light = `:root`,
  * dark = `[data-theme="night"]`). Components reference these semantic names,
- * never a raw hex — matches the design system's own rule.
+ * never a raw hex — matches the design system's own rule. A dark value that fell
+ * short of 4.5:1 on its dark surfaces is lightened from the design system's.
  */
 export interface ColorTokens {
   bg: string;
@@ -107,7 +108,7 @@ export const darkColors: ColorTokens = {
 
   text: '#F2EAD9',
   textSecondary: '#C3B8A4',
-  textMuted: '#968C7A',
+  textMuted: '#9E9482',
   textInverse: '#211B14',
   textOnPrimary: '#0C0A07',
   onAccent: '#0C0A07',

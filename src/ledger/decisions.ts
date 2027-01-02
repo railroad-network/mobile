@@ -2,8 +2,8 @@
  * What was chosen on this phone about incoming proposals, kept until the
  * station's rows show it. {@link applyDecisions} folds it onto the activity
  * list: a confirmed proposal flips to `confirmed` (with its `confirmedAt`). One
- * set aside is only marked, since nothing is signed or sent and it stays pending
- * at the station until it expires.
+ * set aside is only marked: nothing is sent, so the station still has it as
+ * pending.
  *
  * Not persisted, not authoritative; cleared on app restart.
  */
@@ -51,8 +51,8 @@ export function applyDecisions(txs: Transaction[]): Transaction[] {
     // The station is authoritative once it has advanced the proposal past
     // `pending`: a stale local decision must never mask the row the station now
     // reports — most importantly a `cancelled` row for a dispute-voided transfer
-    // the receiver had earlier confirmed. Only overlay while the station has not
-    // yet reconciled the choice (still `pending`).
+    // the receiver had earlier confirmed. Only overlay while the row is still
+    // `pending`.
     if (tx.state !== 'pending') {
       return tx;
     }

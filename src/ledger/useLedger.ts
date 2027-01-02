@@ -1255,17 +1255,24 @@ export function useEnqueueTransaction(): (
 }
 
 /**
- * Returns a function that records a local decision on a proposal
- * and refreshes the ledger so the change (and its removal from the inbox) shows
- * immediately. The signed confirmation is transmitted by the ConfirmReceived
- * flow; this overlays the local state until the station reflects it.
+ * Returns a function that records a local decision on a proposal and shows it at
+ * once on the rows already read, so a slow or unreachable station cannot hold it
+ * back. The signed confirmation is transmitted by the ConfirmReceived flow; this
+ * overlays the local state until the station reflects it.
  */
 export function useRecordDecision(): (id: string, decision: Decision) => Promise<void> {
   const queryClient = useQueryClient();
   return useCallback(
     async (id: string, decision: Decision) => {
       recordDecision(id, decision);
-      await queryClient.invalidateQueries({queryKey: ledgerKeys.root});
+      queryClient.setQueriesData<Transaction[]>(
+        {queryKey: [...ledgerKeys.root, 'activity']},
+        rows => rows && applyDecisions(rows),
+      );
+      // Nothing was sent for one set aside, so the station has nothing new.
+      if (decision.state === 'confirmed') {
+        await queryClient.invalidateQueries({queryKey: ledgerKeys.root});
+      }
     },
     [queryClient],
   );

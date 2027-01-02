@@ -6,10 +6,10 @@
  * either **confirms** — which signs a real `TransactionConfirmation` with the
  * unlocked session wallet and transmits it to the station over the authenticated
  * channel ({@link useConfirmProposal}), moving the transaction into its
- * settlement window — or presses **Reject**. No refusal can be sent yet, so the
- * screen says so and asks first: nothing is signed or sent, this phone stops
- * asking until the app restarts, and the proposal expires on the station. An
- * expired proposal can no longer be confirmed.
+ * settlement window — or presses **Reject**. The app cannot send a refusal yet,
+ * so the screen asks first and says so: nothing is signed or sent, and this phone
+ * stops asking until the app restarts. An expired proposal can no longer be
+ * confirmed.
  *
  * A proposal with a negative amount is a **payment request**: confirming it
  * debits the member (ADR-0018). The screen branches on {@link paymentRole}, so a
@@ -119,6 +119,9 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   }
 
   const v = verified.data;
+  // Only the station knows how long a certificate-backed payment has, and its row
+  // is all there is before the signed record is read.
+  const deadline = v === undefined || v.certId !== undefined ? tx.expiresAt : v.expiresAt;
   const unanswered = failure?.outcome === 'unknown';
   const noAnswerBanner = unanswered && (
     <Banner variant="warning" title={failureTitle('unknown', 'confirm')}>
@@ -126,7 +129,7 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
     </Banner>
   );
 
-  function reject() {
+  function askToLeave() {
     setStep({kind: 'leaving'});
   }
 
@@ -229,7 +232,6 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
       v === undefined
         ? {counterparty: tx.counterparty, isRequest: paymentRole(tx) === 'requesting_from_you'}
         : describe(v);
-    const ends = v === undefined || v.certId !== undefined ? tx.expiresAt : v.expiresAt;
     return (
       <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
         <View style={styles.center}>
@@ -238,9 +240,9 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
           </Heading>
           <Text variant="body" color={theme.colors.textSecondary} style={styles.centerText}>
             Nothing is sent, so {counterparty} is not told.{' '}
-            {isRequest ? 'The request' : 'The payment'} ends by itself
-            {ends === undefined ? ' when its time runs out.' : ` on ${deadlineLabel(ends)}.`} This phone
-            stops asking you about it for now.
+            {isRequest ? 'The request' : 'The payment'} ends by itself: after{' '}
+            {deadline === undefined ? 'its time runs out' : deadlineLabel(deadline)} it can no longer
+            be confirmed. This phone stops asking you about it until the app restarts.
           </Text>
         </View>
         <Button variant="primary" size="lg" fullWidth onPress={setAside}>
@@ -275,7 +277,7 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
         {unanswered ? (
           noAnswerBanner
         ) : (
-          <Button variant="ghost" size="lg" fullWidth onPress={reject}>
+          <Button variant="ghost" size="lg" fullWidth onPress={askToLeave}>
             Reject
           </Button>
         )}
@@ -284,8 +286,6 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   }
 
   const {counterparty, isRequest, copy} = describe(v);
-  // Only the station knows how long a certificate-backed payment has.
-  const deadline = v.certId === undefined ? v.expiresAt : tx.expiresAt;
   const refusal =
     (wallet === null ? undefined : confirmRefusal(v, wallet.address, Date.now() / 1000)) ??
     (v.certId !== undefined && isExpired(tx) ? 'expired' : undefined);
@@ -338,7 +338,7 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
       ) : refusal === 'not-addressed-to-you' ? (
         <>
           <UnverifiedRecordBanner error={new RecordUnverifiedError('not-addressed-to-you')} />
-          <Button variant="ghost" size="lg" fullWidth onPress={reject}>
+          <Button variant="ghost" size="lg" fullWidth onPress={askToLeave}>
             Reject
           </Button>
         </>
@@ -383,7 +383,7 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
                 : 'All good — I received this'}
           </Button>
           {!unanswered && (
-            <Button variant="ghost" size="lg" fullWidth onPress={reject}>
+            <Button variant="ghost" size="lg" fullWidth disabled={busy} onPress={askToLeave}>
               {isRequest ? 'Decline' : 'Reject'}
             </Button>
           )}

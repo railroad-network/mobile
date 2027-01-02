@@ -1,7 +1,7 @@
 /**
  * Factory reset (T1.2.8). Erases the wallet and everything wallet-scoped from
  * this device, returning the app to onboarding. Destructive and irreversible:
- * without a social-recovery circle, the identity is gone. To confirm, the user
+ * without a recovery circle or an export, the identity is gone. To confirm, the user
  * must type their nickname — a deliberate speed bump, not a real secret.
  *
  * After clearing the secure store it also clears the in-memory ledger overlays
@@ -68,8 +68,8 @@ export function FactoryReset({route, navigation}: MainStackScreenProps<'FactoryR
       />
 
       <Banner variant="danger" title="This erases your wallet from this phone">
-        Your identity, keys, and history are removed. Unless you have a recovery circle or a saved
-        wallet export, this cannot be undone.
+        Your identity, keys, and history are removed. Unless you have a recovery circle, or a wallet
+        export whose passphrase you remember, this cannot be undone.
       </Banner>
 
       <Text variant="body" color={theme.colors.textSecondary}>

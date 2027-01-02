@@ -331,7 +331,7 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
               }>
               Set up social recovery so trusted people can help you back into your
               account if you lose this phone. Without it, you would need a wallet
-              export you saved.
+              export you saved, and its passphrase.
             </Banner>
           </View>
         )}
