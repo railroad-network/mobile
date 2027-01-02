@@ -595,6 +595,35 @@ describe('asking', () => {
     expect(buttons('Sign and ask')).toHaveLength(0);
   });
 
+  test.each([
+    ['taken', undefined, ''],
+    ['not taken', new StationClientError('unreachable', 'no route'), 'The dam is leaking'],
+  ])('a form locked away while sending comes back only if %s', async (_how, failure, after) => {
+    let answer!: () => void;
+    const answered = new Promise<void>(resolve => (answer = resolve));
+    jest.spyOn(mockStation, 'submitEmergencyDeclaration').mockImplementationOnce(async () => {
+      await answered;
+      if (failure !== undefined) {
+        throw failure;
+      }
+      return {signed: 1, needed: 3, active: false};
+    });
+    await ask();
+    await fill();
+    await press('Sign and ask');
+    await act(async () => {
+      renderer.unmount();
+    });
+    queries.clear();
+
+    await ask();
+    expect(input('What is happening').props.value).toBe('');
+    await act(async () => answer());
+    await settle();
+
+    expect(input('What is happening').props.value).toBe(after);
+  });
+
   test('what was typed is there again after the app locked', async () => {
     await ask();
     await type('What is happening', 'The dam is leaking');

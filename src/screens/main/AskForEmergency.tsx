@@ -65,7 +65,7 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
   const charter = useCharter();
   const voter = useVoter();
   const declare = useDeclareEmergency();
-  const [draft, setDraft] = useDraft(EMERGENCY_DRAFT, EMPTY);
+  const [draft, setDraft, sendDraft] = useDraft(EMERGENCY_DRAFT, EMPTY);
   /** What the member has looked at and still wants to ask beside. */
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   const [reviewing, setReviewing] = useState(false);
@@ -97,12 +97,14 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
   async function send() {
     setBusy(true);
     setFailed(null);
-    const result = await declare({
-      communityId: rules!.community_id,
-      reason: draft.reason,
-      scope: draft.scope,
-      durationSecs: draft.days * DAY,
-    });
+    const result = await sendDraft(() =>
+      declare({
+        communityId: rules!.community_id,
+        reason: draft.reason,
+        scope: draft.scope,
+        durationSecs: draft.days * DAY,
+      }),
+    );
     // The member may have left while it was being sent.
     if (result.ok && navigation.isFocused()) {
       navigation.goBack();

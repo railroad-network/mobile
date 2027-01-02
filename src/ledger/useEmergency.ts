@@ -28,7 +28,6 @@ import {
 import type {Wallet} from '../wallet/Wallet';
 import {useWalletSession} from '../wallet/WalletSession';
 import {writeOnce} from './attempts';
-import {dropDraft, EMERGENCY_DRAFT} from './drafts';
 import {
   emergencyKeys,
   notSent,
@@ -117,9 +116,6 @@ async function declare(client: StationClient, wallet: Wallet, draft: Declaration
   });
   if (result.ok && refusedAtOnce(result.answer)) {
     return {ok: false as const, failure: appFailure('refused', 'emergency-refused')};
-  }
-  if (result.ok) {
-    dropDraft(wallet.address, EMERGENCY_DRAFT);
   }
   return result;
 }
