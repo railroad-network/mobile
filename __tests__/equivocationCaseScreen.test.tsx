@@ -52,6 +52,7 @@ let mockVerified: {
   data?: VerifiedEquivocation;
   isError: boolean;
   error: unknown;
+  isFetching?: boolean;
   refetch?: jest.Mock;
 };
 const mockCast = jest.fn();
@@ -362,6 +363,20 @@ test('evidence kept private still lets this member ask for a new jury', async ()
   expect(hasText(r, 'without having seen the evidence')).toBe(true);
   await press(button(r, 'Seat a new jury')?.onPress);
   expect(mockReseat).toHaveBeenCalledWith(CASE_ID, 1);
+});
+
+test('a newly seated juror asks again only once the read in flight has answered', async () => {
+  const refetch = jest.fn();
+  mockView.data = view({votes_hidden: true});
+  mockVerified = {isError: true, error: refused(), isFetching: true, refetch};
+  const r = await render();
+  expect(refetch).not.toHaveBeenCalled();
+
+  mockVerified = {isError: true, error: refused(), isFetching: false, refetch};
+  await act(async () => {
+    r.update(element());
+  });
+  expect(refetch).toHaveBeenCalledTimes(1);
 });
 
 test('the accused is not offered a new jury on evidence they are refused', async () => {
