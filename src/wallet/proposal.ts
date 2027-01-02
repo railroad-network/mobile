@@ -21,13 +21,6 @@
  * The `id` is the transaction's content address: the Blake3 hash of the same
  * canonical bytes that are signed (as the station computes it), returned as hex.
  * It is not part of the signed content — it is a function of it.
- *
- * ## What is NOT here (M1.3)
- *
- * Nothing transmits the proposal. The signed bytes are handed to the local
- * outbox (`ledger/outbox`); the mobile↔station transport that forwards them —
- * and the authoritative per-sender `nonce` and settlement/expiry window — arrive
- * in M1.3. Until then the caller supplies a locally-derived nonce and expiry.
  */
 import {bytes, canonicalBytes, int, map, nul, text, type CborValue} from '../crypto/cbor';
 import {parseAddress} from '../crypto/address';

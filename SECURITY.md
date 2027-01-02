@@ -6,9 +6,9 @@
 client is feature-complete for a single-community pilot and has had an internal
 AI-assisted security review (see
 [Audit status](README.md#audit-status)), but no independent professional
-audit. There are no supported releases; the signed APK is for pilots with play
-stakes, and nothing here should be used to hold, transfer, or represent
-anything of real value.
+audit. No release has been published. A signed APK, once there is one, is for
+pilots with play stakes, and nothing here should be used to hold, transfer, or
+represent anything of real value.
 
 ## Reporting a Vulnerability
 
@@ -40,8 +40,8 @@ Every audit report is published, and the threat model states plainly what is
 *not* mitigated:
 
 - [`docs/security/audit-2026-10.md`](docs/security/audit-2026-10.md): the
-  October 2026 review of this client (one High finding, fixes in progress),
-  with a dated update as each fix lands.
+  October 2026 review of this client (one High finding, fixed 2026-10-12;
+  some lower findings partly fixed), with a dated update as each fix lands.
 - [`docs/security/audit-2026-08.md`](docs/security/audit-2026-08.md): the
   August 2026 review of this client.
 - The station repo's
