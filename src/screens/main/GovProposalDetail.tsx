@@ -11,6 +11,8 @@
  *   and cast on a second, deliberate tap.
  * - **Concluded (or otherwise not open) →** read-only, showing the outcome.
  *
+ * A charter amendment offers neither: the app cannot yet show what it changes.
+ *
  * The read surface can't say whether *this* member has already co-signed or
  * voted, so the screen offers the action optimistically and lets the station be
  * the authority: a duplicate comes back as a typed rejection, surfaced plainly
@@ -46,6 +48,7 @@ import {
 } from '../../ledger';
 import type {VoteChoice} from '../../wallet/governance';
 import {
+  cosignersFor,
   kindLabel,
   memberIsEligibleVoter,
   phaseBadge,
@@ -164,7 +167,15 @@ function ProposalBody({
   // What the phase allows, and what this member may actually do: an ineligible
   // member (a New non-founder under grace) is offered no ballot (ADR-0015).
   const phaseAction = proposalAction(proposal);
-  const action = eligible ? phaseAction : 'none';
+  // The signed record says what kind it is, not the station's summary.
+  const amendment = v?.kind === 'charter_amendment';
+  const action = eligible && !amendment ? phaseAction : 'none';
+  // The voters counted when it opened, where a tally could be made.
+  const needed =
+    cosignThreshold !== undefined && proposal.tally.eligible_voters > 0
+      ? cosignersFor(cosignThreshold, proposal.tally.eligible_voters)
+      : cosignThreshold;
+  const neverVoted = proposal.phase === 'concluded' && !proposal.published;
 
   async function doCosign(signed: VerifiedGovProposal) {
     if (busy) return;
@@ -246,26 +257,30 @@ function ProposalBody({
         <Text variant="label" color={theme.colors.text}>
           {proposal.phase === 'concluded' ? 'Result' : 'Where the vote stands'}
         </Text>
-        <TallyBar theme={theme} tally={proposal.tally} />
-        <Text variant="caption" color={theme.colors.textSecondary}>
-          {proposal.tally.quorum_met ? '✓ Quorum met' : '· Quorum not met yet'}
-          {'   '}
-          {proposal.tally.approval_met ? '✓ Approval met' : '· Approval not met yet'}
-        </Text>
-        {proposal.phase === 'concluded' && proposal.tally.outcome !== undefined && (
-          <Text
-            variant="body"
-            color={
-              proposal.tally.outcome === 'passed'
-                ? theme.colors.success
-                : theme.colors.danger
-            }>
-            {proposal.tally.outcome === 'passed'
-              ? proposal.enacted
-                ? 'Passed and now in force.'
-                : `Passed. Takes effect ${relativeTime(proposal.implementation_at)}.`
-              : 'Did not pass.'}
+        {neverVoted ? (
+          <Text variant="body" color={theme.colors.textSecondary}>
+            Not enough co-signers. It never went to a vote.
           </Text>
+        ) : (
+          <>
+            <TallyBar theme={theme} tally={proposal.tally} />
+            <Text variant="caption" color={theme.colors.textSecondary}>
+              {proposal.tally.quorum_met ? '✓ Quorum met' : '· Quorum not met yet'}
+              {'   '}
+              {proposal.tally.approval_met ? '✓ Approval met' : '· Approval not met yet'}
+            </Text>
+            {proposal.phase === 'concluded' && proposal.tally.outcome !== undefined && (
+              <Text
+                variant="body"
+                color={
+                  proposal.tally.outcome === 'passed'
+                    ? theme.colors.success
+                    : theme.colors.danger
+                }>
+                {proposal.tally.outcome === 'passed' ? passedSentence() : 'Did not pass.'}
+              </Text>
+            )}
+          </>
         )}
       </Card>
 
@@ -288,8 +303,8 @@ function ProposalBody({
             Co-signers
           </Text>
           <Text variant="body" color={theme.colors.text}>
-            {cosignThreshold !== undefined
-              ? `${proposal.cosigner_count} of ${cosignThreshold}`
+            {needed !== undefined
+              ? `${proposal.cosigner_count} of ${needed}`
               : `${proposal.cosigner_count}`}
           </Text>
         </View>
@@ -304,6 +319,19 @@ function ProposalBody({
       {renderAction()}
     </>
   );
+
+  function passedSentence() {
+    if (proposal.enacted) {
+      return 'Passed and now in force.';
+    }
+    const now = Date.now() / 1000;
+    if (v?.emergencyExpiresAt !== undefined && now > v.emergencyExpiresAt) {
+      return 'Passed. This measure has ended.';
+    }
+    return proposal.implementation_at > now
+      ? `Passed. Takes effect ${relativeTime(proposal.implementation_at)}.`
+      : 'Passed. It isn’t in force yet.';
+  }
 
   function renderAction() {
     // A cast ballot is terminal for this member: the read surface can't tell us
@@ -322,7 +350,7 @@ function ProposalBody({
       return (
         <Banner variant="success" title="Co-signed">
           Your endorsement is recorded. Once{' '}
-          {cosignThreshold !== undefined ? cosignThreshold : 'enough'} members
+          {needed !== undefined ? needed : 'enough'} members
           co-sign, voting opens.
         </Banner>
       );
@@ -330,6 +358,14 @@ function ProposalBody({
 
     if (verified.isError) {
       return null;
+    }
+
+    if (amendment && proposal.phase !== 'concluded') {
+      return (
+        <Banner variant="info" title="Not on this phone yet">
+          This app can’t show what this changes yet, so you can’t sign it here.
+        </Banner>
+      );
     }
 
     if (action === 'cosign') {

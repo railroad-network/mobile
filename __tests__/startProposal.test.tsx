@@ -71,6 +71,9 @@ const mockStation = {
     };
   },
   async reputation() {
+    if (this.band === 'unread') {
+      throw new StationClientError('unreachable', 'Aborted');
+    }
     return {band: this.band};
   },
   async governanceProposals() {
@@ -261,6 +264,20 @@ describe('who is offered it', () => {
     expect(shows('For now the founders decide.')).toBe(true);
   });
 
+  test('a founder in grace needs no standing read to be offered it', async () => {
+    mockStation.band = 'unread';
+    await hub();
+    expect(button('Start a proposal')).toBeDefined();
+  });
+
+  test('nobody is told no before their standing has been read', async () => {
+    mockOwn = 'rrn1qnew';
+    mockStation.band = 'unread';
+    await hub();
+    expect(button('Start a proposal')).toBeUndefined();
+    expect(shows('Only members who can vote')).toBe(false);
+  });
+
   test('a founder whose charter is not finished is told that, not that they cannot vote', async () => {
     mockStation.published = false;
     await hub();
@@ -283,7 +300,7 @@ describe('before signing', () => {
     expect(shows('The yard')).toBe(true);
     expect(shows('2 co-signers')).toBe(true);
     expect(shows('open for 7 days')).toBe(true);
-    expect(shows('7 days after voting closes')).toBe(true);
+    expect(shows('starts 7 days after voting closes')).toBe(true);
     expect(shows('You can’t take it back.')).toBe(true);
     expect(mockStation.presented).toEqual([]);
   });

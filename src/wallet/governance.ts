@@ -1,10 +1,9 @@
 /**
- * Building and signing governance ballots on-device (T1.9.8).
+ * Building and signing governance records on-device.
  *
- * Phase-1 mobile governance is read-mostly with two write primitives: a member
- * can **co-sign** an existing proposal (endorsing it toward the publication
- * threshold) and **cast a vote** on a published one. Composing new proposals is
- * deferred to the CLI, so there is deliberately no proposal builder here.
+ * A member can **start a proposal** for a rule, **co-sign** one (endorsing it
+ * toward the publication threshold) and **cast a vote** on a published one. A
+ * charter amendment is not written here.
  *
  * As with {@link createSendProposal} and {@link createSignedVouch} the canonical
  * CBOR is built here with the {@link cbor} helpers and shipped to Rust for
@@ -26,9 +25,12 @@
 import {bytes, canonicalBytes, int, list, map, text, type CborValue} from '../crypto/cbor';
 import {bytesToHex, hexToBytes} from '../crypto/hex';
 import {parseAddress} from '../crypto/address';
+import {hashHex} from '../crypto/hash';
 import type {StationPendingCharter} from '../network/StationClient';
 import type {Wallet} from './Wallet';
 
+/** The `kind` discriminant the station stamps on a proposal's canonical CBOR. */
+const PROPOSAL_KIND = 'rrn.gov.proposal';
 /** The `kind` discriminant the station stamps on a co-signature's canonical CBOR. */
 const COSIGN_KIND = 'rrn.gov.proposal_cosign';
 /** The `kind` discriminant the station stamps on a vote's canonical CBOR. */
@@ -36,6 +38,62 @@ const VOTE_KIND = 'rrn.gov.vote';
 
 /** A ballot choice — the text discriminant the station's `VoteChoice` encodes to. */
 export type VoteChoice = 'yes' | 'no' | 'abstain';
+
+/** A rule as the member typed it. An empty `appliesTo` makes it a statute. */
+export interface ProposalDraft {
+  title: string;
+  body: string;
+  appliesTo: string;
+}
+
+/** A signed proposal, ready to transmit to the paired station. */
+export interface SignedProposal {
+  /** The content address the station will give it, hex. */
+  proposalId: string;
+  payloadBytes: Uint8Array;
+  signature: Uint8Array;
+}
+
+/** The draft as it is signed: without the space around each field. */
+export function trimmedDraft({title, body, appliesTo}: ProposalDraft): ProposalDraft {
+  return {title: title.trim(), body: body.trim(), appliesTo: appliesTo.trim()};
+}
+
+/**
+ * Builds and signs a {@link SignedProposal}, mirroring the station's
+ * `From<Proposal> for CBOR`. With an `appliesTo` it is an administrative rule
+ * for that scope.
+ */
+export async function createSignedProposal(
+  wallet: Wallet,
+  draft: ProposalDraft,
+  createdAt: number,
+): Promise<SignedProposal> {
+  const {title, body, appliesTo} = trimmedDraft(draft);
+  const kind: CborValue =
+    appliesTo === ''
+      ? map([['type', text('statute')]])
+      : map([
+          ['type', text('administrative_rule')],
+          ['scope', text(appliesTo)],
+        ]);
+  const canonical = canonicalBytes(
+    map([
+      ['kind', text(PROPOSAL_KIND)],
+      ['author', bytes(wallet.publicKey().toBytes())],
+      ['title', text(title)],
+      ['body', text(body)],
+      ['proposal_kind', kind],
+      ['created_at', int(createdAt)],
+    ]),
+  );
+  const signature = await wallet.sign(canonical);
+  return {
+    proposalId: hashHex(canonical),
+    payloadBytes: canonical,
+    signature: signature.toBytes(),
+  };
+}
 
 /** A signed co-signature, ready to transmit to the paired station. */
 export interface SignedCosign {

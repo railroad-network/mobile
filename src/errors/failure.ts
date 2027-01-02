@@ -21,6 +21,8 @@ export type Cause =
       reason: string | undefined;
       params: Readonly<Record<string, unknown>>;
       retryAt: number | undefined;
+      /** The app's own words, where the station gave none it can go by. */
+      sentence?: string;
     }
   | {
       from: 'channel';
