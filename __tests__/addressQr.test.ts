@@ -48,6 +48,7 @@ const fakeFfi: RrnCryptoFfi = {
   parseRecoveryRequest: () => throwUnused(),
   respondToRecovery: () => throwUnused(),
   disputeStatementOpen: () => throwUnused(),
+  charterAmendmentOpen: () => throwUnused(),
   signedRecordOpen: () => throwUnused(),
   Keypair: {generate: () => throwUnused()},
   Signature: {fromBytes: () => throwUnused()},

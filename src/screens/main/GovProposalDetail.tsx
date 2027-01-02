@@ -11,6 +11,8 @@
  *   and cast on a second, deliberate tap.
  * - **Concluded (or otherwise not open) →** read-only, showing the outcome.
  *
+ * A charter amendment offers either only once the app has listed what it changes.
+ *
  * The read surface can't say whether *this* member has already co-signed or
  * voted, so the screen offers the action optimistically and lets the station be
  * the authority: a duplicate comes back as a typed rejection, surfaced plainly
@@ -25,11 +27,13 @@ import {Pressable, ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {
+  BackLink,
   Badge,
   Banner,
   Button,
   Card,
   Countdown,
+  Heading,
   ScreenHeader,
   Text,
 } from '../../components';
@@ -37,6 +41,7 @@ import {
   deadlineLabel,
   relativeTime,
   shortAddress,
+  useAmendment,
   useCastVote,
   useCharter,
   useCosignProposal,
@@ -46,8 +51,8 @@ import {
   useVerifiedGovProposal,
 } from '../../ledger';
 import type {VoteChoice} from '../../wallet/governance';
+import {CharterChanges} from './CharterChanges';
 import {
-  canSignHere,
   cosignersFor,
   kindLabel,
   memberIsEligibleVoter,
@@ -58,6 +63,7 @@ import {
 import {FailureNotice} from '../../components/FailureNotice';
 import {failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
+import {cleanMemberText} from '../../text/memberText';
 import {useTheme, type Theme} from '../../theme';
 import type {StationProposalDetail} from '../../network/StationClient';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -75,9 +81,12 @@ export function GovProposalDetail({
   const insets = useSafeAreaInsets();
   const {proposalId} = route.params;
   const {data, isLoading, isError, refetch} = useProposal(proposalId);
-  const charter = useCharter();
+  const charter = useCharter({retryWhileUnread: true});
   const identity = useIdentity();
   const reputation = useReputation();
+  // An amendment opens with what it changes, so it takes no title above that.
+  const amends =
+    useVerifiedGovProposal(proposalId).data?.kind === 'charter_amendment';
 
   // Whether this member may act at all under ADR-0015 grace (established, or a
   // founder while the community bootstraps). When false the action card explains
@@ -98,7 +107,13 @@ export function GovProposalDetail({
 
   return (
     <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
-      <ScreenHeader title="Proposal" onBack={() => navigation.goBack()} />
+      {amends && data !== undefined ? (
+        <View style={styles.back}>
+          <BackLink onPress={() => navigation.goBack()} />
+        </View>
+      ) : (
+        <ScreenHeader title="Proposal" onBack={() => navigation.goBack()} />
+      )}
 
       {isLoading && (
         <Card>
@@ -108,7 +123,8 @@ export function GovProposalDetail({
         </Card>
       )}
 
-      {isError && !isLoading && (
+      {/* Nothing goes above what an amendment changes; its tally says this. */}
+      {isError && !isLoading && !(amends && data !== undefined) && (
         <Card style={{gap: theme.spacing.xs}}>
           <Text variant="label" color={theme.colors.text}>
             Couldn’t load this proposal
@@ -125,9 +141,12 @@ export function GovProposalDetail({
           proposal={data}
           ownAddress={identity.data?.address}
           cosignThreshold={charter.data?.cosign_threshold}
+          charterInForce={charter.data?.charter_hash}
+          charterUnread={charter.data === undefined && charter.errorUpdateCount > 0}
           eligible={eligible}
           inGrace={identity.data?.bootstrap?.inGrace === true}
           graceThreshold={identity.data?.bootstrap?.threshold}
+          unrefreshed={isError}
           onActed={() => refetch()}
         />
       )}
@@ -140,18 +159,26 @@ function ProposalBody({
   proposal,
   ownAddress,
   cosignThreshold,
+  charterInForce,
+  charterUnread,
   eligible,
   inGrace,
   graceThreshold,
+  unrefreshed,
   onActed,
 }: {
   theme: Theme;
   proposal: StationProposalDetail;
   ownAddress: string | undefined;
   cosignThreshold: number | undefined;
+  charterInForce: string | null | undefined;
+  /** The station could not be asked which charter is in force. */
+  charterUnread: boolean;
   eligible: boolean;
   inGrace: boolean;
   graceThreshold: number | undefined;
+  /** The station could not be asked for the proposal again. */
+  unrefreshed: boolean;
   onActed: () => void;
 }) {
   const cosign = useCosignProposal();
@@ -170,7 +197,11 @@ function ProposalBody({
   // What the phase allows, and what this member may actually do: an ineligible
   // member (a New non-founder under grace) is offered no ballot (ADR-0015).
   const phaseAction = proposalAction(proposal);
-  const signedUnsignable = v !== undefined && !canSignHere(v.kind);
+  // The signed record says what kind it is, not the station's summary.
+  const amends = v?.kind === 'charter_amendment';
+  const amendment = useAmendment(proposal.proposal_id, amends);
+  const standing = amends ? amendmentStanding() : undefined;
+  const signedUnsignable = standing !== undefined && standing !== 'signable';
   const awaitingOthers = phaseAction === 'cosign' && (v ?? proposal).author === ownAddress;
   const action = eligible && !signedUnsignable && !awaitingOthers ? phaseAction : 'none';
   const needed =
@@ -210,6 +241,7 @@ function ProposalBody({
   return (
     <>
       <View style={{gap: theme.spacing.sm}}>
+        {amends && amendmentCard()}
         <View style={styles.badges}>
           {v !== undefined && (
             <Badge variant="neutral" size="sm">
@@ -222,9 +254,27 @@ function ProposalBody({
         </View>
         {v !== undefined && (
           <>
-            <Text variant="headingMedium" color={theme.colors.text}>
-              {v.title}
-            </Text>
+            {amends && (
+              <Text variant="caption" color={theme.colors.textMuted}>
+                In the author’s words:
+              </Text>
+            )}
+            {amends ? (
+              // One line, set apart, and unlike any line of the app's.
+              <View
+                style={[
+                  styles.theirTitle,
+                  {borderLeftColor: theme.colors.borderStrong, paddingLeft: theme.spacing.sm},
+                ]}>
+                <Text variant="bodyLarge" color={theme.colors.textSecondary}>
+                  {cleanMemberText(v.title)}
+                </Text>
+              </View>
+            ) : (
+              <Text variant="headingMedium" color={theme.colors.text}>
+                {v.title}
+              </Text>
+            )}
             <Text variant="caption" color={theme.colors.textMuted}>
               Proposed by {shortAddress(v.author)} · {relativeTime(proposal.created_at)}
               {v.scope !== undefined ? ` · scope: ${v.scope}` : ''}
@@ -243,9 +293,9 @@ function ProposalBody({
         </Card>
       ) : (
         <Card style={{gap: theme.spacing.sm}}>
-          {v.kind === 'charter_amendment' && (
-            <Text variant="label" color={theme.colors.text}>
-              This proposal replaces the charter.
+          {amends && (
+            <Text variant="caption" color={theme.colors.textMuted}>
+              In the author’s words:
             </Text>
           )}
           <Text variant="body" color={theme.colors.text}>
@@ -264,6 +314,11 @@ function ProposalBody({
         <Text variant="label" color={theme.colors.text}>
           {proposal.phase === 'concluded' ? 'Result' : 'Where the vote stands'}
         </Text>
+        {amends && unrefreshed && (
+          <Text variant="body" color={theme.colors.warning}>
+            This couldn’t be refreshed from your station, so the figures here may be out of date.
+          </Text>
+        )}
         {neverVoted ? (
           <Text variant="body" color={theme.colors.textSecondary}>
             Not enough co-signers. It never went to a vote.
@@ -327,6 +382,59 @@ function ProposalBody({
     </>
   );
 
+  /** Whether an amendment may be signed here, and if not, why. */
+  function amendmentStanding() {
+    if (amendment.data === undefined) {
+      // Counted, so that asking again does not take the answer off the screen.
+      return amendment.errorUpdateCount > 0 ? 'unlisted' : 'working';
+    }
+    if (charterInForce === undefined) {
+      return charterUnread ? 'uncheckable' : 'working';
+    }
+    if (!amendment.data.canTakeEffect) {
+      return 'never';
+    }
+    return amendment.data.replaces === charterInForce ? 'signable' : 'replaced';
+  }
+
+  function amendmentCard() {
+    const live = proposal.phase !== 'concluded';
+    const cannot = live ? ', so you can’t sign it here' : '';
+    const why =
+      standing === 'unlisted'
+        ? `This app couldn’t work out what this changes${cannot}.`
+        : standing === 'uncheckable' && live
+        ? 'This app couldn’t check which charter is in force, so you can’t sign it here.'
+        : standing === 'working'
+        ? 'Working out what this changes…'
+        : standing === 'never'
+        ? 'This can never take effect.'
+        : standing === 'replaced' && live
+        ? `The charter has changed since this was written, so it can no longer take effect${cannot}.`
+        : undefined;
+    return (
+      <Card
+        style={[
+          styles.amendment,
+          {
+            gap: theme.spacing.sm,
+            backgroundColor: theme.colors.warningTint,
+            borderColor: theme.colors.warning,
+          },
+        ]}>
+        <Heading level="headingSmall" color={theme.colors.warning}>
+          This changes the charter
+        </Heading>
+        {why !== undefined && (
+          <Text variant="body" color={theme.colors.text}>
+            {why}
+          </Text>
+        )}
+        {amendment.data !== undefined && <CharterChanges changes={amendment.data.changes} />}
+      </Card>
+    );
+  }
+
   function passedSentence() {
     if (proposal.enacted) {
       return 'Passed and now in force.';
@@ -367,12 +475,9 @@ function ProposalBody({
       return null;
     }
 
-    if (signedUnsignable && proposal.phase !== 'concluded') {
-      return (
-        <Banner variant="info" title="Not on this phone yet">
-          This app can’t show what this changes yet, so you can’t sign it here.
-        </Banner>
-      );
+    // The card above says why.
+    if (signedUnsignable) {
+      return null;
     }
 
     if (awaitingOthers) {
@@ -509,6 +614,9 @@ function choiceLabel(choice: VoteChoice): string {
 }
 
 const styles = StyleSheet.create({
+  back: {alignItems: 'flex-start'},
+  amendment: {borderWidth: 3},
+  theirTitle: {borderLeftWidth: 3},
   badges: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center'},
   metaRow: {
     flexDirection: 'row',

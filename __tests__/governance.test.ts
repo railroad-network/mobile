@@ -103,6 +103,7 @@ const fakeFfi: RrnCryptoFfi = {
   parseRecoveryRequest: unused,
   respondToRecovery: unused,
   disputeStatementOpen: unused,
+  charterAmendmentOpen: unused,
   signedRecordOpen: unused,
 };
 

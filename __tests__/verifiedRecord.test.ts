@@ -157,6 +157,7 @@ registerRrnCryptoFfi({
   disputeStatementOpen: () => {
     throw new Error('unused');
   },
+  charterAmendmentOpen: unused,
   signedRecordOpen: fakeOpen,
   pairingNonce: unused,
   pairingCommitment: unused,

@@ -63,7 +63,7 @@ end to end on a physical Android device against a real station:
 - **Governance.** Read the Charter and statutes, start a proposal for a rule,
   co-sign and vote, and sign the *founding* Charter on-device so a phone-held
   founder takes part in the genesis ceremony without the key leaving the phone.
-  A charter amendment can be read but not yet signed here. Ask for an emergency,
+  A charter amendment can be signed once the app has listed what it changes. Ask for an emergency,
   sign one and ask to end one, with a banner for every emergency in force, and
   propose a measure while one is.
 - **Disputes.** Contest a confirmed payment, respond as the other party, rule

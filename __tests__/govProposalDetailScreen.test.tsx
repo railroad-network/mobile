@@ -56,6 +56,8 @@ jest.mock('../src/ledger', () => ({
   useIdentity: () => mockIdentity,
   useReputation: () => mockReputation,
   useVerifiedGovProposal: () => mockVerified,
+  // No comparison could be made; `amendment.test.tsx` covers the ones that can.
+  useAmendment: () => ({data: undefined, errorUpdateCount: 1}),
 }));
 
 const metrics = {
@@ -368,10 +370,10 @@ test('vote and co-sign render from the verified proposal and refuse without it',
   expect(mockCosignFn).not.toHaveBeenCalled();
 });
 
-test('a charter amendment says it replaces the charter', async () => {
+test('a charter amendment says it changes the charter', async () => {
   mockVerified.data = verifiedGov({kind: 'charter_amendment'});
   const r = await renderDetail();
-  expect(hasText(r, 'This proposal replaces the charter.')).toBe(true);
+  expect(hasText(r, 'This changes the charter')).toBe(true);
 });
 
 test('while the proposal is being checked, co-sign is disabled', async () => {
@@ -457,7 +459,7 @@ test.each([
   mockVerified = {data: verifiedGov({kind: 'charter_amendment'}), isError: false, error: null};
   const r = await renderDetail();
   expect(
-    hasText(r, 'This app can’t show what this changes yet, so you can’t sign it here.'),
+    hasText(r, 'This app couldn’t work out what this changes, so you can’t sign it here.'),
   ).toBe(true);
   expect(hasText(r, 'Co-sign this proposal')).toBe(false);
   expect(hasText(r, 'Cast your vote')).toBe(false);
