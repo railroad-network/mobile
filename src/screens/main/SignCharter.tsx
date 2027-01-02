@@ -138,10 +138,18 @@ function CeremonyBody({
   const [failure, setFailure] = useState<Failure | null>(null);
 
   const isFounder = ownAddress !== undefined && reviewed.founders.includes(ownAddress);
-  // Signatures and ratification of a replacement say nothing about this charter.
-  const progress = status === 'ready' ? live : reviewed;
-  const alreadySigned =
-    ownAddress !== undefined && progress.signed_founders.includes(ownAddress);
+  // Signatures and ratification of a replacement say nothing about this charter,
+  // so they are kept as last read for the body on screen.
+  const [lastRead, setLastRead] = useState(reviewed);
+  if (status === 'ready' && lastRead !== live) {
+    setLastRead(live);
+  }
+  const progress = lastRead.body_hex === reviewed.body_hex ? lastRead : reviewed;
+  const signedFounders =
+    justSigned && ownAddress !== undefined && !progress.signed_founders.includes(ownAddress)
+      ? [...progress.signed_founders, ownAddress]
+      : progress.signed_founders;
+  const alreadySigned = ownAddress !== undefined && signedFounders.includes(ownAddress);
   const published = progress.published;
   const bodyHash = hashOfBody(reviewed.body_hex);
   const signable = status === 'ready' && bodyHash !== undefined;
@@ -219,7 +227,7 @@ function CeremonyBody({
             Signatures
           </Text>
           <Text variant="body" color={theme.colors.text}>
-            {progress.signed_founders.length} of {progress.threshold} needed
+            {signedFounders.length} of {progress.threshold} needed
           </Text>
         </View>
         <Text variant="caption" color={theme.colors.textSecondary}>
@@ -229,7 +237,7 @@ function CeremonyBody({
         </Text>
         <View style={{gap: theme.spacing.xs}}>
           {reviewed.founders.map(f => {
-            const signed = progress.signed_founders.includes(f);
+            const signed = signedFounders.includes(f);
             const isYou = ownAddress !== undefined && f === ownAddress;
             return (
               <View key={f} style={styles.metaRow}>
@@ -291,7 +299,7 @@ function CeremonyBody({
     }
 
     // This member has added their signature but the threshold isn't met yet.
-    if (alreadySigned || justSigned) {
+    if (alreadySigned) {
       return (
         <Banner variant="success" title="Your signature is in">
           Waiting for the other founders. The charter publishes once{' '}
