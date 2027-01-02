@@ -1,5 +1,6 @@
 export const transactionCopy = {
   verified: 'Verified',
+  listing: 'Listing, from your station',
   checking: 'Checking…',
   notChecked: 'Not checked',
   confirmedByStation: 'Confirmed, says your station',

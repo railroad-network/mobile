@@ -35,12 +35,17 @@ jest.mock('../src/wallet/WalletSession', () => ({
 }));
 
 function signed(overrides: Partial<VerifiedProposal> = {}): VerifiedProposal {
+  const row = tx();
   return {
-    id: tx().id,
+    id: row.id,
     sender: SELF,
     receiver: ADDR,
-    amountCenti: -tx().amountCenti,
-    memo: 'Seed order',
+    amountCenti: -row.amountCenti,
+    memo: row.memo,
+    nonce: row.nonce,
+    effectiveTier: 1,
+    proposedAt: row.timestamp,
+    expiresAt: row.expiresAt,
     ...overrides,
   } as VerifiedProposal;
 }

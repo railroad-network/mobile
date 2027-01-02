@@ -207,10 +207,8 @@ function DisputeBody({
     dispute.escalation === undefined &&
     dispute.resolution === 'awaiting_appeal' &&
     !appealPassed &&
-    appealOffered &&
-    payment !== undefined;
-  const canEscalate =
-    isParty && dispute.escalation === undefined && tooFewToCall && payment !== undefined;
+    appealOffered;
+  const canEscalate = isParty && dispute.escalation === undefined && tooFewToCall;
 
   return (
     <>
@@ -557,6 +555,7 @@ function DisputeAction({
             size="lg"
             fullWidth
             loading={busy}
+            disabled={payment === undefined}
             onPress={() => doOpen('appeal')}>
             {copy.appealButton}
           </Button>
@@ -585,6 +584,7 @@ function DisputeAction({
             size="lg"
             fullWidth
             loading={busy}
+            disabled={payment === undefined}
             onPress={() => doOpen('cannot_seat')}>
             {copy.tooFew.button}
           </Button>

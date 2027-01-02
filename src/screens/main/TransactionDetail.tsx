@@ -36,7 +36,7 @@ import {FailureNotice} from '../../components/FailureNotice';
 import {DISPUTE_TEXT_TOO_LONG, failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
 import {trimmedFitsBytes, MAX_DISPUTE_TEXT_BYTES} from '../../text/stationLimits';
-import {quoteMemberText} from '../../text/memberText';
+import {isolateMemberText, quoteMemberText} from '../../text/memberText';
 import {useTheme, type Theme} from '../../theme';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {VerifiedProposal} from '../../wallet/verifiedRecord';
@@ -89,11 +89,22 @@ export function forLabel(listingTitle: string | undefined, memo: string | undefi
   return memo;
 }
 
+function asSigned(row: Transaction, payment: VerifiedProposal): Transaction {
+  return {
+    ...row,
+    memo: payment.memo,
+    nonce: payment.nonce,
+    oracleTier: payment.effectiveTier,
+    timestamp: payment.proposedAt,
+    expiresAt: row.expiresAt === undefined ? undefined : payment.expiresAt,
+  };
+}
+
 function matchesListedRow(signed: VerifiedProposal, row: Transaction, self: string): boolean {
   const [sender, receiver, amountCenti] =
-    row.direction === 'out'
-      ? [self, row.counterpartyAddress, -row.amountCenti]
-      : [row.counterpartyAddress, self, row.amountCenti];
+    row.direction === 'in'
+      ? [row.counterpartyAddress, self, row.amountCenti]
+      : [self, row.counterpartyAddress, -row.amountCenti];
   return (
     signed.sender === sender && signed.receiver === receiver && signed.amountCenti === amountCenti
   );
@@ -103,15 +114,18 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const {data} = useActivity();
-  const tx = data?.find(t => t.id === route.params.id);
+  const row = data?.find(t => t.id === route.params.id);
   const {wallet} = useWalletSession();
   const record = useVerifiedProposal(route.params.id);
   const opened = record.isError ? undefined : record.data;
   const payment =
-    opened !== undefined && tx !== undefined && wallet !== null && matchesListedRow(opened, tx, wallet.address)
+    opened !== undefined && row !== undefined && wallet !== null && matchesListedRow(opened, row, wallet.address)
       ? opened
       : undefined;
-  const mismatch = opened !== undefined && tx !== undefined && payment === undefined;
+  const mismatch = opened !== undefined && row !== undefined && payment === undefined;
+  const tx = row !== undefined && payment !== undefined ? asSigned(row, payment) : row;
+  const listedFor = forLabel(tx?.listingTitle, tx?.memo);
+  const signedFor = payment === undefined ? listedFor : forLabel(undefined, payment.memo);
 
   const [copied, setCopied] = useState(false);
   const [showLogNote, setShowLogNote] = useState(false);
@@ -266,7 +280,10 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
           )}
 
           <Card style={styles.fields}>
-            <DetailRow theme={theme} label="For" value={forLabel(tx.listingTitle, tx.memo)} />
+            <DetailRow theme={theme} label="For" value={isolateMemberText(signedFor)} />
+            {signedFor !== listedFor && (
+              <DetailRow theme={theme} label={copy.listing} value={isolateMemberText(listedFor)} />
+            )}
             <DetailRow
               theme={theme}
               label="Direction"

@@ -416,6 +416,8 @@ export function useProposals(): UseQueryResult<StationProposalSummary[]> {
   });
 }
 
+const RECORD_RETRY_MS = 5_000;
+
 function useSignedRecord<T>(
   variant: 'transaction' | 'governance' | 'equivocation',
   idHex: string,
@@ -428,9 +430,12 @@ function useSignedRecord<T>(
     enabled: client !== null && wallet !== null,
     queryFn: async (): Promise<T> =>
       open(await client!.signedRecord(idHex), idHex, client!.stationKey.toBytes()),
-    // Only a record the core opened is cached, and its bytes are fixed by its id.
-    staleTime: Infinity,
+    // Only a record the core opened is cached, and its bytes are fixed by its id,
+    // so it is never read twice. 'static' also keeps invalidation away from it.
+    staleTime: query => (query.state.data === undefined ? 0 : 'static'),
     retry: (failures, error) => !isFinalRecordReadError(error) && failures < 3,
+    refetchInterval: ({state}) =>
+      state.error !== null && !isFinalRecordReadError(state.error) ? RECORD_RETRY_MS : false,
   });
 }
 
