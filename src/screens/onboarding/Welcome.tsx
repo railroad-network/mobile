@@ -6,7 +6,7 @@
  * calls for ("travel by night, follow the North Star"), independent of the OS
  * light/dark setting.
  */
-import {StyleSheet, View} from 'react-native';
+import {Alert, StyleSheet, View} from 'react-native';
 
 import {Button, Heading, StarMark, Text} from '../../components';
 import {darkColors} from '../../theme';
@@ -15,7 +15,12 @@ import {useOnboarding} from './OnboardingContext';
 import {OnboardingScaffold} from './OnboardingScaffold';
 
 export function Welcome({navigation}: OnboardingScreenProps<'Welcome'>) {
-  const {setRecoveredWallet} = useOnboarding();
+  const {setRecoveredWallet, cameToRecover, setCameToRecover} = useOnboarding();
+
+  function recover() {
+    setCameToRecover(true);
+    navigation.navigate('RecoverChoice');
+  }
 
   // Minting a fresh identity: drop any identity a previous, abandoned recovery
   // attempt left in the flow, so the generate step never seals *that* one under
@@ -25,18 +30,33 @@ export function Welcome({navigation}: OnboardingScreenProps<'Welcome'>) {
     navigation.navigate('Passphrase');
   }
 
+  function askThenCreate() {
+    if (!cameToRecover) {
+      createNew();
+      return;
+    }
+    Alert.alert(
+      'Make a new wallet?',
+      'You came here to recover one. A new wallet is empty: your balance and history stay with the old one.',
+      [
+        {text: 'Go back', style: 'cancel'},
+        {text: 'Make a new wallet', onPress: createNew},
+      ],
+    );
+  }
+
   return (
     <OnboardingScaffold
       dark
       footer={
         <>
-          <Button variant="accent" size="lg" fullWidth onPress={createNew}>
+          <Button variant="accent" size="lg" fullWidth onPress={askThenCreate}>
             Create my wallet
           </Button>
           <Text
             variant="label"
             color={darkColors.text}
-            onPress={() => navigation.navigate('RecoverChoice')}
+            onPress={recover}
             accessibilityRole="button"
             style={styles.recoverLink}>
             Recover an existing identity

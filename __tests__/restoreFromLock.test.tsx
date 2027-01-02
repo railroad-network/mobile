@@ -5,7 +5,7 @@
  * lock screen. Drives the whole app over a model of the Android keychain.
  */
 import React from 'react';
-import {AppState, Platform, type AppStateStatus} from 'react-native';
+import {Alert, AppState, Platform, ScrollView, type AppStateStatus} from 'react-native';
 import {QueryClient} from '@tanstack/react-query';
 import * as Keychain from 'react-native-keychain';
 import ReactTestRenderer, {act} from 'react-test-renderer';
@@ -194,6 +194,9 @@ async function type(label: string, value: string) {
 
 const shown = () => JSON.stringify(app.toJSON());
 
+/** The native scroll view on top: a new one starts at its top. */
+const scroller = () => app.root.findAllByType(ScrollView).at(-1)!.instance;
+
 const leaveAndReturn = () =>
   act(async () => {
     [...appStateListeners].forEach(listener => listener('background'));
@@ -269,6 +272,30 @@ const lockedOut = async () => {
   await launch();
   await unlock();
 };
+
+test('on a new phone, a new wallet is asked about once someone came to recover', async () => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  await launch();
+  await act(async () =>
+    app.root
+      .findAll(
+        n => n.props.children === 'Recover an existing identity' && Boolean(n.props.onPress),
+      )[0]
+      .props.onPress(),
+  );
+  await settle();
+  await press('Back');
+
+  await press('Create my wallet');
+  expect(offered('Confirm passphrase')).toBe(false);
+  const [, message, buttons] = alert.mock.calls[0];
+  expect(message).toContain('balance');
+
+  await act(async () => buttons?.find(b => b.text === 'Make a new wallet')?.onPress?.());
+  await settle();
+  expect(offered('Confirm passphrase')).toBe(true);
+  alert.mockRestore();
+});
 
 test('a wallet the phone will not release is restored, and held pieces stay', async () => {
   const member = await memberPhone({locked: true});
@@ -373,11 +400,17 @@ test('replacing with another identity asks who can open its old phone first', as
   const before = phone.services();
   await restoreUpToSave(await exportOfAnotherIdentity());
 
+  const before2 = scroller();
   await press('Replace it anyway');
   await settle(5000);
   expect(shown()).toContain(recoveryAdviceCopy.question);
+  // "No" goes straight on, so this is the only place it can be said, and it
+  // must not open scrolled past it.
+  expect(shown()).toContain(recoveryAdviceCopy.stolen);
+  expect(scroller()).not.toBe(before2);
   expect(phone.services()).toEqual(before);
 
+  expect(offered(recoveryAdviceCopy.notSure)).toBe(true);
   await press(recoveryAdviceCopy.somebody);
   expect(shown()).toContain(recoveryAdviceCopy.doNot);
   expect(offered('Replace it anyway')).toBe(false);

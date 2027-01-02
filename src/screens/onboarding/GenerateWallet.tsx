@@ -46,6 +46,7 @@ import type {OnboardingScreenProps} from '../../navigation/types';
 import {useOnboarding} from './OnboardingContext';
 import {OnboardingScaffold} from './OnboardingScaffold';
 import {OtherDeviceAdvice, OtherDeviceQuestion} from './OtherDevice';
+import {recoveryAdviceCopy} from './recoveryAdviceCopy';
 
 const CREATE_STEPS = [
   'Generating your keypair',
@@ -301,6 +302,7 @@ export function GenerateWallet({
   ) {
     return (
       <OnboardingScaffold
+        key={otherDevice ?? 'asking'}
         onBack={
           error.kind === 'other-identity' ? () => setOtherDevice(undefined) : returnToLockScreen
         }
@@ -315,6 +317,7 @@ export function GenerateWallet({
           <OtherDeviceAdvice onBack={() => setOtherDevice('asking')} />
         ) : (
           <OtherDeviceQuestion
+            warning={recoveryAdviceCopy.stolen}
             onAnswer={answer =>
               answer === 'nobody' ? replaceAnyway() : setOtherDevice('somebody')
             }
@@ -327,6 +330,7 @@ export function GenerateWallet({
   if (error?.kind === 'other-identity') {
     return (
       <OnboardingScaffold
+        key="identity"
         center
         footer={
           <>

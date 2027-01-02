@@ -7,14 +7,13 @@ import {type ReactNode} from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   StatusBar,
   StyleSheet,
   View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-import {BackLink} from '../../components';
+import {BackLink, MoreBelowScrollView} from '../../components';
 import {darkColors, useTheme} from '../../theme';
 
 export interface OnboardingScaffoldProps {
@@ -67,8 +66,9 @@ export function OnboardingScaffold({
           <BackLink onPress={onBack} label={backLabel} />
         </View>
       )}
-      <ScrollView
-        style={styles.fill}
+      <MoreBelowScrollView
+        // A footer keeps clear of the system buttons itself.
+        style={[styles.fill, footer === undefined && {paddingBottom: insets.bottom}]}
         contentContainerStyle={[
           styles.content,
           center && styles.centered,
@@ -83,7 +83,7 @@ export function OnboardingScaffold({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         {children}
-      </ScrollView>
+      </MoreBelowScrollView>
       {footer !== undefined && (
         <View
           style={[

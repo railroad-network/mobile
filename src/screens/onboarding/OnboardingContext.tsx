@@ -17,6 +17,9 @@ export interface OnboardingState {
   /** The flow was entered from the lock screen, to replace a stored wallet. */
   replacing: boolean;
 
+  cameToRecover: boolean;
+  setCameToRecover: (value: boolean) => void;
+
   passphrase: string;
   setPassphrase: (value: string) => void;
 
@@ -60,6 +63,7 @@ export function OnboardingProvider({
   children: ReactNode;
   replacing?: boolean;
 }) {
+  const [cameToRecover, setCameToRecover] = useState(false);
   const [passphrase, setPassphrase] = useState('');
   const [biometricEnabled, setBiometricEnabled] = useState(false);
   const [createdAddress, setCreatedAddress] = useState<string | null>(null);
@@ -69,6 +73,8 @@ export function OnboardingProvider({
   const value = useMemo<OnboardingState>(
     () => ({
       replacing,
+      cameToRecover,
+      setCameToRecover,
       passphrase,
       setPassphrase,
       biometricEnabled,
@@ -81,7 +87,7 @@ export function OnboardingProvider({
       setRecoveredWallet,
       clearSecrets: () => setPassphrase(''),
     }),
-    [replacing, passphrase, biometricEnabled, createdAddress, createdWallet, recoveredWallet],
+    [replacing, cameToRecover, passphrase, biometricEnabled, createdAddress, createdWallet, recoveredWallet],
   );
 
   return (

@@ -334,8 +334,8 @@ last payment. Set **Settings → Local nickname** to `test` and **Save**. Then
 **See:** the welcome screen.
 
 10.2. Tap **Recover an existing identity**.
-**See:** "Could somebody else open your old phone or laptop?" Tap **Yes, or
-I'm not sure**: no way to recover is offered. Go back and answer **No**.
+**See:** "Could somebody else open your old phone or laptop?" and three answers.
+Tap **I'm not sure**: no way to recover is offered. Go back and answer **No**.
 
 10.3. **From an exported wallet**: paste the note from 4.1 and its passphrase,
 then set a new passphrase, fingerprint on. Pair again as in part 2.

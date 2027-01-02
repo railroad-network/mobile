@@ -1,3 +1,4 @@
+import {useState} from 'react';
 import {View} from 'react-native';
 
 import {Button, Heading, Text} from '../../components';
@@ -6,14 +7,24 @@ import {recoveryAdviceCopy as copy} from './recoveryAdviceCopy';
 
 export type OtherDeviceAnswer = 'nobody' | 'somebody';
 
-export function OtherDeviceQuestion({onAnswer}: {onAnswer: (answer: OtherDeviceAnswer) => void}) {
+export function OtherDeviceQuestion({
+  onAnswer,
+  warning,
+}: {
+  onAnswer: (answer: OtherDeviceAnswer) => void;
+  /** Said above the answers, where nothing comes after them to say it. */
+  warning?: string;
+}) {
   const theme = useTheme();
+  const [more, setMore] = useState(false);
   return (
     <View style={{gap: theme.spacing.md}}>
       <Heading level="headingSmall">{copy.question}</Heading>
-      <Text variant="body" color={theme.colors.textSecondary}>
-        {copy.stolen}
-      </Text>
+      {warning !== undefined && (
+        <Text variant="body" color={theme.colors.textSecondary}>
+          {warning}
+        </Text>
+      )}
       <Text variant="body" color={theme.colors.textSecondary}>
         {copy.countsAsYes}
       </Text>
@@ -23,6 +34,18 @@ export function OtherDeviceQuestion({onAnswer}: {onAnswer: (answer: OtherDeviceA
       <Button variant="secondary" size="lg" fullWidth onPress={() => onAnswer('somebody')}>
         {copy.somebody}
       </Button>
+      <Button variant="secondary" size="lg" fullWidth onPress={() => onAnswer('somebody')}>
+        {copy.notSure}
+      </Button>
+      <Button variant="ghost" size="md" fullWidth onPress={() => setMore(shown => !shown)}>
+        {copy.more}
+      </Button>
+      {more &&
+        [copy.alsoCounts, copy.stolen].map(sentence => (
+          <Text key={sentence} variant="body" color={theme.colors.textSecondary}>
+            {sentence}
+          </Text>
+        ))}
     </View>
   );
 }
