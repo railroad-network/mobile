@@ -422,6 +422,7 @@ def tour(station, pictures):
     adb("shell", "am", "force-stop", APP, check=True)
     open_app()
     pictures.see(TEXT["welcomeBack"], "locked")
+    check_app()
     return missing
 
 
@@ -439,6 +440,7 @@ def walk_core_path(station, out):
         address = create_wallet(pictures)
         pair(station, address, pictures)
         see_empty_balance(pictures)
+        check_app()
     except Exception as failure:
         print(f"::error::{pictures.step}: {failure}", flush=True)
         keep_evidence(out)
