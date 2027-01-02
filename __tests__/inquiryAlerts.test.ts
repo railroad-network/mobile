@@ -1,0 +1,151 @@
+/**
+ * @format
+ *
+ * A new message about an inquiry, noticed by the sync that runs while the app is
+ * closed.
+ */
+import type {SecureStore} from '../src/crypto/SecureStore';
+import {utf8ToBytes} from '../src/crypto/utf8';
+import {SecureStoreKeys} from '../src/crypto/constants';
+import type {Notifier, NotificationContent} from '../src/notifications/Notifications';
+import {runBackgroundSync, type SubscribeClient} from '../src/network/backgroundSync';
+import type {StationInquiryThread, StationMyInquiryRow} from '../src/network/StationClient';
+import type {PairedStation} from '../src/network/pairedStation';
+import type {Wallet} from '../src/wallet/Wallet';
+
+class MemStore implements SecureStore {
+  readonly map = new Map<string, Uint8Array>();
+  async save(key: string, value: Uint8Array): Promise<void> {
+    this.map.set(key, value);
+  }
+  async load(key: string): Promise<Uint8Array | null> {
+    return this.map.get(key) ?? null;
+  }
+  async delete(key: string): Promise<void> {
+    this.map.delete(key);
+  }
+  async has(key: string): Promise<boolean> {
+    return this.map.has(key);
+  }
+}
+
+const SELF = 'rrn1selfaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const OTHER = 'rrn1otheraaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+const DAY = 86_400;
+const now = () => Math.floor(Date.now() / 1000);
+const station: PairedStation = {address: 'rrn1station', host: '10.0.0.5', port: 7500, pairedAt: 1};
+
+function inquiry(writers: string[], at = now() - 60) {
+  const row: StationMyInquiryRow = {
+    inquiry_id: 'inq',
+    listing_id: 'lst',
+    listing_title: 'Seed potatoes',
+    role: 'provider',
+    counterparty: OTHER,
+    state: 'open',
+    last_activity_at: at,
+  };
+  const thread = {
+    inquiry_id: 'inq',
+    listing_title: 'Seed potatoes',
+    buyer: OTHER,
+    provider: SELF,
+    initial_message: 'are they certified?',
+    opened_at: at - 100,
+    messages: writers.map((sender, i) => ({sender, body: 'private words', sent_at: at - writers.length + i + 1})),
+    state: 'open',
+    last_activity_at: at,
+  } as unknown as StationInquiryThread;
+  return {row, thread};
+}
+
+function phone() {
+  const store = new MemStore();
+  store.map.set(
+    SecureStoreKeys.NOTIFICATION_PREFS,
+    utf8ToBytes(JSON.stringify({notificationsEnabled: true, backgroundSyncEnabled: true, kinds: {}})),
+  );
+  const shown: NotificationContent[] = [];
+  const withdrawn: string[] = [];
+  const notifier: Notifier = {
+    requestPermission: async () => true,
+    ensureChannel: async () => {},
+    display: async c => {
+      shown.push(c);
+    },
+    allowed: async () => true,
+    shown: async () => undefined,
+    withdraw: async id => {
+      withdrawn.push(id);
+    },
+    openPhoneSettings: async () => {},
+    neverAsked: async () => false,
+  };
+  let served = inquiry([]);
+  const read = jest.fn(async () => served.thread);
+  const client: SubscribeClient = {
+    myCases: async () => ({cards: [], more: 0}),
+    subscribe: async () => ({lastSeenEventId: 0, events: []}),
+    myInquiries: async () => ({inquiries: [served.row]}),
+    inquiryThread: read,
+  };
+  const sync = (next: ReturnType<typeof inquiry>) => {
+    served = next;
+    return runBackgroundSync({
+      store,
+      notifier,
+      loadCredential: async () => ({address: SELF}) as unknown as Wallet,
+      loadStations: async () => [station],
+      makeClient: () => client,
+    });
+  };
+  const alerts = () => shown.filter(c => c.id === 'inquiry-inq');
+  return {sync, alerts, withdrawn, read};
+}
+
+test('a message from the other side is announced once, by address and in no words of theirs', async () => {
+  const {sync, alerts, read} = phone();
+  const theirs = inquiry([OTHER]);
+  await sync(theirs);
+  await sync(theirs);
+
+  expect(alerts()).toHaveLength(1);
+  expect(alerts()[0].title).toBe('rrn1other…aaaaa');
+  expect(JSON.stringify(alerts())).not.toContain('private words');
+  expect(JSON.stringify(alerts())).not.toContain('Seed potatoes');
+  expect(read).toHaveBeenCalledTimes(1);
+});
+
+test('the member’s own message is not announced', async () => {
+  const {sync, alerts} = phone();
+  await sync(inquiry([SELF]));
+  expect(alerts()).toHaveLength(0);
+});
+
+test('a later message from the other side is announced again', async () => {
+  const {sync, alerts} = phone();
+  await sync(inquiry([], now() - 500));
+  await sync(inquiry([SELF, OTHER], now() - 10));
+  expect(alerts()).toHaveLength(2);
+});
+
+test('a conversation is warned about once, a day before it closes for quiet', async () => {
+  const {sync, alerts} = phone();
+  const early = inquiry([SELF], now() - 5 * DAY);
+  await sync(early);
+  expect(alerts()).toHaveLength(0);
+
+  const late = inquiry([SELF], now() - 6 * DAY - 60);
+  await sync(late);
+  await sync(late);
+  expect(alerts()).toHaveLength(1);
+  expect(alerts()[0].body).toContain('closes');
+});
+
+test('a conversation that has closed takes its notification with it', async () => {
+  const {sync, withdrawn} = phone();
+  const open = inquiry([OTHER]);
+  await sync(open);
+  await sync({...open, row: {...open.row, state: 'closed'}});
+  expect(withdrawn).toContain('inquiry-inq');
+});
