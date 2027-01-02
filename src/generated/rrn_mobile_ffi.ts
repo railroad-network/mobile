@@ -1071,8 +1071,6 @@ export type EquivocationEvidence = {
   kind: string;
   amountCenti?: bigint;
   receiver?: string;
-  recordKind?: string;
-  recordSigner?: string;
 };
 
 /**
@@ -1102,8 +1100,6 @@ const FfiConverterTypeEquivocationEvidence = (() => {
         kind: FfiConverterString.read(from),
         amountCenti: FfiConverterOptionalInt64.read(from),
         receiver: FfiConverterOptionalString.read(from),
-        recordKind: FfiConverterOptionalString.read(from),
-        recordSigner: FfiConverterOptionalString.read(from),
       };
     }
     write(value: TypeName, into: RustBuffer): void {
@@ -1111,17 +1107,13 @@ const FfiConverterTypeEquivocationEvidence = (() => {
       FfiConverterString.write(value.kind, into);
       FfiConverterOptionalInt64.write(value.amountCenti, into);
       FfiConverterOptionalString.write(value.receiver, into);
-      FfiConverterOptionalString.write(value.recordKind, into);
-      FfiConverterOptionalString.write(value.recordSigner, into);
     }
     allocationSize(value: TypeName): number {
       return (
         FfiConverterString.allocationSize(value.signer) +
         FfiConverterString.allocationSize(value.kind) +
         FfiConverterOptionalInt64.allocationSize(value.amountCenti) +
-        FfiConverterOptionalString.allocationSize(value.receiver) +
-        FfiConverterOptionalString.allocationSize(value.recordKind) +
-        FfiConverterOptionalString.allocationSize(value.recordSigner)
+        FfiConverterOptionalString.allocationSize(value.receiver)
       );
     }
   }
@@ -4439,7 +4431,6 @@ export const VerifiedRecord = (() => {
       subject: string;
       basis: string;
       certId?: string;
-      position?: bigint;
       recordedAt: bigint;
       evidence: Array<EquivocationEvidence>;
     }>;
@@ -4459,7 +4450,6 @@ export const VerifiedRecord = (() => {
       subject: string;
       basis: string;
       certId?: string;
-      position?: bigint;
       recordedAt: bigint;
       evidence: Array<EquivocationEvidence>;
     }>;
@@ -4468,7 +4458,6 @@ export const VerifiedRecord = (() => {
       subject: string;
       basis: string;
       certId?: string;
-      position?: bigint;
       recordedAt: bigint;
       evidence: Array<EquivocationEvidence>;
     }) {
@@ -4481,7 +4470,6 @@ export const VerifiedRecord = (() => {
       subject: string;
       basis: string;
       certId?: string;
-      position?: bigint;
       recordedAt: bigint;
       evidence: Array<EquivocationEvidence>;
     }): EquivocationRecord_ {
@@ -4549,7 +4537,6 @@ const FfiConverterTypeVerifiedRecord = (() => {
             subject: FfiConverterString.read(from),
             basis: FfiConverterString.read(from),
             certId: FfiConverterOptionalString.read(from),
-            position: FfiConverterOptionalUInt64.read(from),
             recordedAt: FfiConverterInt64.read(from),
             evidence: FfiConverterSequenceTypeEquivocationEvidence.read(from),
           });
@@ -4595,7 +4582,6 @@ const FfiConverterTypeVerifiedRecord = (() => {
           FfiConverterString.write(inner.subject, into);
           FfiConverterString.write(inner.basis, into);
           FfiConverterOptionalString.write(inner.certId, into);
-          FfiConverterOptionalUInt64.write(inner.position, into);
           FfiConverterInt64.write(inner.recordedAt, into);
           FfiConverterSequenceTypeEquivocationEvidence.write(
             inner.evidence,
@@ -4648,7 +4634,6 @@ const FfiConverterTypeVerifiedRecord = (() => {
           size += FfiConverterString.allocationSize(inner.subject);
           size += FfiConverterString.allocationSize(inner.basis);
           size += FfiConverterOptionalString.allocationSize(inner.certId);
-          size += FfiConverterOptionalUInt64.allocationSize(inner.position);
           size += FfiConverterInt64.allocationSize(inner.recordedAt);
           size += FfiConverterSequenceTypeEquivocationEvidence.allocationSize(
             inner.evidence,

@@ -164,7 +164,7 @@ test('a record the core refuses is an error, fetched once and not cached as data
 });
 
 const CASE_ID = 'ce'.repeat(32);
-const VERIFIED_CASE = {id: CASE_ID, subject: 'rrn1bob', basis: 'outbox_fork'} as VerifiedEquivocation;
+const VERIFIED_CASE = {id: CASE_ID, subject: 'rrn1bob', basis: 'cert_return'} as VerifiedEquivocation;
 
 test('a ballot is signed over the verified case id and the given round', async () => {
   const result = await renderHook(useCastEquivocationBallot)(VERIFIED_CASE, 2, 'overturn');

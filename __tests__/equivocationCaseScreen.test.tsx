@@ -82,8 +82,7 @@ function view(overrides: Partial<EquivocationCaseView> = {}): EquivocationCaseVi
   return {
     case_id: CASE_ID,
     subject: BOB,
-    basis: 'outbox_fork',
-    position: 4,
+    basis: 'cert_return',
     attached: [CASE_ID],
     round: 0,
     round_opened_at: now - 600,
@@ -103,20 +102,12 @@ function record(overrides: Partial<VerifiedEquivocation> = {}): VerifiedEquivoca
   return {
     id: CASE_ID,
     subject: BOB,
-    basis: 'outbox_fork',
-    certId: undefined,
-    position: 4,
+    basis: 'cert_return',
+    certId: 'ce'.repeat(32),
     recordedAt: 1_700_000_000,
     evidence: [
-      {signer: BOB, kind: 'rrn.dtn.outbox', recordKind: 'rrn.tx.proposal', recordSigner: BOB},
-      {
-        signer: BOB,
-        kind: 'rrn.dtn.outbox',
-        recordKind: 'rrn.tx.proposal',
-        recordSigner: CAROL,
-        amountCenti: 1500,
-        receiver: SELF,
-      },
+      {signer: BOB, kind: 'rrn.credit.cert_return'},
+      {signer: BOB, kind: 'rrn.tx.proposal', amountCenti: 1500, receiver: SELF},
     ],
     ...overrides,
   } as VerifiedEquivocation;
@@ -207,14 +198,8 @@ test("the case shown is the signed record, not the station's JSON", async () => 
   expect(hasText(r, shortAddress(ALICE))).toBe(false);
 });
 
-test('an evidence record another member signed says so', async () => {
-  const r = await render();
-  expect(hasText(r, `signed by ${shortAddress(CAROL)}, not the accused`)).toBe(true);
-  expect(hasText(r, `signed by ${shortAddress(BOB)}`)).toBe(false);
-});
-
 test('a certificate overspend does not claim the cap was crossed', async () => {
-  mockVerified.data = record({basis: 'cert_overspend', certId: 'ce'.repeat(32), position: undefined});
+  mockVerified.data = record({basis: 'cert_overspend'});
   const r = await render();
   expect(hasText(r, 'It can’t check the certificate’s cap')).toBe(true);
 });
@@ -438,8 +423,7 @@ test('a jury this member is not shown is not a jury with nobody on it', async ()
 test('no juror is named, even by a station that sends them all', async () => {
   const r = await render();
   expect(hasText(r, 'You')).toBe(true);
-  // CAROL also signed a piece of the evidence, which is not a seat.
-  expect(allText(r).split(shortAddress(CAROL)).length - 1).toBe(1);
+  expect(hasText(r, shortAddress(CAROL))).toBe(false);
 });
 
 test('a replica says it only shows records', async () => {

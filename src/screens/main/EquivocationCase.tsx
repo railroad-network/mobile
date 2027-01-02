@@ -184,7 +184,6 @@ function CaseRecord({
   const rows: [string, string][] = [
     ['Basis', BASIS_LABEL[v.basis]],
     ...(v.certId !== undefined ? [['Certificate', `${v.certId.slice(0, 16)}…`] as [string, string]] : []),
-    ...(v.position !== undefined ? [['Position', `#${v.position}`] as [string, string]] : []),
     ['Recorded', relativeTime(v.recordedAt)],
   ];
   return (
@@ -223,20 +222,12 @@ function CaseRecord({
       {v.evidence.map((e, i) => (
         <View key={i} style={styles.evidence}>
           <Text variant="body" color={theme.colors.text}>
-            {e.recordKind !== undefined
-              ? `${evidenceKindLabel(e.kind)} · ${evidenceKindLabel(e.recordKind)}`
-              : evidenceKindLabel(e.kind)}
+            {evidenceKindLabel(e.kind)}
             {e.amountCenti !== undefined ? ` · ${formatCommons(e.amountCenti)}` : ''}
           </Text>
           {e.receiver !== undefined && (
             <Text variant="caption" color={theme.colors.textMuted}>
               to {shortAddress(e.receiver)}
-            </Text>
-          )}
-          {e.recordSigner !== undefined && e.recordSigner !== v.subject && (
-            <Text variant="caption" color={theme.colors.warning}>
-              The record it carries was signed by {shortAddress(e.recordSigner)}, not the
-              accused.
             </Text>
           )}
         </View>
