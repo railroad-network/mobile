@@ -352,6 +352,22 @@ describe('StationClient', () => {
     expect(seen).toEqual(['{}', '{"skip":50}']);
   });
 
+  test.each([
+    ['listing', 'listing_id', (c: StationClient, id: string) => c.marketplaceListing(id)],
+    ['inquiry', 'inquiry_id', (c: StationClient, id: string) => c.inquiryThread(id)],
+    ['contract', 'contract_id', (c: StationClient, id: string) => c.marketplaceContractShow(id)],
+  ])('a %s reply for another id is refused', async (_, field, read) => {
+    const store = await pairedStore();
+    const fetchImpl = (async (_url: string, init: {body: Uint8Array}) =>
+      okResponse(
+        stationReply(init.body, () => ({result: JSON.stringify({[field]: 'bb'.repeat(32)})})),
+      )) as unknown as typeof fetch;
+
+    const client = clientWith(store, fetchImpl);
+    await expect(read(client, 'aa'.repeat(32))).rejects.toMatchObject({kind: 'malformed'});
+    await expect(read(client, 'bb'.repeat(32))).resolves.toMatchObject({[field]: 'bb'.repeat(32)});
+  });
+
   test('a dispute reply about another transaction is refused', async () => {
     const store = await pairedStore();
     const fetchImpl = (async (_url: string, init: {body: Uint8Array}) =>
