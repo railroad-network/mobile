@@ -12,7 +12,7 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Amount, Badge, Card, Heading, ScreenHeader, Text} from '../../components';
 import {LoadErrorCard} from '../../components/LoadErrorCard';
-import {relativeTime, shortAddress} from '../../ledger';
+import {relativeTime, shortAddress, spokenCommons} from '../../ledger';
 import {useMyInquiries, useRefreshMarketplace} from '../../marketplace';
 import {useUnreadInquiries} from '../../marketplace/useInquiryNews';
 import type {StationMyInquiryRow} from '../../network/StationClient';
@@ -122,7 +122,12 @@ function InquiryRow({
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
       accessibilityLabel={spokenLabel(
-        [unread && 'new message', stateLabel(row)],
+        [
+          unread && 'new message',
+          stateLabel(row),
+          row.latest_offer_centi !== undefined &&
+            spokenCommons(row.latest_offer_centi, row.latest_offer_centi < 0),
+        ],
         'titled',
         row.listing_title,
       )}>

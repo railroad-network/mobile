@@ -3,7 +3,7 @@ import {Pressable, StyleSheet, View} from 'react-native';
 
 import {Amount, Text} from '../../components';
 import {LoadErrorCard} from '../../components/LoadErrorCard';
-import type {Transaction} from '../../ledger';
+import {spokenCommons, type Transaction} from '../../ledger';
 import {
   METHOD_NOT_FOUND,
   StationClientError,
@@ -72,7 +72,9 @@ function CaseRow({
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={`${title}. ${line}`}
+      accessibilityLabel={[title, line, payment && spokenCommons(payment.amountCenti)]
+        .filter(Boolean)
+        .join('. ')}
       style={[
         styles.row,
         {

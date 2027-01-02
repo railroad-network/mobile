@@ -14,7 +14,7 @@
 import {StyleSheet, View} from 'react-native';
 
 import {useTheme} from '../theme';
-import {amountSign, formatCommonsMagnitude} from '../ledger/format';
+import {amountSign, formatCommonsMagnitude, spokenCommons} from '../ledger/format';
 import {CommonMark} from './CommonMark';
 import {Text} from './Text';
 
@@ -67,8 +67,9 @@ export function Amount({
   const sign = signed ? amountSign(centi) : '';
 
   return (
-    <View style={styles.row} accessibilityLabel={`${accessibleSign(centi)}${formatCommonsMagnitude(centi)} Commons`}>
+    <View style={styles.row}>
       <Text
+        accessibilityLabel={spokenCommons(centi, signed)}
         variant="mono"
         color={resolved}
         style={{
@@ -88,12 +89,6 @@ export function Amount({
       )}
     </View>
   );
-}
-
-function accessibleSign(centi: number): string {
-  if (centi > 0) return 'plus ';
-  if (centi < 0) return 'minus ';
-  return '';
 }
 
 const styles = StyleSheet.create({

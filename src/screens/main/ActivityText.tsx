@@ -5,7 +5,13 @@
 import {StyleSheet} from 'react-native';
 
 import {Text} from '../../components';
-import {paymentCopy, paymentRole, relativeTime, type Transaction} from '../../ledger';
+import {
+  paymentCopy,
+  paymentRole,
+  relativeTime,
+  spokenCommons,
+  type Transaction,
+} from '../../ledger';
 import {cleanMemberText, isolateMemberText} from '../../text/memberText';
 import {useTheme} from '../../theme';
 import type {VouchNicknames} from '../../wallet/vouchNicknames';
@@ -28,7 +34,9 @@ function describe(tx: Transaction, nicknames: VouchNicknames) {
 /** The row's spoken label. The note comes last, after everything the app says. */
 export function activityLabel(tx: Transaction, nicknames: VouchNicknames, status: string): string {
   const {title, address, note} = describe(tx, nicknames);
-  return [title, address, status, note && `note ${note}`].filter(Boolean).join(', ');
+  return [title, spokenCommons(tx.amountCenti), address, status, note && `note ${note}`]
+    .filter(Boolean)
+    .join(', ');
 }
 
 export function ActivityText({tx, nicknames}: {tx: Transaction; nicknames: VouchNicknames}) {

@@ -446,7 +446,7 @@ test('a row uses the name saved when vouching, and still shows the address', asy
   expect(nodes).toContain('To \u2068Sarah from the clinic\u2069');
   expect(nodes.some(t => t.startsWith('dr_sarah · '))).toBe(true);
   expect(rowLabels(r)).toContain(
-    'To \u2068Sarah from the clinic\u2069, dr_sarah, Settlement window, note “\u2068General consultation\u2069”',
+    'To \u2068Sarah from the clinic\u2069, minus 3.00 Commons, dr_sarah, Settlement window, note “\u2068General consultation\u2069”',
   );
 });
 

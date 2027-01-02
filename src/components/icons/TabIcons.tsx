@@ -54,12 +54,7 @@ const GEAR: Glyph = {
 function makeTabIcon(glyph: Glyph, label: string) {
   function TabIcon({focused, color, size}: TabIconProps) {
     return (
-      <Svg
-        width={size}
-        height={size}
-        viewBox="0 0 256 256"
-        accessibilityRole="image"
-        accessibilityLabel={label}>
+      <Svg width={size} height={size} viewBox="0 0 256 256">
         <Path d={focused ? glyph.fill : glyph.regular} fill={color} />
       </Svg>
     );

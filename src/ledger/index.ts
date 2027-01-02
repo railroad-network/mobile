@@ -12,6 +12,7 @@ export {
   deadlineLabel,
   formatCommons,
   formatSignedCommons,
+  spokenCommons,
   parseCommons,
   parseOfferCommons,
   ungroupAmount,

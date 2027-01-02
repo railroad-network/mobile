@@ -342,6 +342,17 @@ test('a party’s row does not say which way the money went', async () => {
   expect(hasText(r, 'you made')).toBe(false);
 });
 
+test('a row says how much the contested payment was', async () => {
+  listed([card({your_move: 'answer', move_by: DUE})]);
+  const r = await renderHome();
+  const row = r.root.find(
+    n =>
+      n.props.accessibilityRole === 'button' &&
+      String(n.props.accessibilityLabel).startsWith('Your contested payment'),
+  );
+  expect(row.props.accessibilityLabel).toContain('minus 12.50 Commons');
+});
+
 test('a proof the jury agreed with is not worded as upheld', async () => {
   listed([
     card({kind: 'equivocation', role: 'accused', stage: 'closed', outcome: 'confirmed'}),

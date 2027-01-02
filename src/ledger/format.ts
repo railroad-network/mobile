@@ -136,6 +136,15 @@ export function parseOfferCommons(
   return {centi: negative && parsed.centi !== 0 ? -parsed.centi : parsed.centi};
 }
 
+/**
+ * An amount for a screen reader: "minus 12.50 Commons". Pass the same `signed`
+ * the amount is drawn with.
+ */
+export function spokenCommons(centi: number, signed: boolean = true): string {
+  const sign = !signed || centi === 0 ? '' : centi > 0 ? 'plus ' : 'minus ';
+  return `${sign}${formatCommonsMagnitude(centi)} Commons`;
+}
+
 /** The sign to show for a signed centi value: `+`, a proper minus, or none. */
 export function amountSign(centi: number): '' | '+' | typeof MINUS {
   if (centi > 0) return '+';
