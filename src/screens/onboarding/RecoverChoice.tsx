@@ -23,48 +23,41 @@
 import {useState} from 'react';
 import {Pressable, View} from 'react-native';
 
-import {Button, Card, Heading, Text} from '../../components';
+import {Card, Heading, Text} from '../../components';
 import {useTheme} from '../../theme';
 import type {OnboardingScreenProps} from '../../navigation/types';
 import {useOnboarding} from './OnboardingContext';
 import {OnboardingScaffold} from './OnboardingScaffold';
 import {OtherDeviceAdvice, OtherDeviceQuestion, type OtherDeviceAnswer} from './OtherDevice';
+import {recoveryAdviceCopy} from './recoveryAdviceCopy';
 
 export function RecoverChoice({
   navigation,
 }: OnboardingScreenProps<'RecoverChoice'>) {
   const theme = useTheme();
-  const {replacing, setRecoveredWallet} = useOnboarding();
+  const {replacing} = useOnboarding();
   const [answer, setAnswer] = useState<OtherDeviceAnswer>();
   const shown =
     replacing || answer === 'nobody' ? 'ways' : answer === undefined ? 'question' : 'advice';
 
-  // Bail out of recovery straight into fresh wallet creation, mirroring Welcome's
-  // "Create my wallet": drop any identity an abandoned recovery attempt left in
-  // the flow so the generate step seals a new keypair, not that one.
-  function createNew() {
-    setRecoveredWallet(null);
-    navigation.navigate('Passphrase');
-  }
-
   return (
-    <OnboardingScaffold
-      onBack={() => navigation.goBack()}
-      footer={
-        replacing ? undefined : (
-          <Button variant="ghost" size="lg" fullWidth onPress={createNew}>
-            Create a new wallet instead
-          </Button>
-        )
-      }>
-      <Heading level="headingMedium" style={{marginBottom: theme.spacing.sm}}>
-        {replacing ? 'Restore this wallet' : 'Recover your identity'}
-      </Heading>
+    <OnboardingScaffold onBack={() => navigation.goBack()}>
       {shown === 'question' && <OtherDeviceQuestion onAnswer={setAnswer} />}
       {shown === 'advice' && <OtherDeviceAdvice onBack={() => setAnswer(undefined)} />}
 
       {shown === 'ways' && (
         <>
+          <Heading level="headingMedium" style={{marginBottom: theme.spacing.sm}}>
+            {replacing ? 'Restore this wallet' : 'Recover your identity'}
+          </Heading>
+          {!replacing && (
+            <Text
+              variant="body"
+              color={theme.colors.textSecondary}
+              style={{marginBottom: theme.spacing.md}}>
+              {recoveryAdviceCopy.stolen}
+            </Text>
+          )}
           <Text
             variant="body"
             color={theme.colors.textSecondary}

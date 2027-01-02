@@ -7,14 +7,13 @@ import {type ReactNode} from 'react';
 import {
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
   StatusBar,
   StyleSheet,
   View,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
-import {BackLink} from '../../components';
+import {BackLink, MoreBelowScrollView} from '../../components';
 import {darkColors, useTheme} from '../../theme';
 
 export interface OnboardingScaffoldProps {
@@ -67,7 +66,7 @@ export function OnboardingScaffold({
           <BackLink onPress={onBack} label={backLabel} />
         </View>
       )}
-      <ScrollView
+      <MoreBelowScrollView
         style={styles.fill}
         contentContainerStyle={[
           styles.content,
@@ -83,7 +82,7 @@ export function OnboardingScaffold({
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
         {children}
-      </ScrollView>
+      </MoreBelowScrollView>
       {footer !== undefined && (
         <View
           style={[

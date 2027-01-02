@@ -82,9 +82,10 @@ export function Button({
       style={[
         styles.base,
         {
-          height: HEIGHT[size],
+          minHeight: HEIGHT[size],
           minWidth: HEIGHT[size],
           paddingHorizontal: theme.spacing.lg,
+          paddingVertical: theme.spacing.xs,
           borderRadius: radiusTokens.md,
           backgroundColor: pressed ? palette.pressedBg : palette.bg,
           borderWidth: palette.border === 'transparent' ? 0 : 1,
@@ -99,7 +100,7 @@ export function Button({
       ) : (
         <>
           {iconLeft}
-          <Text variant="label" numberOfLines={1} style={{color: palette.text}}>
+          <Text variant="label" style={[styles.label, {color: palette.text}]}>
             {children}
           </Text>
           {iconRight}
@@ -116,4 +117,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 8,
   },
+  label: {flexShrink: 1, textAlign: 'center'},
 });
