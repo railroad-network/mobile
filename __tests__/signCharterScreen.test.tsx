@@ -329,3 +329,21 @@ test('a signature is not said to be in for a replacement the founder has not sig
   expect(hasText(r, 'Your signature is in')).toBe(false);
   expect(isDisabled(findButton(r, 'Sign the founding charter')!)).toBe(false);
 });
+
+test('a body the phone cannot read is said so, and not offered for signing', async () => {
+  mockPending.data = pending({body_hex: 'abc'});
+  const r = await renderScreen();
+  expect(hasText(r, 'This phone can’t read the charter your station sent')).toBe(true);
+  expect(isDisabled(findButton(r, 'Sign the founding charter')!)).toBe(true);
+});
+
+test.each([
+  ['has since been ratified', {published: true}, 'Charter ratified'],
+  ['this founder has signed', {signed_founders: ['rrn1self']}, 'Your signature is in'],
+])('a replacement that %s says nothing about the charter on screen', async (_, over, said) => {
+  const r = await renderScreen();
+  await pollReturns(r, pending({body_hex: 'ef'.repeat(8), ...over}));
+  expect(hasText(r, 'The charter changed while you were reading it')).toBe(true);
+  expect(hasText(r, said)).toBe(false);
+  expect(hasText(r, 'Ratified')).toBe(false);
+});
