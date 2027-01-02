@@ -173,8 +173,7 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
   const detail = useListingDetail(editListingId ?? '');
   const original = detail.data;
 
-  // A new listing is kept across a lock. An edit starts from the listing again.
-  const [kept, keep, handOver] = useDraft('listing', INITIAL);
+  const [kept, keep, sendDraft] = useDraft('listing', INITIAL);
   const [form, setForm] = useState<FormState>(editing ? INITIAL : kept);
   useEffect(() => {
     if (!editing && form !== INITIAL) keep(form);
@@ -234,7 +233,7 @@ export function CreateListing({navigation, route}: MainStackScreenProps<'CreateL
     setSubmitting(true);
     setError(undefined);
     setFailed(undefined);
-    const result = await handOver(() => createListing(draft.draft));
+    const result = await sendDraft(() => createListing(draft.draft));
     setSubmitting(false);
     if (result.ok) {
       navigation.goBack();

@@ -707,7 +707,7 @@ function Composer({
 }) {
   const send = useSendInquiryMessage();
   const close = useCloseInquiry();
-  const [typed, setTyped, handOver] = useDraft(`inquiry ${thread.inquiry_id}`, NOTHING_TYPED);
+  const [typed, setTyped, sendDraft] = useDraft(`inquiry ${thread.inquiry_id}`, NOTHING_TYPED);
   const {body, offerText} = typed;
   const setBody = (next: string) => setTyped(was => ({...was, body: next}));
   const setOfferText = (next: string) => setTyped(was => ({...was, offerText: next}));
@@ -760,7 +760,7 @@ function Composer({
 
   const onSend = () =>
     run('message', async () => {
-      const result = await handOver(() =>
+      const result = await sendDraft(() =>
         send({inquiryId: thread.inquiry_id, body: body.trim(), counterOfferCenti: offerCenti}),
       );
       if (result.ok) {

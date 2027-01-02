@@ -219,7 +219,7 @@ function InquireAction({
   navigation: MainStackScreenProps<'ListingDetail'>['navigation'];
 }) {
   const openInquiry = useOpenInquiry();
-  const [typed, setTyped, handOver] = useDraft(`inquire ${listing.listing_id}`, NOTHING_TYPED);
+  const [typed, setTyped, sendDraft] = useDraft(`inquire ${listing.listing_id}`, NOTHING_TYPED);
   const {message, offerText} = typed;
   const setMessage = (next: string) => setTyped(was => ({...was, message: next}));
   const setOfferText = (next: string) => setTyped(was => ({...was, offerText: next}));
@@ -239,7 +239,7 @@ function InquireAction({
   const onSend = async () => {
     setSending(true);
     setFailure(undefined);
-    const result = await handOver(() =>
+    const result = await sendDraft(() =>
       openInquiry({listingId: listing.listing_id, message: message.trim(), offerCenti}),
     );
     setSending(false);

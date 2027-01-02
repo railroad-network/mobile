@@ -295,7 +295,7 @@ function DisputeBody({
                     forVoters
                     theme={theme}
                     payment={payment}
-                    disputeId={dispute.tx_id}
+                    draftId={dispute.tx_id}
                     onActed={onActed}
                   />
                 ))}
@@ -681,7 +681,7 @@ function DisputeAction({
           <RespondForm
             theme={theme}
             payment={payment}
-            disputeId={dispute.tx_id}
+            draftId={dispute.tx_id}
             onActed={onActed}
           />
         </>

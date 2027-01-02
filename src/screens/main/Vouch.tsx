@@ -59,7 +59,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   const submitVouch = useSubmitVouch();
 
   const [step, setStep] = useState<Step>('subject');
-  const [typed, setTyped, handOver] = useDraft('vouch', NOTHING_TYPED);
+  const [typed, setTyped, sendDraft] = useDraft('vouch', NOTHING_TYPED);
   const {subjectInput, subject, nickname, statement} = typed;
   const setSubjectInput = (next: string) => setTyped(was => ({...was, subjectInput: next}));
   const setSubject = (next: string) => setTyped(was => ({...was, subject: next}));
@@ -114,7 +114,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
     }
     setBusy(true);
     setFailure(null);
-    const result = await handOver(() => submitVouch(subject, statement.trim(), nickname.trim()));
+    const result = await sendDraft(() => submitVouch(subject, statement.trim(), nickname.trim()));
     setBusy(false);
     if (result.ok) {
       setVouchId(result.vouchId);

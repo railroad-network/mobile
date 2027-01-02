@@ -14,7 +14,7 @@ import {disputeCopy as copy} from './disputeCopy';
 export function RespondForm({
   theme,
   payment,
-  disputeId,
+  draftId,
   onActed,
   forVoters = false,
 }: {
@@ -22,12 +22,11 @@ export function RespondForm({
   forVoters?: boolean;
   theme: Theme;
   payment: VerifiedProposal | undefined;
-  /** Names the draft before the payment has been read. */
-  disputeId: string;
+  draftId: string;
   onActed: () => void;
 }) {
   const respond = useRespondToDispute();
-  const [draft, setDraft, handOver] = useDraft(`dispute-answer ${disputeId}`, '');
+  const [draft, setDraft, sendDraft] = useDraft(`dispute-answer ${draftId}`, '');
   const [busy, setBusy] = useState(false);
   const [filed, setFiled] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -37,7 +36,7 @@ export function RespondForm({
     if (busy || payment === undefined || draft.trim().length === 0 || !fits) return;
     setBusy(true);
     setFailure(null);
-    const result = await handOver(() => respond(payment, draft.trim()));
+    const result = await sendDraft(() => respond(payment, draft.trim()));
     setBusy(false);
     if (result.ok) {
       setFiled(true);

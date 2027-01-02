@@ -84,7 +84,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   const sendProposal = useSendProposal();
 
   const [step, setStep] = useState<Step>('recipient');
-  const [typed, setTyped, handOver] = useDraft('send', NOTHING_TYPED);
+  const [typed, setTyped, sendDraft] = useDraft('send', NOTHING_TYPED);
   const {recipient, amount, memo} = typed;
   const setRecipient = (next: string) => setTyped(was => ({...was, recipient: next}));
   const setAmount = (next: string) => setTyped(was => ({...was, amount: next}));
@@ -186,7 +186,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
     setFailure(null);
     // The wallet is already unlocked for the session (the lock screen handled
     // that), so signing and sending happen with no further prompt.
-    const result = await handOver(() => sendProposal(addr, amountCenti, memo, checking));
+    const result = await sendDraft(() => sendProposal(addr, amountCenti, memo, checking));
     setBusy(false);
     if (result.ok) {
       setSentId(result.id);

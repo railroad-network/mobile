@@ -137,7 +137,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
   const [showLogNote, setShowLogNote] = useState(false);
 
   const raiseDispute = useRaiseDispute();
-  const [reason, setReason, handOver] = useDraft(`dispute ${route.params.id}`, '');
+  const [reason, setReason, sendDraft] = useDraft(`dispute ${route.params.id}`, '');
   const [disputing, setDisputing] = useState(reason !== '');
   const reasonFits = trimmedFitsBytes(reason, MAX_DISPUTE_TEXT_BYTES);
   const [raising, setRaising] = useState(false);
@@ -152,7 +152,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
     if (payment === undefined || raising || reason.trim().length === 0 || !reasonFits) return;
     setRaising(true);
     setDisputeFailure(null);
-    const result = await handOver(() => raiseDispute(payment, reason.trim()));
+    const result = await sendDraft(() => raiseDispute(payment, reason.trim()));
     setRaising(false);
     if (result.ok) {
       setDisputing(false);

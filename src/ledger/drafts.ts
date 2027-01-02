@@ -21,18 +21,16 @@ export function useDraft<T>(
     () => (drafts.get(keyOf(owner, name))?.value as T | undefined) ?? empty,
   );
   const latest = useRef(value);
-  const shown = useRef(true);
+  const onScreen = useRef(true);
   useEffect(() => {
-    shown.current = true;
+    onScreen.current = true;
     return () => {
-      shown.current = false;
+      onScreen.current = false;
     };
   }, []);
   const keep = useCallback(
     (next: T | ((was: T) => T)) => {
-      // A screen the lock took away may still hear from the station, and must
-      // not write over what was typed on the one that replaced it.
-      if (!shown.current) {
+      if (!onScreen.current) {
         return;
       }
       latest.current = typeof next === 'function' ? (next as (was: T) => T)(latest.current) : next;
@@ -41,18 +39,14 @@ export function useDraft<T>(
     },
     [owner, name],
   );
-  const hand = useCallback(
-    <R extends {ok: boolean}>(send: () => Promise<R>) => handOver(keyOf(owner, name), send),
+  const sendDraft = useCallback(
+    <R extends {ok: boolean}>(send: () => Promise<R>) => dropWhileSending(keyOf(owner, name), send),
     [owner, name],
   );
-  return [value, keep, hand];
+  return [value, keep, sendDraft];
 }
 
-/**
- * Keeps nothing of a draft while the station has it, so that a lock cannot bring
- * back text that has already gone. It returns if the station did not take it.
- */
-async function handOver<R extends {ok: boolean}>(key: string, send: () => Promise<R>): Promise<R> {
+async function dropWhileSending<R extends {ok: boolean}>(key: string, send: () => Promise<R>): Promise<R> {
   const draft = drafts.get(key);
   const before = cleared;
   drafts.delete(key);
