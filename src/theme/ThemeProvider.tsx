@@ -33,6 +33,20 @@ export function ThemeProvider({children}: {children: ReactNode}) {
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
+/**
+ * The night canvas: everything inside takes the dark theme, whatever the system
+ * says. For a screen that paints itself dark, so that the shared pieces on it
+ * are not left in the light theme's ink.
+ */
+export function NightTheme({children}: {children: ReactNode}) {
+  const value = useContext(ThemeContext);
+  if (value === null) {
+    throw new Error('NightTheme must be used within a ThemeProvider');
+  }
+  const night = useMemo(() => ({...value, theme: darkTheme}), [value]);
+  return <ThemeContext.Provider value={night}>{children}</ThemeContext.Provider>;
+}
+
 export function useTheme(): Theme {
   const ctx = useContext(ThemeContext);
   if (ctx === null) {

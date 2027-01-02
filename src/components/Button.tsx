@@ -66,7 +66,7 @@ export function Button({
       case 'danger':
         return {bg: colors.danger, pressedBg: colors.danger, text: colors.textOnPrimary, border: 'transparent'};
       case 'accent':
-        return {bg: colors.accent, pressedBg: colors.accentStrong, text: colors.text, border: 'transparent'};
+        return {bg: colors.accent, pressedBg: colors.accentStrong, text: colors.onAccent, border: 'transparent'};
     }
   }, [variant, colors]);
 
