@@ -84,11 +84,22 @@ def adb(*args, check=False, binary=False):
     return done.stdout if binary else done.stdout.decode(errors="replace")
 
 
+def bounds(node):
+    return map(int, re.findall(r"\d+", node.get("bounds")))
+
+
 def nodes_of(xml):
+    """The nodes with any part on show."""
     try:
-        return list(ET.fromstring(xml).iter("node"))
+        every = ET.fromstring(xml).iter("node")
     except ET.ParseError:
         return []
+    shown = []
+    for node in every:
+        left, top, right, bottom = bounds(node)
+        if left < right and top < bottom:
+            shown.append(node)
+    return shown
 
 
 def matches(value, label, prefix):
@@ -110,7 +121,7 @@ def find(nodes, label, prefix=False, lowest=False):
 
 
 def centre(node):
-    left, top, right, bottom = map(int, re.findall(r"\d+", node.get("bounds")))
+    left, top, right, bottom = bounds(node)
     return (left + right) // 2, (top + bottom) // 2
 
 
@@ -137,7 +148,7 @@ def check_app():
 def swipe(nodes, forward):
     if not nodes:
         return
-    right, bottom = map(int, re.findall(r"\d+", nodes[0].get("bounds"))[2:])
+    _, _, right, bottom = bounds(nodes[0])
     low, high = bottom * 7 // 10, bottom * 7 // 20
     start, end = (low, high) if forward else (high, low)
     x = str(right // 2)
@@ -306,6 +317,8 @@ def install(apk):
 
 
 def look_like(look):
+    # Changing the look under a running app is a different test from this one.
+    adb("shell", "am", "force-stop", APP)
     for command in PLAIN + LOOKS[look]:
         adb("shell", *command, check=True)
 
@@ -449,9 +462,9 @@ def walk_core_path(station, out):
     return 0
 
 
-def photograph_screens(station, out):
+def photograph_screens(station, out, looks):
     status = 0
-    for look in LOOKS:
+    for look in looks:
         pictures = Pictures(out / look, whole_screens=True)
         try:
             look_like(look)
@@ -488,6 +501,7 @@ def main():
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--tour", action="store_true", help="photograph the screens an empty wallet reaches, in each look")
     parser.add_argument("--keep", action="store_true", help="leave the station up until Ctrl-C")
+    parser.add_argument("--look", action="append", choices=LOOKS, help="only this one, with --tour")
     options = parser.parse_args()
     options.out.mkdir(parents=True, exist_ok=True)
     station = Station(options.station, options.out)
@@ -495,8 +509,10 @@ def main():
         only_an_emulator()
         station.start()
         install(options.apk)
-        walk = photograph_screens if options.tour else walk_core_path
-        status = walk(station, options.out)
+        if options.tour:
+            status = photograph_screens(station, options.out, options.look or list(LOOKS))
+        else:
+            status = walk_core_path(station, options.out)
         if status == 0 and options.keep:
             print(
                 f"The phone is paired with a station on this machine's port {station.port}, "

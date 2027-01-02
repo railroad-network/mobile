@@ -48,6 +48,12 @@ class Screens(unittest.TestCase):
             keys = [tab, shows] + ([row] if isinstance(row, str) else [])
             self.assertEqual([key for key in keys if key not in core_path.TEXT], [], name)
 
+    def test_what_is_scrolled_out_of_view_is_not_there_to_press(self):
+        # Android gives it a top below its bottom, and the middle of that is
+        # on whatever covers the place.
+        screen = '<hierarchy><node content-desc="No" bounds="[63,2205][1017,2033]" /></hierarchy>'
+        self.assertIsNone(core_path.find(core_path.nodes_of(screen), "No"))
+
     def test_a_dump_that_is_not_xml_holds_nothing(self):
         self.assertEqual(core_path.nodes_of("ERROR: could not get idle state."), [])
 
