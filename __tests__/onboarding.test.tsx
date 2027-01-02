@@ -36,6 +36,8 @@ interface MockOnboarding {
   createdAddress: string | null;
   createdWallet: unknown;
   recoveredWallet: unknown;
+  cameToRecover: boolean;
+  setCameToRecover: jest.Mock;
   setPassphrase: jest.Mock;
   setBiometricEnabled: jest.Mock;
   setCreatedAddress: jest.Mock;
@@ -49,6 +51,8 @@ const mockOnboarding: MockOnboarding = {
   createdAddress: null,
   createdWallet: null,
   recoveredWallet: null,
+  cameToRecover: false,
+  setCameToRecover: jest.fn(),
   setPassphrase: jest.fn((v: string) => (mockOnboarding.passphrase = v)),
   setBiometricEnabled: jest.fn((v: boolean) => (mockOnboarding.biometricEnabled = v)),
   setCreatedAddress: jest.fn((v: string) => (mockOnboarding.createdAddress = v)),

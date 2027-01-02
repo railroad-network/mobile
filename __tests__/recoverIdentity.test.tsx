@@ -697,43 +697,57 @@ describe('RecoverFromCircle', () => {
 });
 
 describe('RecoverChoice', () => {
-  test('create-instead drops any half-recovered identity and starts fresh', async () => {
-    const navigation = nav();
-    const r = await render(
-      <RecoverChoice navigation={navigation} route={{} as any} />,
-    );
-    await press(button(r, 'Create a new wallet instead'));
-
-    expect(mockSetRecoveredWallet).toHaveBeenCalledWith(null);
-    expect(navigation.navigate).toHaveBeenCalledWith('Passphrase');
-  });
-
   const choice = (navigation = nav()) =>
     render(<RecoverChoice navigation={navigation} route={{} as any} />);
-  const NOBODY = 'No, nobody else can open it';
-  const SOMEBODY = 'Yes, or I’m not sure';
+  const NOBODY = 'No, nobody can open it';
+  const SOMEBODY = 'Yes, somebody may';
+  const NOT_SURE = 'I’m not sure';
+  const NEW_WALLET = 'Create a new wallet';
   const CIRCLE = 'Rebuild your key with help';
+  const offers = (r: Renderer, name: string) =>
+    r.root.findAll(
+      n => n.props.accessibilityRole === 'button' && textOf(n).includes(name),
+    ).length > 0;
 
   test('asks about the old phone before it offers any way back', async () => {
     const r = await choice();
     expect(hasText(r, 'Could somebody else open your old phone or laptop?')).toBe(true);
-    expect(hasText(r, 'get past its lock or break into it')).toBe(true);
-    expect(hasText(r, 'unpair it now')).toBe(true);
-    expect(hasText(r, 'Sync while the app is closed')).toBe(true);
+    for (const answer of [NOBODY, SOMEBODY, NOT_SURE]) {
+      expect(offers(r, answer)).toBe(true);
+    }
     expect(hasText(r, CIRCLE)).toBe(false);
     expect(hasText(r, 'wallet export you saved earlier')).toBe(false);
   });
 
-  test('when somebody could, says what to do and offers no way back', async () => {
-    const navigation = nav();
-    const r = await choice(navigation);
-    await press(button(r, SOMEBODY));
+  test('keeps the fine print one tap away from the question', async () => {
+    const r = await choice();
+    expect(hasText(r, 'may know or guess your passphrase')).toBe(true);
+    expect(hasText(r, 'Sync while the app is closed')).toBe(false);
+
+    await press(button(r, 'What else counts as yes?'));
+
+    expect(hasText(r, 'Sync while the app is closed')).toBe(true);
+    expect(hasText(r, 'get past its lock or break into it')).toBe(true);
+  });
+
+  test.each([SOMEBODY, NOT_SURE])('"%s" says what to do and offers no way back', async answer => {
+    const r = await choice();
+    await press(button(r, answer));
 
     expect(hasText(r, 'Don’t bring this identity back')).toBe(true);
+    expect(hasText(r, 'unpair the old one now')).toBe(true);
     expect(hasText(r, 'retire your old key')).toBe(true);
     expect(hasText(r, CIRCLE)).toBe(false);
-    await press(button(r, 'Create a new wallet instead'));
-    expect(navigation.navigate).toHaveBeenCalledWith('Passphrase');
+  });
+
+  test('offers no new wallet at any step', async () => {
+    const r = await choice();
+    expect(offers(r, NEW_WALLET)).toBe(false);
+    await press(button(r, SOMEBODY));
+    expect(offers(r, NEW_WALLET)).toBe(false);
+    await press(button(r, 'Back to the question'));
+    await press(button(r, NOBODY));
+    expect(offers(r, NEW_WALLET)).toBe(false);
   });
 
   test('an answer can be taken back', async () => {
@@ -742,6 +756,12 @@ describe('RecoverChoice', () => {
     await press(button(r, 'Back to the question'));
     await press(button(r, NOBODY));
     expect(hasText(r, CIRCLE)).toBe(true);
+  });
+
+  test('a stolen phone nobody can open is still to be unpaired', async () => {
+    const r = await choice();
+    await press(button(r, NOBODY));
+    expect(hasText(r, 'ask whoever runs your station to unpair it')).toBe(true);
   });
 
   test('the circle option asks for holders in person or by voice', async () => {
