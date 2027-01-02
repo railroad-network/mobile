@@ -1,13 +1,8 @@
-/**
- * @format
- *
- * The emulator run finds its way by what the app says. A string it looks for
- * that the app no longer says must fail here, not in a weekly run.
- */
 import * as fs from 'fs';
 import * as path from 'path';
 
-import {shown} from '../ci/e2e/strings.json';
+import {computed, shown} from '../ci/e2e/strings.json';
+import {formatCommonsMagnitude} from '../src/ledger/format';
 
 const SRC = path.join(__dirname, '..', 'src');
 
@@ -25,4 +20,8 @@ const app = sources(SRC).join('\n');
 
 test.each(Object.entries(shown))('the app still says %s', (_, words) => {
   expect(app).toContain(words);
+});
+
+test('an empty balance is still said the way the run reads it', () => {
+  expect(computed.zeroBalance).toBe(`${formatCommonsMagnitude(0)} Commons`);
 });

@@ -1,6 +1,3 @@
-# The first-day path through a release build on an emulator, against a station
-# built from the pinned commit. Too slow and too young to hold up a merge, so it
-# runs weekly and by hand. Only ci.yml may run on a pull request.
 name: e2e
 
 on:

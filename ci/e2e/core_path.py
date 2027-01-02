@@ -1,15 +1,10 @@
 #!/usr/bin/env python3
-"""The first-day path through the release build, on an emulator, against a station.
-
-Elements are found by what uiautomator sees: an accessibility label, a text, or a
-testID. Every string looked for is in strings.json, which a Jest test holds to
-the app's source.
-"""
 import argparse
 import json
 import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -43,7 +38,6 @@ def nodes_of(xml):
 
 
 def find(nodes, label, prefix=False):
-    """The first node that says `label`, by content description, text, then id."""
     for attribute in ("content-desc", "text", "resource-id"):
         for node in nodes:
             value = node.get(attribute) or ""
@@ -58,7 +52,6 @@ def centre(node):
 
 
 def said_after(node, prefix):
-    """What follows `prefix` in the node's description."""
     return node.get("content-desc", "").removeprefix(prefix)
 
 
@@ -78,8 +71,7 @@ def check_app():
         raise Failed("the app froze: Android reported that it was not responding")
 
 
-def wait_for(label, prefix=False, timeout=120):
-    """The node saying `label`, scrolling down to it where it is off the screen."""
+def bring_up(label, prefix=False, timeout=120):
     deadline = time.monotonic() + timeout
     looks = 0
     while time.monotonic() < deadline:
@@ -99,7 +91,7 @@ def wait_for(label, prefix=False, timeout=120):
 
 
 def tap(label, **how):
-    adb("shell", "input", "tap", *map(str, centre(wait_for(label, **how))), check=True)
+    adb("shell", "input", "tap", *map(str, centre(bring_up(label, **how))), check=True)
 
 
 def type_into(label, text):
@@ -108,8 +100,6 @@ def type_into(label, text):
 
 
 class Station:
-    """A station of this run's own, in a directory that goes with it."""
-
     def __init__(self, binary, out):
         self.binary = binary
         self.data = pathlib.Path(tempfile.mkdtemp(prefix="e2e-station-"))
@@ -149,6 +139,8 @@ class Station:
         if self.process is not None:
             self.process.terminate()
             self.process.wait(timeout=30)
+        self.log.close()
+        shutil.rmtree(self.data, ignore_errors=True)
 
 
 def install(apk):
@@ -167,10 +159,10 @@ def create_wallet():
     type_into(TEXT["passphrase"], PASSPHRASE)
     type_into(TEXT["confirmPassphrase"], PASSPHRASE)
     tap(TEXT["continue"])
-    wait_for(TEXT["noFingerprint"])
+    bring_up(TEXT["noFingerprint"])
     tap(TEXT["continue"])
-    wait_for(TEXT["yourAddress"])
-    shown = wait_for(TEXT["addressPrefix"], prefix=True)
+    bring_up(TEXT["yourAddress"])
+    shown = bring_up(TEXT["addressPrefix"], prefix=True)
     address = said_after(shown, TEXT["addressPrefix"])
     if not re.fullmatch(r"rrn1[a-z0-9]{20,}", address):
         raise Failed(f"no address on screen: {address!r}")
@@ -184,8 +176,8 @@ def pair(station, address):
     tap(TEXT["continue"])
     type_into(TEXT["walletPassphrase"], PASSPHRASE)
     tap(TEXT["contactStation"])
-    wait_for(TEXT["checkCode"])
-    shown = wait_for(TEXT["codePrefix"], prefix=True)
+    bring_up(TEXT["checkCode"])
+    shown = bring_up(TEXT["codePrefix"], prefix=True)
     code = said_after(shown, TEXT["codePrefix"]).replace(" ", "")
     # The station refuses a code that is not the one it worked out.
     station.run("pair-mobile", address, "--code", code)
@@ -194,15 +186,14 @@ def pair(station, address):
 
 
 def see_empty_balance():
-    wait_for(TEXT["balanceHeading"])
-    wait_for(TEXT["zeroBalance"])
+    bring_up(TEXT["balanceHeading"])
+    bring_up(TEXT["zeroBalance"])
 
 
 def keep_evidence(out):
     (out / "screen.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
     (out / "screen.xml").write_text(read_screen())
     (out / "logcat.txt").write_text(adb("logcat", "-d"))
-    # The app's own record of what went wrong, where the app can still be used.
     try:
         tap(TEXT["settingsTab"], timeout=10)
         tap(TEXT["diagnostics"], timeout=20)
