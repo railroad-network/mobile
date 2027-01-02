@@ -1097,7 +1097,7 @@ describe('an unsigned reply', () => {
   });
 
   test.each([
-    [401, 'timestamp outside allowed clock skew', 'clock-skew', 'more than five minutes apart'],
+    [401, 'timestamp outside allowed clock skew', 'clock-skew', 'One of the two clocks is wrong'],
     [401, 'signer is not a paired mobile', 'not-paired', 'didn’t recognise this phone'],
     [400, 'unsupported envelope version', 'app-outdated', 'too old for this station'],
     [401, 'stale or replayed nonce', 'replayed', 'didn’t accept this request'],

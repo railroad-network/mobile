@@ -416,7 +416,7 @@ describe('Pairing screen', () => {
   });
 
   it.each([
-    [400, 'clock-skew', 'more than five minutes apart'],
+    [400, 'clock-skew', 'ask whoever runs your station'],
     [400, 'app-outdated', 'too old for this station'],
     [503, 'busy', 'busy or restarting'],
     [422, null, 'The station refused the request (code 422).'],

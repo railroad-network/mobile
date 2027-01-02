@@ -175,7 +175,7 @@ export function refusalSentence(
   const notAccepted = 'The station didn’t accept this request. Try again.';
   switch (refusal) {
     case 'clock-skew':
-      return 'This phone’s clock and the station’s are more than five minutes apart. Check the date and time on this phone, then try again.';
+      return 'One of the two clocks is wrong: this phone’s and the station’s are more than five minutes apart. Check the date and time on this phone. If they’re right, ask whoever runs your station.';
     case 'not-paired':
       return 'The station didn’t recognise this phone. If it keeps happening, ask the station’s operator whether this phone is still paired.';
     case 'app-outdated':

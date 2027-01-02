@@ -438,7 +438,7 @@ test('a send the station turns away is not sent, and keeps its bytes', async () 
     expect(await pay()).toEqual({
       ok: false,
       outcome: 'not-sent',
-      sentence: 'This phone’s clock and the station’s are more than five minutes apart. Check the date and time on this phone, then try again.',
+      sentence: 'One of the two clocks is wrong: this phone’s and the station’s are more than five minutes apart. Check the date and time on this phone. If they’re right, ask whoever runs your station.',
     });
     mockStation.turnAway = null;
     expect(await pay()).toMatchObject({ok: true, repeat: false});
@@ -455,7 +455,7 @@ test('a turned-away check does not settle the earlier try', async () => {
       ok: false,
       outcome: 'unknown',
       sentence:
-        'This phone’s clock and the station’s are more than five minutes apart. Check the date and time on this phone, then try again. This may already have gone through.',
+        'One of the two clocks is wrong: this phone’s and the station’s are more than five minutes apart. Check the date and time on this phone. If they’re right, ask whoever runs your station. This may already have gone through.',
     });
   });
 });
