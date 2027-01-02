@@ -378,6 +378,25 @@ test('replacing with another identity asks who can open its old phone first', as
   expect(phone.services()).toEqual(before);
 });
 
+test('a phone that stores nothing naming its owner is asked about too', async () => {
+  const wallet = await createWallet(PASS, undefined, {requireBiometric: true});
+  phone.boot();
+  phone.removeScreenLock();
+  await lockedOut();
+  const before = phone.services();
+  await restoreUpToSave(await exportOfAnotherIdentity());
+
+  expect(shown()).toContain(recoveryAdviceCopy.question);
+  expect(shown()).not.toContain('This is a different identity');
+  expect(phone.services()).toEqual(before);
+
+  await press(recoveryAdviceCopy.nobody);
+  await settle(5000);
+  expect(offered('Unlock')).toBe(false);
+  phone.boot();
+  expect((await loadWallet(NEW_PASS))?.address).not.toBe(wallet.address);
+});
+
 test('leaving the app while it restores ends at the lock screen', async () => {
   const member = await memberPhone({locked: true});
   phone.removeScreenLock();

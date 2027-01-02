@@ -22,7 +22,11 @@ import {getPrefs, setBackgroundSyncEnabled} from '../src/notifications/notificat
 import {loadHeldShards, saveHeldShard} from '../src/wallet/heldShards';
 import {loadProfile, saveProfile} from '../src/wallet/profile';
 import {loadRecoveryConfig, saveRecoveryConfig} from '../src/wallet/recoveryConfig';
-import {OtherIdentityError, restoreWallet} from '../src/wallet/restore';
+import {
+  OtherIdentityError,
+  restoreWallet,
+  UnnamedIdentityError,
+} from '../src/wallet/restore';
 import {createWallet, loadWallet, Wallet} from '../src/wallet/Wallet';
 import {loadVouchNicknames, saveVouchNickname} from '../src/wallet/vouchNicknames';
 
@@ -102,12 +106,15 @@ describe('the identity the phone belongs to', () => {
     expect((await getPrefs()).backgroundSyncEnabled).toBe(true);
   });
 
-  test('goes in where nothing stored says whose phone this is', async () => {
+  test('waits for the member where nothing stored says whose phone this is', async () => {
     await createWallet(PASS);
     const other = anotherWallet();
+    const before = phone.services();
 
-    await restore(other);
+    await expect(restore(other)).rejects.toThrow(UnnamedIdentityError);
+    expect(phone.services()).toEqual(before);
 
+    await restore(other, true);
     expect(await openedAddress()).toBe(other.address);
   });
 
@@ -121,7 +128,6 @@ describe('the identity the phone belongs to', () => {
   });
 
   test.each([
-    ['held pieces', SecureStoreKeys.RECOVERY_SHARDS],
     ['notification preferences', SecureStoreKeys.NOTIFICATION_PREFS],
   ])('is not blocked by %s the phone cannot read', async (_, record) => {
     const wallet = await memberPhone();
