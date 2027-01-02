@@ -401,3 +401,33 @@ test('nothing is said about what is left until the waiting payments are known', 
   await toReview(r);
   expect(hasText(r, 'Balance after')).toBe(false);
 });
+
+test('a payment that is being sent is not counted a second time as waiting', async () => {
+  mockSendProposal.mockImplementation(() => {
+    mockActivity.data = [sentAlready];
+    return new Promise(() => {});
+  });
+  const r = await renderSend();
+  await toReview(r, {amount: '15.00'});
+  await press(button(r, 'Sign & propose'));
+
+  expect(hasText(r, 'Balance after this: +9.00')).toBe(true);
+  expect(hasText(r, 'Waiting to go out')).toBe(false);
+});
+
+test('a payment being checked on is not counted a second time as waiting', async () => {
+  mockSendProposal.mockResolvedValueOnce({
+    ok: false,
+    failure: appFailure('unknown', 'locked'),
+    unanswered: {stationAddress: 'rrn1station', id: 'sent'},
+  });
+  const r = await renderSend();
+  await toReview(r, {amount: '10.00'});
+  await press(button(r, 'Sign & propose'));
+  mockActivity.data = [sentAlready];
+  mockSendProposal.mockReturnValue(new Promise(() => {}));
+  await press(button(r, 'Check again'));
+
+  expect(hasText(r, 'Balance after this: +14.00')).toBe(true);
+  expect(hasText(r, 'Waiting to go out')).toBe(false);
+});
