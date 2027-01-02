@@ -1,0 +1,481 @@
+/**
+ * @format
+ */
+import React from 'react';
+import ReactTestRenderer, {act} from 'react-test-renderer';
+import {SafeAreaProvider} from 'react-native-safe-area-context';
+import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
+
+import {referenceCanonicalBytes} from '../__mocks__/cborReference';
+import {RecordOpenError, registerRrnCryptoFfi, type RrnCryptoFfi} from '../src/crypto/ffi';
+import {bytesToHex} from '../src/crypto/hex';
+import {clearAttempts} from '../src/ledger/attempts';
+import {forgetWalletMemory} from '../src/ledger/walletMemory';
+import {
+  METHOD_NOT_FOUND,
+  StationClientError,
+  type StationEmergencies,
+} from '../src/network/StationClient';
+import {AskForEmergency} from '../src/screens/main/AskForEmergency';
+import {Emergencies} from '../src/screens/main/Emergencies';
+import {EmergencyBanners} from '../src/screens/main/EmergencyBanners';
+import {ThemeProvider} from '../src/theme';
+
+const ME = 'rrn1qme';
+const BEN = 'rrn1qbenbenbenbenbenbenben';
+const CHLOE = 'rrn1qchloechloechloechloe';
+const FLOOD = 'f1'.repeat(32);
+const FIRE = 'f2'.repeat(32);
+const ASK = 'a1'.repeat(32);
+const ENDING = 'e1'.repeat(32);
+const NOW = Math.floor(Date.now() / 1000);
+
+/** What the phone finds when it opens the record under each id. */
+const mockRecords: Record<string, any> = {};
+const declaration = (id: string, reason: string, scope: string, author = BEN) => ({
+  tag: 'EmergencyDeclaration',
+  inner: {
+    id,
+    communityId: 'rrn-phase0',
+    author,
+    reason,
+    scope,
+    durationSecs: 3 * 86400,
+    createdAt: NOW,
+  },
+});
+const ending = (id: string, declarationId: string) => ({
+  tag: 'EmergencyLapse',
+  inner: {id, declarationId, author: CHLOE},
+});
+
+const emergency = (id: string, over: object = {}) => ({
+  declaration_hash: id,
+  reason: 'the station’s words for it',
+  scope: 'the station’s scope',
+  activation_instant: NOW - 3600,
+  scheduled_expiry: NOW + 2 * 86400,
+  renewal_count: 0,
+  active: true,
+  lapsed: false,
+  signed_by: [BEN, CHLOE],
+  ...over,
+});
+const waiting = (over: object = {}) => ({
+  author: BEN,
+  admitted_at: NOW - 60,
+  signs_until: NOW + 7 * 86400,
+  signed: 1,
+  needed: 3,
+  signed_by_me: false,
+  ...over,
+});
+
+const mockStation = {
+  stationAddress: 'rrn1station',
+  stationKey: {toBytes: () => new Uint8Array(32)},
+  status: {} as StationEmergencies,
+  statusError: undefined as Error | undefined,
+  presented: [] as [string, string][],
+  loseReplies: 0,
+
+  async whoami() {
+    return {
+      community: 'rrn-phase0',
+      bootstrap_in_grace: true,
+      established_members: 0,
+      grace_threshold: 3,
+    };
+  },
+  async governanceCharter() {
+    return {
+      published: true,
+      community_id: 'rrn-phase0',
+      founders: [ME, BEN, CHLOE],
+      founding_principles: [],
+      rights_floor: [],
+      cosign_threshold: 3,
+    };
+  },
+  async pendingCharter() {
+    return {exists: false, published: false, founders: [], signed_founders: []};
+  },
+  async reputation() {
+    return {band: 'New'};
+  },
+  async governanceEmergencyStatus() {
+    if (this.statusError !== undefined) {
+      throw this.statusError;
+    }
+    return this.status;
+  },
+  async signedRecord(id: string) {
+    if (mockRecords[id] === undefined) {
+      throw new StationClientError('method-error', 'no servable record with that id', -32602);
+    }
+    return {kind: mockRecords[id].tag, body_hex: '', signer_hex: '', signature_hex: '', seq: 1};
+  },
+  async take(method: string, payload: Uint8Array) {
+    this.presented.push([method, bytesToHex(payload)]);
+    if (this.loseReplies > 0) {
+      this.loseReplies--;
+      throw Object.assign(new StationClientError('unreachable', 'Aborted'), {
+        writeAttempted: true,
+      });
+    }
+    return {signed: 1, needed: 3, active: false};
+  },
+  async submitEmergencyDeclaration(payload: Uint8Array) {
+    return this.take('declare', payload);
+  },
+  async submitEmergencyCosign(payload: Uint8Array) {
+    return this.take('cosign', payload);
+  },
+  async submitEmergencyLapse(payload: Uint8Array) {
+    return this.take('lapse', payload);
+  },
+};
+
+function mockDigest(data: Uint8Array): string {
+  let h = 7;
+  for (const byte of data) {
+    h = (h * 31 + byte) % 2147483647;
+  }
+  return h.toString(16).padStart(64, '0');
+}
+
+jest.mock('../src/network/useStation', () => ({
+  ...jest.requireActual('../src/network/useStation'),
+  useStationClient: () => mockStation,
+  useActiveStation: () => ({station: {}}),
+}));
+jest.mock('../src/wallet/WalletSession', () => ({
+  useWalletSession: () => ({
+    wallet: {
+      address: 'rrn1qme',
+      publicKey: () => ({toBytes: () => new Uint8Array(32)}),
+      sign: async () => ({toBytes: () => new Uint8Array(64)}),
+    },
+  }),
+}));
+jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
+
+type Renderer = ReactTestRenderer.ReactTestRenderer;
+type Instance = ReactTestRenderer.ReactTestInstance;
+
+const navigation = {navigate: jest.fn(), goBack: jest.fn(), replace: jest.fn()};
+let renderer: Renderer;
+let queries: QueryClient;
+
+const settle = async () => {
+  for (let i = 0; i < 3; i++) {
+    await act(async () => {
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+  }
+};
+
+async function render(screen: React.ReactElement): Promise<void> {
+  queries = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  await act(async () => {
+    renderer = ReactTestRenderer.create(
+      <QueryClientProvider client={queries}>
+        <SafeAreaProvider
+          initialMetrics={{
+            frame: {x: 0, y: 0, width: 390, height: 844},
+            insets: {top: 47, left: 0, right: 0, bottom: 34},
+          }}>
+          <ThemeProvider>{screen}</ThemeProvider>
+        </SafeAreaProvider>
+      </QueryClientProvider>,
+    );
+  });
+  await settle();
+}
+
+const list = () => render(<Emergencies navigation={navigation as any} route={{} as any} />);
+const ask = () => render(<AskForEmergency navigation={navigation as any} route={{} as any} />);
+const banners = () => render(<EmergencyBanners onOpen={() => {}} />);
+
+function textOf(node: Instance): string {
+  return node.children.map(c => (typeof c === 'string' ? c : textOf(c))).join('');
+}
+const texts = () =>
+  renderer.root.findAll(n => (n.type as unknown as string) === 'Text').map(textOf);
+const shows = (text: string) => texts().some(t => t.includes(text));
+
+const buttons = (name: string) =>
+  renderer.root.findAll(
+    n => n.props.accessibilityRole === 'button' && textOf(n) === name && n.props.onPress,
+  );
+async function press(name: string): Promise<void> {
+  await act(async () => {
+    buttons(name)[0].props.onPress();
+  });
+  await settle();
+}
+const input = (label: string) =>
+  renderer.root.find(
+    n => n.props.accessibilityLabel === label && typeof n.props.onChangeText === 'function',
+  );
+async function type(label: string, value: string): Promise<void> {
+  await act(async () => {
+    input(label).props.onChangeText(value);
+  });
+}
+
+beforeAll(() =>
+  registerRrnCryptoFfi({
+    canonicalBytes: referenceCanonicalBytes,
+    Hash: {of: (data: Uint8Array) => ({toHex: () => mockDigest(data)})},
+    signedRecordOpen: (
+      _kind: string,
+      _body: Uint8Array,
+      _signer: Uint8Array,
+      _signature: Uint8Array,
+      expected: Uint8Array,
+    ) => {
+      const record = mockRecords[bytesToHex(expected)];
+      if (record === 'forged') {
+        throw new RecordOpenError('BadSignature');
+      }
+      return record;
+    },
+  } as unknown as RrnCryptoFfi),
+);
+
+beforeEach(() => {
+  clearAttempts();
+  forgetWalletMemory();
+  jest.clearAllMocks();
+  for (const id of Object.keys(mockRecords)) {
+    delete mockRecords[id];
+  }
+  mockRecords[FLOOD] = declaration(FLOOD, 'The river is over the bridge', 'Water');
+  mockRecords[FIRE] = declaration(FIRE, 'Fire on the ridge', 'Fire');
+  mockRecords[ASK] = declaration(ASK, 'The well is fouled', 'Drinking water');
+  mockRecords[ENDING] = ending(ENDING, FLOOD);
+  Object.assign(mockStation, {
+    status: {in_force: [], waiting_declarations: [], waiting_endings: [], history: []},
+    statusError: undefined,
+    presented: [],
+    loseReplies: 0,
+  });
+});
+
+afterEach(async () => {
+  await act(async () => {
+    renderer.unmount();
+  });
+  queries.clear();
+});
+
+describe('the banner', () => {
+  test('every emergency in force is on it, in the words the phone checked', async () => {
+    mockStation.status.in_force = [emergency(FLOOD), emergency(FIRE)];
+    await banners();
+
+    expect(shows('The river is over the bridge')).toBe(true);
+    expect(shows('Fire on the ridge')).toBe(true);
+    expect(shows('Water')).toBe(true);
+    expect(shows('Ends ')).toBe(true);
+    expect(shows('The charter is frozen')).toBe(true);
+    expect(shows('Ending one leaves the other in force.')).toBe(true);
+    expect(shows('the station’s words for it')).toBe(false);
+  });
+
+  test('nothing is said when none is in force', async () => {
+    await banners();
+    expect(texts()).toEqual([]);
+  });
+});
+
+describe('what waits', () => {
+  test('says who asked and how many have signed, and never who', async () => {
+    mockStation.status.waiting_declarations = [
+      {declaration_hash: ASK, ...waiting({signed: 2})},
+    ];
+    await list();
+
+    expect(shows('The well is fouled')).toBe(true);
+    expect(shows('Asked by rrn1qben')).toBe(true);
+    expect(shows('2 of 3 have signed')).toBe(true);
+    expect(shows('Others can sign until')).toBe(true);
+    expect(shows('rrn1qchlo')).toBe(false);
+    expect(buttons('Sign this request')).toHaveLength(1);
+  });
+
+  test('says that the member has signed', async () => {
+    mockStation.status.waiting_declarations = [
+      {declaration_hash: ASK, ...waiting({signed_by_me: true})},
+    ];
+    await list();
+
+    expect(shows('You’ve signed this.')).toBe(true);
+    expect(buttons('Sign this request')).toHaveLength(0);
+  });
+
+  test('a signature is given only over a record the phone opened', async () => {
+    mockStation.status.waiting_declarations = [{declaration_hash: ASK, ...waiting()}];
+    mockRecords[ASK] = 'forged';
+    // The station still serves it; the phone does not accept it.
+    mockStation.signedRecord = async () =>
+      ({kind: 'x', body_hex: '', signer_hex: '', signature_hex: '', seq: 1});
+    await list();
+
+    expect(shows('This couldn’t be checked')).toBe(true);
+    expect(buttons('Sign this request')).toHaveLength(0);
+  });
+
+  test('signing while one is in force says it lengthens it', async () => {
+    mockStation.status.in_force = [emergency(FLOOD)];
+    mockStation.status.waiting_declarations = [{declaration_hash: ASK, ...waiting()}];
+    await list();
+
+    expect(shows('If this one takes force too, the emergency lasts longer.')).toBe(true);
+  });
+
+  test('a signature whose answer is lost is presented again, not made twice', async () => {
+    mockStation.status.waiting_declarations = [{declaration_hash: ASK, ...waiting()}];
+    mockStation.loseReplies = 1;
+    await list();
+
+    await press('Sign this request');
+    await press('Sign this request');
+
+    expect(mockStation.presented).toHaveLength(2);
+    expect(mockStation.presented[1]).toEqual(mockStation.presented[0]);
+    expect(mockStation.presented[0][0]).toBe('cosign');
+  });
+});
+
+describe('in force', () => {
+  test('names who signed, and offers to end only the first', async () => {
+    mockStation.status.in_force = [emergency(FLOOD), emergency(FIRE)];
+    await list();
+
+    expect(shows('Signed by rrn1qben')).toBe(true);
+    expect(buttons('Ask to end it')).toHaveLength(1);
+    expect(shows('It can be ended once the one above has.')).toBe(true);
+
+    await press('Ask to end it');
+    expect(mockStation.presented.map(p => p[0])).toEqual(['lapse']);
+  });
+
+  test('a request to end is signed rather than asked again', async () => {
+    mockStation.status.in_force = [emergency(FLOOD)];
+    mockStation.status.waiting_endings = [
+      {lapse_hash: ENDING, declaration_hash: FLOOD, ...waiting({author: CHLOE, needed: 4})},
+    ];
+    await list();
+
+    expect(shows('1 of 4 have signed to end it')).toBe(true);
+    expect(buttons('Ask to end it')).toHaveLength(0);
+    await press('Sign to end it');
+    expect(mockStation.presented.map(p => p[0])).toEqual(['cosign']);
+  });
+});
+
+describe('asking', () => {
+  async function fill(): Promise<void> {
+    await type('What is happening', 'The dam is leaking');
+    await type('What it is about', 'Water');
+    await press('Review');
+  }
+
+  test('shows first what already waits and what is in force', async () => {
+    mockStation.status.in_force = [emergency(FLOOD)];
+    mockStation.status.waiting_declarations = [{declaration_hash: ASK, ...waiting()}];
+    await ask();
+
+    expect(shows('The river is over the bridge')).toBe(true);
+    expect(shows('The well is fouled')).toBe(true);
+    expect(buttons('Review')).toHaveLength(0);
+
+    await press('Ask for a different one');
+    expect(buttons('Review')).toHaveLength(1);
+  });
+
+  test('says what it does and does not do, then sends one declaration', async () => {
+    await ask();
+    await fill();
+
+    expect(shows('A decision still takes at least a day.')).toBe(true);
+    expect(shows('Nothing here moves money.')).toBe(true);
+    expect(shows('A rehearsal counts as a real one.')).toBe(true);
+    expect(shows('You can’t take it back.')).toBe(true);
+    expect(mockStation.presented).toEqual([]);
+
+    await press('Sign and ask');
+
+    expect(mockStation.presented.map(p => p[0])).toEqual(['declare']);
+    expect(navigation.goBack).toHaveBeenCalled();
+  });
+
+  test('after a lost answer, pressing again presents the same declaration', async () => {
+    mockStation.loseReplies = 1;
+    await ask();
+    await fill();
+
+    await press('Sign and ask');
+    await press('Sign and ask');
+
+    expect(mockStation.presented).toHaveLength(2);
+    expect(mockStation.presented[1]).toEqual(mockStation.presented[0]);
+  });
+
+  test.each([
+    ['What is happening', 'é'.repeat(513), 'Too long. Shorten it.'],
+    ['What it is about', 'é'.repeat(101), 'Too long. Shorten it.'],
+    ['What is happening', ' ', 'Say what is happening.'],
+    ['What it is about', '\u200B', 'Say what it is about.'],
+  ])('a %s the station would not take stays on the form', async (field, value, sentence) => {
+    await ask();
+    await type('What is happening', 'The dam is leaking');
+    await type('What it is about', 'Water');
+    await type(field, value);
+    await press('Review');
+
+    expect(shows(sentence)).toBe(true);
+    expect(buttons('Sign and ask')).toHaveLength(0);
+  });
+
+  test('what was typed is there again after the app locked', async () => {
+    await ask();
+    await type('What is happening', 'The dam is leaking');
+    await act(async () => {
+      renderer.unmount();
+    });
+    queries.clear();
+
+    await ask();
+    expect(input('What is happening').props.value).toBe('The dam is leaking');
+  });
+});
+
+describe('without a station to ask', () => {
+  test('out of reach, it says where to go and promises nothing else', async () => {
+    mockStation.statusError = new StationClientError('unreachable', 'no route');
+    await ask();
+
+    expect(shows('Your phone can’t reach the station')).toBe(true);
+    expect(shows('Go where it can, on the station’s own network.')).toBe(true);
+    expect(buttons('Review')).toHaveLength(0);
+    expect(shows('wallet')).toBe(false);
+  });
+
+  test.each([
+    ['the list', list],
+    ['asking', ask],
+  ])('an older station says it has to be updated: %s', async (_name, screen) => {
+    mockStation.statusError = new StationClientError(
+      'method-error',
+      'method not available to mobiles',
+      METHOD_NOT_FOUND,
+    );
+    await screen();
+
+    expect(shows('Your station has to be updated before emergencies work here.')).toBe(true);
+    expect(buttons('Review')).toHaveLength(0);
+  });
+});
