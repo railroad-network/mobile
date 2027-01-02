@@ -347,3 +347,29 @@ test.each([
   expect(hasText(r, said)).toBe(false);
   expect(hasText(r, 'Ratified')).toBe(false);
 });
+
+test('a replacement leaves the count and rows as last read for the charter on screen', async () => {
+  const r = await renderScreen();
+  await pollReturns(r, pending({signed_founders: ['rrn1b', 'rrn1self']}));
+  await pollReturns(r, pending({body_hex: 'ef'.repeat(8), signed_founders: []}));
+
+  expect(hasText(r, '2 of 3 needed')).toBe(true);
+  expect(hasText(r, 'Your signature is in')).toBe(true);
+  expect(hasText(r, 'Your signature is needed')).toBe(false);
+});
+
+test('a signature accepted as a replacement arrives is counted on the charter on screen', async () => {
+  let finishSign!: (result: unknown) => void;
+  mockSign.mockReturnValue(new Promise(resolve => (finishSign = resolve)));
+  const r = await renderScreen();
+  await act(async () => {
+    findButton(r, 'Sign the founding charter')!.props.onPress();
+  });
+  await pollReturns(r, pending({body_hex: 'ef'.repeat(8), signed_founders: []}));
+  await act(async () => {
+    finishSign({ok: true, pending: pending()});
+  });
+
+  expect(hasText(r, 'Your signature is in')).toBe(true);
+  expect(hasText(r, '2 of 3 needed')).toBe(true);
+});
