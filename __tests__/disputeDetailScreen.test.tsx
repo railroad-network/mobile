@@ -280,7 +280,7 @@ test('filing a response types, submits, and confirms', async () => {
   await type(r, 'tracking shows delivered');
   await press(pressableByLabel(r, 'File response').onPress);
 
-  expect(mockRespondFn).toHaveBeenCalledWith(TX_ID, 'tracking shows delivered');
+  expect(mockRespondFn).toHaveBeenCalledWith(mockVerified.data, 'tracking shows delivered');
   expect(hasText(r, 'Response filed')).toBe(true);
 });
 
@@ -378,7 +378,7 @@ test('a party can appeal a jury ruling in its appeal window', async () => {
   expect(hasText(r, 'The jury has ruled')).toBe(true);
 
   await press(pressableByLabel(r, 'Appeal to the community').onPress);
-  expect(mockOpenEscalationFn).toHaveBeenCalledWith(TX_ID, 'appeal');
+  expect(mockOpenEscalationFn).toHaveBeenCalledWith(mockVerified.data, 'appeal');
   expect(hasText(r, 'Put to the community')).toBe(true);
 });
 
@@ -390,7 +390,7 @@ test('a party can escalate when the jury pool is too small to seat a panel', asy
   expect(hasText(r, 'Too few members for a jury')).toBe(true);
 
   await press(pressableByLabel(r, 'Ask the community').onPress);
-  expect(mockOpenEscalationFn).toHaveBeenCalledWith(TX_ID, 'cannot_seat');
+  expect(mockOpenEscalationFn).toHaveBeenCalledWith(mockVerified.data, 'cannot_seat');
 });
 
 test('an eligible non-party member is offered an escalation ballot', async () => {
@@ -1021,7 +1021,7 @@ test('a side asked to answer can, while a vote with no ruling behind it is open'
   await type(r, 'it was on the porch');
   await press(pressableByLabel(r, 'File response').onPress);
 
-  expect(mockRespondFn).toHaveBeenCalledWith(TX_ID, 'it was on the porch');
+  expect(mockRespondFn).toHaveBeenCalledWith(mockVerified.data, 'it was on the porch');
   expect(hasText(r, 'Response filed')).toBe(true);
 });
 
@@ -1182,4 +1182,17 @@ test('the raiser of a dispute the jury rejected may appeal on an older station',
   mockCases = {isError: true, error: new StationClientError('method-error', 'no', -32601)};
   const r = await renderDetail();
   expect(hasText(r, 'Appeal to the community')).toBe(true);
+});
+
+test.each([
+  ['a response', () => detail(), 'File response'],
+  ['an appeal', () => detail({resolution: 'awaiting_appeal', tally: ruled(2, 0)}), 'Appeal to the community'],
+  ['a community vote', () => detail({sender: SELF, receiver: OTHER, raiser: SELF, eligible_pool_size: 1}), 'Ask the community'],
+])('%s is not offered over a record the phone could not check', async (_, dispute, label) => {
+  mockDispute.data = dispute();
+  mockCases = {isError: false, data: {cards: [ruledCard('appeal')], more: 0}};
+  mockVerified = {isError: true, error: new RecordUnverifiedError('BadSignature')};
+  const r = await renderDetail();
+  expect(pressableByLabel(r, label).onPress).toBeUndefined();
+  expect(hasText(r, 'This couldn’t be checked')).toBe(true);
 });
