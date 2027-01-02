@@ -25,6 +25,9 @@ export const COULD_NOT = {
   vote: 'Couldn’t vote.',
   'sign-charter': 'Couldn’t sign the charter.',
   propose: 'Couldn’t send your proposal.',
+  'declare-emergency': 'Couldn’t ask for the emergency.',
+  'sign-emergency': 'Couldn’t sign the request.',
+  'end-emergency': 'Couldn’t ask to end it.',
   'publish-listing': 'Couldn’t publish the listing.',
   'edit-listing': 'Couldn’t save your changes.',
   'close-listing': 'Couldn’t close the listing.',
@@ -44,6 +47,11 @@ export type ReasonCode = (typeof STATION_REASONS)['reasons'][number]['reason'];
 type Params = Readonly<Record<string, unknown>>;
 
 type Sentence = string | ((params: Params, retryAt?: number) => string | undefined);
+
+function moment(params: Params, name: string): string | undefined {
+  const at = params[name];
+  return Number.isSafeInteger(at) ? deadlineLabel(at as number) : undefined;
+}
 
 function commons(params: Params, name: string): string | undefined {
   const centi = params[name];
@@ -140,6 +148,40 @@ export const STATION_SENTENCES: Record<ReasonCode, Sentence | 'general'> = {
   'marketplace.contract.already_contracted':
     'This agreement already has a contract.',
   'marketplace.contract.already_terminated': 'This contract is already ending.',
+  'governance.proposal.author_not_established':
+    'Only members who can vote here can start a proposal.',
+  'governance.proposal.already_proposed': 'This has already been proposed.',
+  'governance.proposal.too_many_open': ({open}) =>
+    Number.isSafeInteger(open)
+      ? `You already have ${open} proposals open. Wait for one to close.`
+      : undefined,
+  'governance.proposal.title_too_long': 'The title is too long. Shorten it.',
+  'governance.proposal.body_too_long': 'The text is too long. Shorten it.',
+  'governance.proposal.scope_too_long': '“Applies to” is too long. Shorten it.',
+  'governance.proposal.amendment_out_of_date':
+    'The charter has changed since this was written. Start again from the new one.',
+  'governance.proposal.charter_frozen': 'The charter can’t be changed during an emergency.',
+  'governance.proposal.no_emergency':
+    'No emergency is in force, so this can’t be decided faster. You can send it again once one is.',
+  'governance.proposal.measure_too_long': params => {
+    const at = moment(params, 'max_at');
+    return at === undefined ? undefined : `This measure lasts too long. Choose an end no later than ${at}.`;
+  },
+  'governance.proposal.measure_ends_before_vote': params => {
+    const at = moment(params, 'voting_ends_at');
+    return at === undefined
+      ? undefined
+      : `This measure would end before its vote does. Choose an end after ${at}.`;
+  },
+  'governance.proposal.author_cannot_cosign': 'Others must co-sign your proposal.',
+  'governance.emergency.already_cosigned': 'You’ve already signed this.',
+  'governance.emergency.already_activated': 'The emergency is already in force.',
+  'governance.emergency.declaration_expired':
+    'Too few people signed in 7 days. Someone can ask again.',
+  'governance.emergency.declaration_dead':
+    'This can’t take effect. Emergencies have run too long lately.',
+  'governance.emergency.too_many_waiting': ({open}) =>
+    Number.isSafeInteger(open) ? `You already have ${open} requests waiting.` : undefined,
   'governance.proposal.window_closed':
     'Co-signing on this proposal has closed.',
   'governance.proposal.cosigner_not_established':
@@ -223,6 +265,7 @@ export type AppProblem =
   | 'changed'
   | 'closed-since'
   | 'wallet-gone'
+  | 'emergency-refused'
   | 'unexpected';
 
 export const WALLET_GONE_SENTENCE =
@@ -250,6 +293,8 @@ export function appSentence(problem: AppProblem, action: Action): string {
       return 'Your earlier try went through, and has since been closed. This one was not sent. Press again to send a new one.';
     case 'wallet-gone':
       return `${WALLET_GONE_SENTENCE} It was not sent.`;
+    case 'emergency-refused':
+      return 'This can’t take effect. Emergencies have run too long lately.';
     case 'no-answer':
     case 'unexpected':
       return `${COULD_NOT[action]} Something went wrong on this phone.`;

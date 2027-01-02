@@ -39,6 +39,7 @@ let mockReputation: Query<{band: string}> = {isLoading: false, isError: false};
 jest.mock('../src/ledger', () => ({
   ...jest.requireActual('../src/ledger'),
   useCharter: () => mockCharter,
+  useEmergencies: () => ({data: undefined, error: null}),
   useProposals: () => mockProposals,
   useStatutes: () => mockStatutes,
   useIdentity: () => mockIdentity,
@@ -328,4 +329,11 @@ test('an author’s own proposal asks for them only once it can be voted on', as
 
   mockProposals.data = [proposal({author: 'rrn1self'})];
   expect(hasText(await renderHub(), 'Needs you')).toBe(true);
+});
+
+test('out of reach, the way to the emergencies is still there', async () => {
+  mockCharter.data = undefined;
+  mockCharter.isError = true;
+  const r = await renderHub();
+  expect(hasText(r, 'Emergencies')).toBe(true);
 });

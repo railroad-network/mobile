@@ -167,6 +167,15 @@ function toVerifiedRecord(record: gen.VerifiedRecord): VerifiedRecord {
         },
       };
     }
+    case gen.VerifiedRecord_Tags.EmergencyDeclaration: {
+      const d = record.inner;
+      return {
+        tag: 'EmergencyDeclaration',
+        inner: {...d, durationSecs: Number(d.durationSecs), createdAt: Number(d.createdAt)},
+      };
+    }
+    case gen.VerifiedRecord_Tags.EmergencyLapse:
+      return {tag: 'EmergencyLapse', inner: {...record.inner}};
     case gen.VerifiedRecord_Tags.EquivocationRecord: {
       const p = record.inner;
       return {

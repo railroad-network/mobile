@@ -2,7 +2,9 @@ import {
   getRrnCryptoFfi,
   RecordOpenError,
   type RecordErrorName,
+  type VerifiedDeclarationFields,
   type VerifiedDisputeStatement,
+  type VerifiedEndingFields,
   type VerifiedEquivocationFields,
   type VerifiedGovernanceFields,
   type VerifiedRecord,
@@ -25,6 +27,14 @@ export type VerifiedProposal = VerifiedTransactionFields & {
 export type VerifiedGovProposal = Omit<VerifiedGovernanceFields, 'kind'> & {
   readonly kind: StationProposalKind;
   readonly [verified]: 'governance-proposal';
+};
+
+export type VerifiedDeclaration = VerifiedDeclarationFields & {
+  readonly [verified]: 'emergency-declaration';
+};
+
+export type VerifiedEnding = VerifiedEndingFields & {
+  readonly [verified]: 'emergency-ending';
 };
 
 /**
@@ -118,6 +128,30 @@ export function openGovernanceProposal(
     throw new RecordUnverifiedError('Malformed');
   }
   return record.inner as VerifiedGovProposal;
+}
+
+export function openEmergencyDeclaration(
+  fetched: StationSignedRecord,
+  idHex: string,
+  stationKey: Uint8Array,
+): VerifiedDeclaration {
+  const record = open(fetched, idHex, stationKey);
+  if (record.tag !== 'EmergencyDeclaration') {
+    throw new RecordUnverifiedError('wrong-variant');
+  }
+  return record.inner as VerifiedDeclaration;
+}
+
+export function openEmergencyEnding(
+  fetched: StationSignedRecord,
+  idHex: string,
+  stationKey: Uint8Array,
+): VerifiedEnding {
+  const record = open(fetched, idHex, stationKey);
+  if (record.tag !== 'EmergencyLapse') {
+    throw new RecordUnverifiedError('wrong-variant');
+  }
+  return record.inner as VerifiedEnding;
 }
 
 /**

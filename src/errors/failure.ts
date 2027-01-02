@@ -21,7 +21,6 @@ export type Cause =
       reason: string | undefined;
       params: Readonly<Record<string, unknown>>;
       retryAt: number | undefined;
-      appWords?: string;
     }
   | {
       from: 'channel';

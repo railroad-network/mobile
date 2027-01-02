@@ -274,6 +274,9 @@ export class StationClient {
       | 'governance_submit_proposal'
       | 'governance_submit_cosign'
       | 'governance_submit_vote'
+      | 'governance_submit_emergency_declaration'
+      | 'governance_submit_emergency_cosign'
+      | 'governance_submit_emergency_lapse'
       | 'submit_dispute'
       | 'submit_dispute_response'
       | 'submit_verdict'
@@ -295,6 +298,8 @@ export class StationClient {
       | 'signed_termination'
       | 'signed_cosign'
       | 'signed_vote'
+      | 'signed_declaration'
+      | 'signed_lapse'
       | 'signed_dispute'
       | 'signed_response'
       | 'signed_verdict'
@@ -801,6 +806,72 @@ export class StationClient {
       canonicalPayload,
       signature,
     );
+  }
+
+  /**
+   * `governance_emergency_status` — every emergency in force, and what still
+   * wants signatures. A station from before ADR-0056 has no such method.
+   */
+  async governanceEmergencyStatus(): Promise<StationEmergencies> {
+    const result = await this.call('governance_emergency_status', {});
+    const {in_force, waiting_declarations, waiting_endings, history} = result;
+    // A reply of another shape must never read as no emergency.
+    if (
+      !Array.isArray(in_force) ||
+      !Array.isArray(waiting_declarations) ||
+      !Array.isArray(waiting_endings) ||
+      !Array.isArray(history)
+    ) {
+      throw new StationClientError(
+        'malformed',
+        'governance_emergency_status reply is missing a field',
+      );
+    }
+    return {
+      in_force,
+      waiting_declarations,
+      waiting_endings,
+      history,
+    } as StationEmergencies;
+  }
+
+  async submitEmergencyDeclaration(
+    canonicalPayload: Uint8Array,
+    signature: Uint8Array,
+  ): Promise<StationEmergencyProgress> {
+    const result = await this.readThenSubmit(
+      'governance_submit_emergency_declaration',
+      'signed_declaration',
+      canonicalPayload,
+      signature,
+    );
+    return emergencyProgress(result);
+  }
+
+  async submitEmergencyCosign(
+    canonicalPayload: Uint8Array,
+    signature: Uint8Array,
+  ): Promise<StationEmergencyProgress> {
+    const result = await this.readThenSubmit(
+      'governance_submit_emergency_cosign',
+      'signed_cosign',
+      canonicalPayload,
+      signature,
+    );
+    return emergencyProgress(result);
+  }
+
+  async submitEmergencyLapse(
+    canonicalPayload: Uint8Array,
+    signature: Uint8Array,
+  ): Promise<StationEmergencyProgress> {
+    const result = await this.readThenSubmit(
+      'governance_submit_emergency_lapse',
+      'signed_lapse',
+      canonicalPayload,
+      signature,
+    );
+    return emergencyProgress(result);
   }
 
   async signedRecord(id: string): Promise<StationSignedRecord> {
@@ -1529,6 +1600,63 @@ export interface StationProposalDetail extends StationProposalSummary {
   body: string;
   /** The co-signers' bech32m `rrn1…` addresses. */
   cosigners: string[];
+}
+
+/** How far a request got with the signature the station was just sent. */
+export interface StationEmergencyProgress {
+  signed: number;
+  needed: number;
+  active: boolean;
+}
+
+function emergencyProgress(result: Record<string, unknown>): StationEmergencyProgress {
+  const num = (v: unknown) => (typeof v === 'number' ? v : 0);
+  return {signed: num(result.signed), needed: num(result.needed), active: result.active === true};
+}
+
+/** An emergency that took force (ADR-0023). Its words are testimony. */
+export interface StationEmergency {
+  declaration_hash: string;
+  reason: string;
+  scope: string;
+  activation_instant: number;
+  /** When it ends unless it is ended sooner. */
+  scheduled_expiry: number;
+  renewal_count: number;
+  active: boolean;
+  /** Ended early by its members. */
+  lapsed: boolean;
+  /** Who signed it into force; absent when nobody is listed. */
+  signed_by?: string[];
+}
+
+/** How far a request that still wants signatures has got. Never who signed. */
+export interface StationWaiting {
+  author: string;
+  admitted_at: number;
+  signs_until: number;
+  /** Signatures so far, the author's included. */
+  signed: number;
+  needed: number;
+  signed_by_me: boolean;
+}
+
+export interface StationWaitingDeclaration extends StationWaiting {
+  declaration_hash: string;
+}
+
+export interface StationWaitingEnding extends StationWaiting {
+  /** What a member signs. */
+  lapse_hash: string;
+  declaration_hash: string;
+}
+
+export interface StationEmergencies {
+  /** In the order they took force; a request to end is taken for the first. */
+  in_force: StationEmergency[];
+  waiting_declarations: StationWaitingDeclaration[];
+  waiting_endings: StationWaitingEnding[];
+  history: StationEmergency[];
 }
 
 /** A statute in force (T1.9.8): a proposal that passed and was enacted. */

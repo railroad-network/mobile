@@ -54,6 +54,7 @@ jest.mock('../src/ledger', () => ({
   useIdentity: () => mockIdle(),
   usePendingCharter: () => mockIdle(),
   useReputation: () => mockFailed(),
+  useEmergencies: () => mockIdle(),
 }));
 jest.mock('../src/wallet/WalletSession', () => ({
   useWalletSession: () => ({wallet: {address: 'rrn1self'}}),

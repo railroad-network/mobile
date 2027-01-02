@@ -4,7 +4,6 @@
 import {describeFailure, failureDetails} from '../src/errors/describe';
 import type {Action} from '../src/errors/copy';
 import {failureFrom, revealDiagnostic} from '../src/errors/failure';
-import {explainProposalRefusal} from '../src/errors/proposalRefusals';
 import {deadlineLabel} from '../src/ledger/format';
 import {STATION_REASONS} from '../src/errors/stationReasons';
 import {StationClientError} from '../src/network/StationClient';
@@ -27,6 +26,9 @@ const REFUSED: Partial<Record<Action, string>> = {
   vote: 'Couldn’t vote. Your station refused it.',
   'sign-charter': 'Couldn’t sign the charter. Your station refused it.',
   propose: 'Couldn’t send your proposal. Your station refused it.',
+  'declare-emergency': 'Couldn’t ask for the emergency. Your station refused it.',
+  'sign-emergency': 'Couldn’t sign the request. Your station refused it.',
+  'end-emergency': 'Couldn’t ask to end it. Your station refused it.',
 };
 
 const BY_REASON: Record<string, string> = {
@@ -65,6 +67,22 @@ const BY_REASON: Record<string, string> = {
   'governance.charter.bad_signature':
     'The charter you signed doesn’t match the station’s. Open it again and sign.',
   'governance.charter.already_signed': 'You’ve already signed this charter.',
+  'governance.proposal.title_too_long': 'The title is too long. Shorten it.',
+  'governance.proposal.body_too_long': 'The text is too long. Shorten it.',
+  'governance.proposal.scope_too_long': '“Applies to” is too long. Shorten it.',
+  'governance.proposal.author_not_established':
+    'Only members who can vote here can start a proposal.',
+  'governance.proposal.already_proposed': 'This has already been proposed.',
+  'governance.proposal.charter_frozen': 'The charter can’t be changed during an emergency.',
+  'governance.proposal.author_cannot_cosign': 'Others must co-sign your proposal.',
+  'governance.proposal.amendment_out_of_date':
+    'The charter has changed since this was written. Start again from the new one.',
+  'governance.emergency.already_cosigned': 'You’ve already signed this.',
+  'governance.emergency.already_activated': 'The emergency is already in force.',
+  'governance.emergency.declaration_expired':
+    'Too few people signed in 7 days. Someone can ask again.',
+  'governance.emergency.declaration_dead':
+    'This can’t take effect. Emergencies have run too long lately.',
 };
 
 const failureOf = (code: number, message: string, reason?: string) =>
@@ -78,7 +96,7 @@ const failureOf = (code: number, message: string, reason?: string) =>
 const cases = refusals.map(c => [c.action as Action, c.refusal, c] as const);
 
 test('the list holds every refusal that was collected', () => {
-  expect(cases).toHaveLength(80);
+  expect(cases).toHaveLength(99);
 });
 
 describe('from a station that sends no reason', () => {
@@ -95,7 +113,7 @@ describe('from a station that sends a reason', () => {
   test.each(cases)('%s: %s', (action, _refusal, {code, message, reason}) => {
     const failure = failureOf(code, message, reason ?? undefined);
     expect(describeFailure(failure, action)).toBe(
-      reason === null ? REFUSED[action] : BY_REASON[reason],
+      reason === null ? REFUSED[action] : BY_REASON[reason] ?? REFUSED[action],
     );
   });
 });
@@ -224,78 +242,30 @@ describe('a member who has used up their daily allowance', () => {
   });
 });
 
-const CANNOT_CHANGE = 'Your station won’t take this change to the charter.';
-const UNREADABLE =
-  'Your station couldn’t read this proposal. Ask whoever runs it to check that the app and the station are up to date.';
-const NOT_THE_AUTHOR =
-  'Your station doesn’t see this phone’s wallet as the author. Pair this phone with it again.';
-
-const SENTENCE_FOR_REFUSAL: Record<string, string> = {
-  EmptyTitle: 'Add a title.',
-  TitleTooLong: 'The title is too long. Shorten it.',
-  EmptyBody: 'Add the text of your proposal.',
-  BodyTooLong: 'The text is too long. Shorten it.',
-  ScopeTooLong: '“Applies to” is too long. Shorten it.',
-  AuthorNotEstablished: 'Only members who can vote here can start a proposal.',
-  AlreadyProposed: 'This has already been proposed.',
-  TooManyOpenProposals: 'You already have 5 proposals open. Wait for one to close.',
-  SignerNotAuthor: NOT_THE_AUTHOR,
-  CharterFrozenByEmergency: 'The charter can’t be changed during an emergency.',
-  AmendmentDoesNotChain:
-    'The charter has changed since this was written. Start again from the new one.',
-  AmendmentChangesFounders: CANNOT_CHANGE,
-  AmendmentChangesCommunity: CANNOT_CHANGE,
-  CharterTooLarge: 'The new charter is too long. Shorten it.',
-  NonDirectVotingMechanism: CANNOT_CHANGE,
-  InvalidReplacementCharter: CANNOT_CHANGE,
-  EmergencyMeasureTooLong: 'This measure lasts too long. Choose an earlier end.',
-  'read-only station': READ_ONLY,
-};
-
-const proposalSays = (message: string, code = -32602) =>
-  describeFailure(explainProposalRefusal(failureOf(code, message)), 'propose');
-
-describe('a refused proposal from a station that sends no reason', () => {
-  test.each(refusals.filter(c => c.action === 'propose'))('$refusal', c => {
-    expect(proposalSays(c.message, c.code)).toBe(SENTENCE_FOR_REFUSAL[c.refusal]);
-  });
-
-  // Words that are not one refusal's own: the station's request handling, and a
-  // storage error passed on.
-  test.each([
-    [
-      'storage: log payload signature failed verification',
-      'Your station couldn’t check this phone’s signature. Try again.',
-    ],
-    ['no Charter has been published', 'The charter isn’t finished yet.'],
-    ['proposal author is not the authenticated mobile', NOT_THE_AUTHOR],
-    ['malformed signed proposal', UNREADABLE],
-    ['signed_proposal is not hex', UNREADABLE],
-    ['missing string field: signed_proposal', UNREADABLE],
-    ['params not valid JSON: expected value at line 1 column 1', UNREADABLE],
-    [
-      'the signed proposal is 131073 bytes; the limit is 131072',
-      'The proposal is too large. Shorten the text.',
-    ],
-  ])('%s', (message, sentence) => {
-    expect(proposalSays(message)).toBe(sentence);
-  });
-
-  test('words it has never heard get the general sentence, with details', () => {
-    const failure = explainProposalRefusal(failureOf(-32602, 'something else'));
-    expect(describeFailure(failure, 'propose')).toBe(REFUSED.propose);
-    expect(failureDetails(failure)?.text).toBe('something else');
-  });
-
-  test('a sentence of the app’s leaves no details to show', () => {
-    const failure = explainProposalRefusal(failureOf(-32602, 'proposal body is empty'));
-    expect(failureDetails(failure)).toBeUndefined();
-  });
-
-  test('a reason, once the station sends one, is what counts', () => {
-    const failure = explainProposalRefusal(
-      failureOf(-32602, 'proposal body is empty', 'station.write_allowance_exhausted'),
-    );
-    expect(describeFailure(failure, 'propose')).toContain('Try again later');
-  });
+test.each([
+  [
+    'governance.proposal.too_many_open',
+    {open: 5, max: 5},
+    'You already have 5 proposals open. Wait for one to close.',
+  ],
+  ['governance.emergency.too_many_waiting', {open: 2, max: 2}, 'You already have 2 requests waiting.'],
+  [
+    'governance.proposal.measure_too_long',
+    {max_at: 1_800_000_000},
+    `This measure lasts too long. Choose an end no later than ${deadlineLabel(1_800_000_000)}.`,
+  ],
+  [
+    'governance.proposal.measure_ends_before_vote',
+    {voting_ends_at: 1_800_000_000},
+    `This measure would end before its vote does. Choose an end after ${deadlineLabel(1_800_000_000)}.`,
+  ],
+])('%s is said with its numbers', (reason, params, sentence) => {
+  const failure = failureFrom(
+    Object.assign(new StationClientError('method-error', 'words', -32602), {
+      writeAttempted: true,
+      reason,
+      params,
+    }),
+  );
+  expect(describeFailure(failure, 'propose')).toBe(sentence);
 });
