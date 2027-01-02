@@ -373,3 +373,15 @@ test('a signature accepted as a replacement arrives is counted on the charter on
   expect(hasText(r, 'Your signature is in')).toBe(true);
   expect(hasText(r, '2 of 3 needed')).toBe(true);
 });
+
+test('the signature that completes the charter is not followed by waiting for others', async () => {
+  mockPending.data = pending({signed_founders: ['rrn1b', 'rrn1c']});
+  mockSign.mockResolvedValue({ok: true, pending: pending()});
+  const r = await renderScreen();
+  await act(async () => {
+    findButton(r, 'Sign the founding charter')!.props.onPress();
+  });
+
+  expect(hasText(r, 'Charter ratified')).toBe(true);
+  expect(hasText(r, 'Waiting for the other founders')).toBe(false);
+});
