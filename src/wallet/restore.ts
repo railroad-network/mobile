@@ -33,14 +33,23 @@ export class OtherIdentityError extends Error {
   }
 }
 
+/** Nothing stored beside the wallet says whose it is. */
+export class UnnamedIdentityError extends Error {
+  constructor() {
+    super('nothing on this phone says whose wallet this is');
+    this.name = 'UnnamedIdentityError';
+  }
+}
+
 /**
  * Stores `wallet` as this phone's wallet, sealed under `passphrase`.
  *
  * Unless `replaceOtherIdentity` is set, rejects with {@link OtherIdentityError}
  * and changes nothing when the phone can tell it belongs to someone else: the
  * recovery setup or the background copy names another identity, or pieces are
- * held and none is sealed to this one. With none of those stored it cannot tell,
- * and the restore goes ahead. A record it cannot read counts as not stored.
+ * held and none is sealed to this one. With none of those stored and no piece
+ * sealed to this one it cannot tell, and rejects with
+ * {@link UnnamedIdentityError}. A record it cannot read counts as not stored.
  * Held pieces are asked only where no other record names this identity, since
  * an earlier replacement leaves pieces sealed to the one before.
  *
@@ -60,14 +69,18 @@ export async function restoreWallet(
   const setupIsAnothers = setup !== null && setup.originalAddress !== wallet.address;
   const copyIsThisIdentity = copy?.address === wallet.address;
   const copyIsAnothers = copy !== null && !copyIsThisIdentity;
+  const namedThisIdentity =
+    setup?.originalAddress === wallet.address || copyIsThisIdentity;
   const key = wallet.publicKey().toBytes();
-  const piecesAreAnothers =
-    setup?.originalAddress !== wallet.address &&
-    !copyIsThisIdentity &&
-    held.length > 0 &&
-    !held.some(piece => shardIsForKey(piece.holderAddress, key));
-  if (!options.replaceOtherIdentity && (setupIsAnothers || copyIsAnothers || piecesAreAnothers)) {
-    throw new OtherIdentityError();
+  const sealedToThisIdentity = held.some(piece => shardIsForKey(piece.holderAddress, key));
+  const piecesAreAnothers = !namedThisIdentity && held.length > 0 && !sealedToThisIdentity;
+  if (!options.replaceOtherIdentity) {
+    if (setupIsAnothers || copyIsAnothers || piecesAreAnothers) {
+      throw new OtherIdentityError();
+    }
+    if (!namedThisIdentity && !sealedToThisIdentity) {
+      throw new UnnamedIdentityError();
+    }
   }
 
   await persistWallet(wallet, passphrase, store, {
@@ -79,8 +92,6 @@ export async function restoreWallet(
   if (setupIsAnothers) {
     await clearRecoveryConfig(store).catch(nothing);
   }
-  const namedThisIdentity =
-    setup?.originalAddress === wallet.address || copyIsThisIdentity;
   if (!namedThisIdentity || setupIsAnothers || copyIsAnothers) {
     await clearCursors(store).catch(nothing);
     await retractAllCases(getNotifier(), store).catch(nothing);

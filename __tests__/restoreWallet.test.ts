@@ -143,6 +143,22 @@ describe('the identity the phone belongs to', () => {
     expect(await openedAddress()).toBe(wallet.address);
   });
 
+  test('is asked about where the held pieces that would name it cannot be read', async () => {
+    const wallet = await memberPhone();
+    phone.screenLock = false;
+    await expect(
+      getSecureStore().save(SecureStoreKeys.RECOVERY_SHARDS, new Uint8Array([1]), {
+        requireBiometric: true,
+      }),
+    ).rejects.toThrow();
+    phone.boot();
+
+    await expect(restore(wallet)).rejects.toThrow(UnnamedIdentityError);
+
+    await restore(wallet, true);
+    expect(await openedAddress()).toBe(wallet.address);
+  });
+
   test.each([
     ['recovery setup', (wallet: Wallet) => setupFor(wallet.address)],
     ['background copy', (wallet: Wallet) => provisionBackgroundCredential(wallet)],

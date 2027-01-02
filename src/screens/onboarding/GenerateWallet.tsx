@@ -36,7 +36,11 @@ import {
   WalletExistsError,
   type Wallet,
 } from '../../wallet/Wallet';
-import {OtherIdentityError, restoreWallet} from '../../wallet/restore';
+import {
+  OtherIdentityError,
+  restoreWallet,
+  UnnamedIdentityError,
+} from '../../wallet/restore';
 import {useWalletSession} from '../../wallet/WalletSession';
 import type {OnboardingScreenProps} from '../../navigation/types';
 import {useOnboarding} from './OnboardingContext';
@@ -87,12 +91,14 @@ function delay(ms: number): Promise<void> {
 /**
  * Why this screen stopped. `no-passphrase` and `exists` are not retryable here:
  * the first starts the flow over, the second opens the wallet already stored.
- * `other-identity` goes on only if the member says to replace the wallet anyway.
+ * `other-identity` goes on only if the member says to replace the wallet anyway,
+ * and it and `unnamed-identity` only once nobody else can open the other phone.
  */
 type Stop =
   | {kind: 'no-passphrase'}
   | {kind: 'exists'}
   | {kind: 'other-identity'; restoring: string}
+  | {kind: 'unnamed-identity'}
   | {kind: 'error'; action: 'create-wallet' | 'restore-wallet' | 'open-wallet'; failure: Failure}
   | {kind: 'no-wallet'};
 
@@ -237,6 +243,10 @@ export function GenerateWallet({
           setError({kind: 'other-identity', restoring: recoveredWallet.address});
           return;
         }
+        if (e instanceof UnnamedIdentityError) {
+          setError({kind: 'unnamed-identity'});
+          return;
+        }
         setError({
           kind: 'error',
           action: restoring ? 'restore-wallet' : 'create-wallet',
@@ -285,10 +295,15 @@ export function GenerateWallet({
     await refresh();
   }
 
-  if (error?.kind === 'other-identity' && otherDevice !== undefined) {
+  if (
+    error?.kind === 'unnamed-identity' ||
+    (error?.kind === 'other-identity' && otherDevice !== undefined)
+  ) {
     return (
       <OnboardingScaffold
-        onBack={() => setOtherDevice(undefined)}
+        onBack={
+          error.kind === 'other-identity' ? () => setOtherDevice(undefined) : returnToLockScreen
+        }
         footer={
           otherDevice === 'somebody' ? (
             <Button variant="primary" size="lg" fullWidth onPress={returnToLockScreen}>
@@ -296,14 +311,14 @@ export function GenerateWallet({
             </Button>
           ) : undefined
         }>
-        {otherDevice === 'asking' ? (
+        {otherDevice === 'somebody' ? (
+          <OtherDeviceAdvice onBack={() => setOtherDevice('asking')} />
+        ) : (
           <OtherDeviceQuestion
             onAnswer={answer =>
               answer === 'nobody' ? replaceAnyway() : setOtherDevice('somebody')
             }
           />
-        ) : (
-          <OtherDeviceAdvice onBack={() => setOtherDevice('asking')} />
         )}
       </OnboardingScaffold>
     );

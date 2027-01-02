@@ -322,7 +322,7 @@ const DECISIONS: readonly {decision: EquivocationDecision; label: string; hint: 
   {
     decision: 'overturn',
     label: 'Overturn',
-    hint: 'The evidence doesn’t hold (for example a fork from a restored wallet); lift the penalty.',
+    hint: 'The evidence doesn’t hold; lift the penalty.',
   },
 ];
 
