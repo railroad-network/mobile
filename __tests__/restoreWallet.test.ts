@@ -211,6 +211,13 @@ describe('another identity', () => {
   });
 });
 
+test('a piece left from before does not say the phone is still that identity’s', async () => {
+  const before = await memberPhone();
+  await restore(anotherWallet(), true);
+
+  await expect(restore(before)).rejects.toThrow(UnnamedIdentityError);
+});
+
 describe('the event bookmark', () => {
   test.each([
     ['recovery setup', (wallet: Wallet) => setupFor(wallet.address)],
