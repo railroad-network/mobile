@@ -108,21 +108,18 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   // An edited payment is not the one in doubt.
   const earlierInDoubt = unanswered && !sameAsFailed;
 
-  // The payment being checked on may already be listed; it is counted once.
-  const waitingOut = waitingAmounts(
+  const otherWaitingOut = waitingAmounts(
     activity?.filter(tx => tx.id !== checking?.id) ?? [],
     Math.floor(Date.now() / 1000),
   ).outCenti;
   const live = {
-    waitingOut,
-    insufficient: balance !== undefined && amountCenti > balance.centi - waitingOut,
+    waitingOut: otherWaitingOut,
+    insufficient: balance !== undefined && amountCenti > balance.centi - otherWaitingOut,
     availableAfter:
       balance === undefined || activity === undefined
         ? undefined
-        : balance.centi - waitingOut - amountCenti,
+        : balance.centi - otherWaitingOut - amountCenti,
   };
-  // While a payment is with the station it can appear in the list as waiting,
-  // so the figures stay as they were when it was pressed.
   const [atPress, setAtPress] = useState(live);
   const figures = busy ? atPress : live;
 
