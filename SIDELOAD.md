@@ -1,7 +1,9 @@
 # Sideloading the Railroad Network Android app
 
-There is no app store distribution. **No release has been published yet.** Once
-one is, members install a signed APK from this repository's
+There is no app store distribution. **No version has been published yet.**
+Signed test builds were made in August and October 2026. They were not
+published, and they cannot pair with a current station. Once a version is
+published, members install its signed APK from this repository's
 [releases page](https://github.com/railroad-network/mobile/releases). GitHub
 builds that APK from a commit on `main`, without the signing key. The owner then
 signs it on a separate computer and publishes it.

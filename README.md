@@ -4,14 +4,15 @@
 
 > **Status:** the full Phase 1 client is in place (wallet, pairing, payments,
 > vouching, standing, marketplace, governance, disputes) plus member key
-> recovery. **No release has been published**, so there is no signed APK to
-> install yet. The app is **online-only for signing**: the Phase 2 offline
-> features (outbox, headroom certificates, paper export) exist in the Rust core
-> and in the command-line wallet, not yet as screens here. The second internal
-> AI-assisted security review (October 2026) found one High-severity issue,
-> fixed on 2026-10-12; some of its other findings are only partly fixed (see
-> [Audit status](#audit-status)). An independent professional audit is still
-> pending. **Do not use with real value.**
+> recovery. **No version has been published**, so there is no APK to download.
+> Signed test builds were made in August and October 2026, and none of them can
+> pair with a current station. The app is **online-only for signing**: the
+> Phase 2 offline features (outbox, headroom certificates, paper export) exist
+> in the Rust core and in the command-line wallet, not yet as screens here. The
+> second internal AI-assisted security review (October 2026) found one
+> High-severity issue, fixed on 2026-10-12; some of its other findings are only
+> partly fixed (see [Audit status](#audit-status)). An independent professional
+> audit is still pending. **Do not use with real value.**
 
 **Railroad Network** is a platform for self-organizing communities: a
 mutual-credit economy denominated in a single unit (the "Common"),
@@ -75,7 +76,7 @@ end to end on a physical Android device against a real station:
   member's device; the station never sees the key.
 - **Pilot readiness.** A crash-safe error boundary with a Diagnostics screen
   members can copy from, and a build and signing path for an arm64 APK to
-  sideload (no release published yet).
+  sideload (no version published yet).
 
 ## What the app does not do yet
 
@@ -94,7 +95,7 @@ end to end on a physical Android device against a real station:
 
 ## Installing (sideload)
 
-There is no app-store distribution, and no release has been published yet. Once
+There is no app-store distribution, and no version has been published yet. Once
 one is, pilot users install the signed APK directly.
 [`SIDELOAD.md`](SIDELOAD.md) covers installing, updating and checking
 the APK, including the battery-optimization exemption some phones need for

@@ -6,7 +6,7 @@
 client is feature-complete for a single-community pilot and has had an internal
 AI-assisted security review (see
 [Audit status](README.md#audit-status)), but no independent professional
-audit. No release has been published. A signed APK, once there is one, is for
+audit. No version has been published. A signed APK, once published, is for
 pilots with play stakes, and nothing here should be used to hold, transfer, or
 represent anything of real value.
 
