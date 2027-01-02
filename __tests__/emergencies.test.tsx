@@ -3,6 +3,7 @@
  */
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
+import {ScrollView} from 'react-native';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 
@@ -19,6 +20,7 @@ import {
 } from '../src/network/StationClient';
 import {AskForEmergency} from '../src/screens/main/AskForEmergency';
 import {Emergencies} from '../src/screens/main/Emergencies';
+import {Button} from '../src/components';
 import {EmergencyBanners} from '../src/screens/main/EmergencyBanners';
 import {ThemeProvider} from '../src/theme';
 
@@ -419,6 +421,99 @@ describe('in force', () => {
     expect(buttons('Ask to end it')).toHaveLength(0);
     await press('Sign to end it');
     expect(mockStation.presented.map(p => p[0])).toEqual(['cosign']);
+  });
+});
+
+describe('that nobody is called', () => {
+  const NO_HELP = 'This does not call for help.';
+  const GO = 'If someone is in danger, call or go to people now.';
+  const NO_RING = 'No phone rings.';
+  const isReadBefore = (first: string, then: string) => {
+    const all = texts().join('\n');
+    return all.includes(first) && all.indexOf(first) < all.indexOf(then);
+  };
+  const strong = (name: string) =>
+    renderer.root.findAll(n => n.type === Button && n.props.children === name)[0].props.variant ===
+    'primary';
+
+  test('is said first on the form, and again before signing', async () => {
+    await ask();
+    for (const line of [NO_HELP, GO, NO_RING]) {
+      expect(isReadBefore(line, 'What is happening')).toBe(true);
+    }
+
+    await type('What is happening', 'The dam is leaking');
+    await type('What it is about', 'Water');
+    await press('Review');
+    expect(isReadBefore(NO_HELP, 'The dam is leaking')).toBe(true);
+  });
+
+  /** The scroll view: a new one starts at its top. */
+  const scroller = () => renderer.root.findByType(ScrollView).instance;
+
+  test('each step of asking opens at the sentence', async () => {
+    mockStation.status.waiting_declarations = [{declaration_hash: ASK, ...waiting()}];
+    await ask();
+    const first = scroller();
+    await press('Ask for a different one');
+    const form = scroller();
+    expect(form).not.toBe(first);
+
+    await type('What is happening', 'The dam is leaking');
+    await type('What it is about', 'Water');
+    await press('Review');
+    expect(scroller()).not.toBe(form);
+  });
+
+  test('a request just sent is shown from the top', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype as any, 'scrollTo');
+    await list();
+    scrollTo.mockClear();
+
+    await mockStation.submitEmergencyDeclaration(new Uint8Array([1]));
+    await act(async () => {
+      await queries.refetchQueries();
+    });
+    await settle();
+
+    expect(shows('The dam is leaking')).toBe(true);
+    expect(scrollTo).toHaveBeenCalledWith({y: 0, animated: false});
+    scrollTo.mockRestore();
+  });
+
+  test('is said before what already waits', async () => {
+    mockStation.status.waiting_declarations = [{declaration_hash: ASK, ...waiting()}];
+    await ask();
+    expect(isReadBefore(NO_HELP, 'Look at these first')).toBe(true);
+  });
+
+  test('is said first where a request waits, with who sees it', async () => {
+    mockStation.status.waiting_declarations = [
+      {declaration_hash: ASK, ...waiting({author: ME, signed_by_me: true})},
+    ];
+    await list();
+
+    for (const line of [NO_HELP, GO, NO_RING]) {
+      expect(isReadBefore(line, 'The well is fouled')).toBe(true);
+    }
+  });
+
+  test('is not said where nothing waits', async () => {
+    await list();
+    expect(shows(NO_HELP)).toBe(false);
+  });
+
+  test('signing is the strong button while a request waits', async () => {
+    mockStation.status.waiting_declarations = [{declaration_hash: ASK, ...waiting()}];
+    await list();
+
+    expect(strong('Sign this request')).toBe(true);
+    expect(strong('Ask for an emergency')).toBe(false);
+  });
+
+  test('asking is the strong button while none waits', async () => {
+    await list();
+    expect(strong('Ask for an emergency')).toBe(true);
   });
 });
 

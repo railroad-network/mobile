@@ -255,7 +255,8 @@ it only on this test station, and end it in 8.7.
 8.1. On **A**: **Community → Charter & proposals → Emergencies → Ask for an
 emergency**. Fill **What is happening** and **What it is about**, choose
 **1 day**, and tap **Review**.
-**See:** that a decision still takes at least a day, that nothing here moves
+**See:** on every step, first, that this does not call for help and that no
+phone rings; that a decision still takes at least a day, that nothing here moves
 money, that a rehearsal counts as a real one, that it takes force once at least
 two thirds of the voters have signed, and that it cannot be taken back.
 

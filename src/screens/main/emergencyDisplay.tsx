@@ -67,6 +67,20 @@ export function DeclarationWords({id}: {id: string}) {
   );
 }
 
+export function NotACallForHelp() {
+  const theme = useTheme();
+  return (
+    <Banner variant="warning" title="This does not call for help.">
+      <Text variant="body" color={theme.colors.text}>
+        If someone is in danger, call or go to people now.
+      </Text>
+      <Text variant="body" color={theme.colors.text}>
+        No phone rings. Members see a request only if they open the app and go to Emergencies.
+      </Text>
+    </Banner>
+  );
+}
+
 /** Why the emergencies could not be read, in the member's words. */
 export function EmergencyReadProblem({error}: {error: Error}) {
   const theme = useTheme();
