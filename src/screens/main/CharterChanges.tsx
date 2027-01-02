@@ -18,26 +18,35 @@ const length = (secs: number) => {
   return `${secs} seconds`;
 };
 
-/** Each Charter field a change can name: what it is, and how a number reads. */
+/**
+ * Each Charter field a change can name: what it is, and how a number reads.
+ * They are listed in this order, what members could lose first.
+ */
 const FIELDS: Record<string, [string, (n: number) => string]> = {
-  community_id: ['The community’s name', String],
-  founding_principles: ['Founding principles', String],
   rights_floor: ['Rights every member has', String],
-  voting_mechanism: ['How votes are counted', String],
   statute_quorum_pct: ['Voters who must take part for a rule to pass', percent],
-  statute_approval_pct: ['Yes votes a rule needs', percent],
-  deliberation_window_days: ['How long a rule is open', days],
-  implementation_delay_days: ['Wait before a passed rule or charter change starts', days],
-  emergency_threshold_pct: ['Yes votes an emergency measure needs', percent],
-  emergency_window_secs: ['How long an emergency measure is open', length],
-  emergency_declaration_pct: ['Voters who must sign to declare an emergency', percent],
-  emergency_quorum_pct: ['Voters who must take part in an emergency measure', percent],
-  max_consecutive_renewals: ['Times an emergency can be renewed', String],
   charter_quorum_pct: ['Voters who must take part to change the charter', percent],
+  statute_approval_pct: ['Yes votes a rule needs', percent],
   charter_approval_pct: ['Yes votes needed to change the charter', percent],
+  emergency_declaration_pct: ['Voters who must sign to declare an emergency', percent],
+  emergency_threshold_pct: ['Yes votes an emergency measure needs', percent],
+  emergency_quorum_pct: ['Voters who must take part in an emergency measure', percent],
+  emergency_window_secs: ['How long an emergency measure is open', length],
+  max_consecutive_renewals: ['Times an emergency can be renewed', String],
+  implementation_delay_days: ['Wait before a passed rule or charter change starts', days],
   charter_deliberation_window_days: ['How long a charter change is open', days],
+  deliberation_window_days: ['How long a rule is open', days],
+  founding_principles: ['Founding principles', String],
+  voting_mechanism: ['How votes are counted', String],
+  community_id: ['The community’s name', String],
   founders: ['Founders', String],
 };
+const ORDER = Object.keys(FIELDS);
+
+const FIXED = 'Fixed when the charter was founded, so this has no effect.';
+
+const inert = ({effect}: CharterChange) =>
+  effect.tag === 'NoEffect' || effect.tag === 'FixedAtFounding';
 
 /** `a` without one of each entry of `b`. */
 function without(a: string[], b: string[]): string[] {
@@ -72,6 +81,8 @@ function inSameOrder(a: string[], b: string[]): number {
   return row[b.length];
 }
 
+const ANOTHER_ORDER = 'The entries that stay are also in another order.';
+
 /** What differs between two lists, in entries, repeats and order. */
 function listLines(from: string[], to: string[]): Line[] {
   const removed = without(from, to);
@@ -87,7 +98,7 @@ function listLines(from: string[], to: string[]): Line[] {
       clause,
     })),
     ...(inSameOrder(from, to) < stay
-      ? [{say: 'The entries that stay are also in another order.'}]
+      ? [{say: ANOTHER_ORDER}]
       : []),
   ];
 }
@@ -99,16 +110,15 @@ function linesOf({field, from, to, effect}: CharterChange): Line[] {
   if (effect.tag === 'Reordered') {
     return [{say: `${label}: the same entries, in another order.`}];
   }
-  const fixed = 'Fixed when the charter was founded, so this has no effect.';
   if (from.tag === 'Entries' && to.tag === 'Entries') {
     return [
-      {say: effect.tag === 'FixedAtFounding' ? `${label}. ${fixed}` : label},
+      {say: effect.tag === 'FixedAtFounding' ? `${label}. ${FIXED}` : label},
       ...listLines(from.value, to.value),
     ];
   }
   if (from.tag === 'Words' && to.tag === 'Words') {
     return [
-      {say: effect.tag === 'FixedAtFounding' ? `${label}. ${fixed}` : label},
+      {say: effect.tag === 'FixedAtFounding' ? `${label}. ${FIXED}` : label},
       {say: 'From:', clause: from.value},
       {say: 'To:', clause: to.value},
     ];
@@ -130,7 +140,7 @@ function linesOf({field, from, to, effect}: CharterChange): Line[] {
     case 'NoEffect':
       return [{say: `${label}: ${written}. No effect: it stays ${number(effect.inForce)}.`}];
     case 'FixedAtFounding':
-      return [{say: `${label}: ${written}. ${fixed}`}];
+      return [{say: `${label}: ${written}. ${FIXED}`}];
   }
 }
 
@@ -149,13 +159,16 @@ function countOf(change: CharterChange): string {
     removed > 0 && `${removed} removed`,
     added > 0 && `${added} added`,
     repeats > 0 && `${repeats} repeated more or less often`,
+    said(ANOTHER_ORDER) > 0 && 'the rest reordered',
   ].filter(Boolean);
-  return `${FIELDS[change.field]?.[0] ?? change.field}: ${parts.join(', ') || 'changed'}.`;
+  const count = `${FIELDS[change.field]?.[0] ?? change.field}: ${parts.join(', ') || 'changed'}.`;
+  return change.effect.tag === 'FixedAtFounding' ? `${count} ${FIXED}` : count;
 }
 
 /**
- * Every change is named first, in lines no clause can lengthen, so that none can
- * be pushed out of sight. The clauses follow.
+ * Every change is named first, in lines no clause can lengthen, and those with
+ * an effect before those without, so that none can be pushed out of sight. The
+ * clauses follow.
  */
 export function CharterChanges({changes}: {changes: CharterChange[]}) {
   const theme = useTheme();
@@ -164,20 +177,26 @@ export function CharterChanges({changes}: {changes: CharterChange[]}) {
       {text}
     </Text>
   );
-  const name = (text: string, key: string | number) => (
-    <Text key={key} variant="bodyLarge" color={theme.colors.text} style={styles.named}>
-      {text}
-    </Text>
+  const ordered = [...changes].sort(
+    (a, b) =>
+      Number(inert(a)) - Number(inert(b)) || ORDER.indexOf(a.field) - ORDER.indexOf(b.field),
   );
   return (
     <View style={{gap: theme.spacing.sm}}>
-      {changes
-        .filter(change => !hasClauses(change))
-        .flatMap(change =>
-          linesOf(change).map((line, i) => name(line.say, `${change.field}${i}`)),
-        )}
-      {changes.filter(hasClauses).map(change => name(countOf(change), change.field))}
-      {changes.filter(hasClauses).map(change => (
+      {ordered.flatMap(change =>
+        (hasClauses(change) ? [countOf(change)] : linesOf(change).map(line => line.say)).map(
+          (text, i) => (
+            <Text
+              key={`${change.field}${i}`}
+              variant={inert(change) ? 'body' : 'bodyLarge'}
+              color={inert(change) ? theme.colors.textSecondary : theme.colors.text}
+              style={inert(change) ? undefined : styles.named}>
+              {text}
+            </Text>
+          ),
+        ),
+      )}
+      {ordered.filter(hasClauses).map(change => (
         <View key={`${change.field} clauses`}>
           {linesOf(change).map(({say: words, clause}, i) => (
             <View key={i}>
@@ -191,9 +210,7 @@ export function CharterChanges({changes}: {changes: CharterChange[]}) {
                   <Text
                     variant="body"
                     color={theme.colors.textSecondary}
-                    accessibilityLabel={`The author’s text: ${isolateMemberClause(
-                      clause,
-                    )} End of the author’s text.`}>
+                    accessibilityLabel={`The author’s text: ${isolateMemberClause(clause)}`}>
                     {isolateMemberClause(clause)}
                   </Text>
                 </View>

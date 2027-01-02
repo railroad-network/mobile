@@ -63,6 +63,7 @@ import {
 import {FailureNotice} from '../../components/FailureNotice';
 import {failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
+import {cleanMemberText} from '../../text/memberText';
 import {useTheme, type Theme} from '../../theme';
 import type {StationProposalDetail} from '../../network/StationClient';
 import type {MainStackScreenProps} from '../../navigation/types';
@@ -106,7 +107,7 @@ export function GovProposalDetail({
 
   return (
     <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
-      {amends ? (
+      {amends && data !== undefined ? (
         <View style={styles.back}>
           <BackLink onPress={() => navigation.goBack()} />
         </View>
@@ -122,7 +123,8 @@ export function GovProposalDetail({
         </Card>
       )}
 
-      {isError && !isLoading && (
+      {/* Nothing goes above what an amendment changes, once it is on screen. */}
+      {isError && !isLoading && !(amends && data !== undefined) && (
         <Card style={{gap: theme.spacing.xs}}>
           <Text variant="label" color={theme.colors.text}>
             Couldn’t load this proposal
@@ -253,12 +255,22 @@ function ProposalBody({
                 In the author’s words:
               </Text>
             )}
-            <Text
-              variant={amends ? 'bodyLarge' : 'headingMedium'}
-              color={theme.colors.text}
-              style={amends ? styles.theirTitle : undefined}>
-              {v.title}
-            </Text>
+            {amends ? (
+              // One line, set apart, and unlike any line of the app's.
+              <View
+                style={[
+                  styles.theirTitle,
+                  {borderLeftColor: theme.colors.borderStrong, paddingLeft: theme.spacing.sm},
+                ]}>
+                <Text variant="bodyLarge" color={theme.colors.textSecondary}>
+                  {cleanMemberText(v.title)}
+                </Text>
+              </View>
+            ) : (
+              <Text variant="headingMedium" color={theme.colors.text}>
+                {v.title}
+              </Text>
+            )}
             <Text variant="caption" color={theme.colors.textMuted}>
               Proposed by {shortAddress(v.author)} · {relativeTime(proposal.created_at)}
               {v.scope !== undefined ? ` · scope: ${v.scope}` : ''}
@@ -595,7 +607,7 @@ function choiceLabel(choice: VoteChoice): string {
 const styles = StyleSheet.create({
   back: {alignItems: 'flex-start'},
   amendment: {borderWidth: 3},
-  theirTitle: {fontWeight: '600'},
+  theirTitle: {borderLeftWidth: 3},
   badges: {flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center'},
   metaRow: {
     flexDirection: 'row',
