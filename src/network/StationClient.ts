@@ -39,6 +39,7 @@ import {bytesToUtf8, utf8ToBytes} from '../crypto/utf8';
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {isResolveError, resolveEndpoint, type StationEndpoint} from './resolveEndpoint';
 import {nextNonce} from './stationNonce';
+import {clockRefusal, keepStationTime, type ClockRefusal} from './stationTime';
 import {
   MAX_CHANNEL_REPLY_BYTES,
   postToStation,
@@ -81,6 +82,9 @@ export const INVALID_PARAMS = -32602;
 export const INTERNAL_ERROR = -32603;
 export const READ_REPLICA = -32010;
 export const OVER_ALLOWANCE = -32012;
+/** A refusal for the time, wherever the reply reaches the phone: never a verdict
+ * on a record. */
+const CLOCK_SKEW = -32013;
 
 /** Why a channel request did not return a result. */
 export type StationErrorKind =
@@ -113,6 +117,8 @@ export class StationClientError extends Error {
   reason?: string;
   params?: Readonly<Record<string, unknown>>;
   writeAttempted = false;
+  /** Both clocks, on a refusal for the time whose sealed reply checked out. */
+  clock?: ClockRefusal;
 
   constructor(
     readonly kind: StationErrorKind,
@@ -1097,6 +1103,7 @@ export class StationClient {
     const sent: SentRequest = {
       nonce,
       requestHash: hashHex(concat(REQUEST_HASH_TAG, payload)),
+      timestamp,
     };
     const signature = (await this.wallet.sign(payload)).toBytes();
     const frame = frameWithSig(payload, signature);
@@ -1121,6 +1128,7 @@ export class StationClient {
     const replyBytes = await this.post(
       endpoint.baseUrl,
       sealed,
+      sent,
       opts.path ?? RPC_PATH,
       opts.timeoutMs ?? REQUEST_TIMEOUT_MS,
       opts.signal,
@@ -1146,6 +1154,16 @@ export class StationClient {
       endpoint.port,
       this.store,
     ).catch(() => {});
+
+    // Whoever carries a reply chooses where it is read, so this refusal can
+    // arrive as an ordinary one. Its time is the one in question.
+    if (reply.error?.code === CLOCK_SKEW) {
+      throw await this.timeRefused(401, reply.station_time, sent);
+    }
+    if (Number.isSafeInteger(reply.station_time)) {
+      // Best-effort, as the host hint is.
+      await keepStationTime(this.stationAddress, reply.station_time!, this.store).catch(() => {});
+    }
 
     if (reply.error != null) {
       throw methodError(reply.error);
@@ -1185,6 +1203,7 @@ export class StationClient {
   private async post(
     baseUrl: string,
     sealed: Uint8Array,
+    sent: SentRequest,
     path: string,
     timeoutMs: number,
     signal?: AbortSignal,
@@ -1204,6 +1223,14 @@ export class StationClient {
     switch (reply.kind) {
       case 'refused': {
         const {status, refusal} = reply;
+        if (refusal === 'clock-skew') {
+          // Nothing unverified is read from it: the plain refusal stands alone.
+          const theirs =
+            reply.sealed === undefined
+              ? undefined
+              : await this.openReply(reply.sealed, sent).catch(() => undefined);
+          throw await this.timeRefused(status, theirs?.station_time, sent);
+        }
         let kind: StationErrorKind = 'rejected';
         if (status === 401) {
           kind = 'unauthenticated';
@@ -1219,6 +1246,26 @@ export class StationClient {
       case 'redirected':
         throw new StationClientError('unreachable', UNREACHABLE_SENTENCE);
     }
+  }
+
+  /** A request refused for its time, with both clocks where the station signed its own. */
+  private async timeRefused(
+    status: number,
+    stationTime: number | undefined,
+    sent: SentRequest,
+  ): Promise<StationClientError> {
+    const clock = Number.isSafeInteger(stationTime)
+      ? await clockRefusal(this.stationAddress, sent.timestamp, stationTime!, this.store)
+      : undefined;
+    const failure = new StationClientError(
+      status === 401 ? 'unauthenticated' : 'rejected',
+      refusalSentence(status, 'clock-skew', clock),
+      undefined,
+      'clock-skew',
+      status,
+    );
+    failure.clock = clock;
+    return failure;
   }
 
   private async openReply(sealedReply: Uint8Array, sent: SentRequest): Promise<ResponseEnvelope> {
@@ -2283,6 +2330,7 @@ export interface StationEvent {
 interface SentRequest {
   nonce: number;
   requestHash: string;
+  timestamp: number;
 }
 
 const REQUEST_MISMATCH = 'station reply does not answer this request';
@@ -2295,6 +2343,8 @@ interface ResponseEnvelope {
   recipient?: string;
   /** Lowercase hex of the request hash the reply answers. */
   request_hash?: string;
+  /** The station's clock when it signed the reply. */
+  station_time?: number;
   result?: string | null;
   error?: {code: number; message: string; reason?: unknown; params?: unknown} | null;
 }

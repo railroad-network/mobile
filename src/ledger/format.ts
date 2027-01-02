@@ -175,6 +175,19 @@ export function dayLabel(unixSeconds: number, now: number = Date.now()): string 
   return d.getFullYear() === new Date(now).getFullYear() ? base : `${base}, ${d.getFullYear()}`;
 }
 
+/**
+ * A day and time, `"Mon 4 Jan, 12:18"`, on the phone's own calendar. The year is
+ * named only when it is not `now`'s.
+ */
+export function dayAndTime(unixSeconds: number, now: number = Date.now()): string {
+  const d = new Date(unixSeconds * 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const year = d.getFullYear() === new Date(now).getFullYear() ? '' : ` ${d.getFullYear()}`;
+  return `${WEEKDAYS[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()]}${year}, ${pad(
+    d.getHours(),
+  )}:${pad(d.getMinutes())}`;
+}
+
 export function deadlineLabel(unixSeconds: number): string {
   const d = new Date(unixSeconds * 1000);
   const pad = (n: number) => String(n).padStart(2, '0');

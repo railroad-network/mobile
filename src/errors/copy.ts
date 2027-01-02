@@ -1,4 +1,5 @@
-import {deadlineLabel, formatCommons} from '../ledger/format';
+import {dayAndTime, deadlineLabel, formatCommons} from '../ledger/format';
+import type {ClockRefusal} from '../network/stationTime';
 import type {StationRefusal} from '../network/stationHttp';
 import type {RecordUnverifiedReason} from '../wallet/verifiedRecord';
 import type {Outcome} from './failure';
@@ -218,13 +219,33 @@ export const UNREACHABLE_SENTENCE =
 export const TOO_LARGE_SENTENCE =
   'The station’s reply was too large for this phone to accept.';
 
+/** Both clocks, and which one to put right. */
+function clockSentence({phoneTime, stationTime, wrong}: ClockRefusal): string {
+  // Years are said against the station's own, since the phone's may be anything.
+  const at = (time: number) => dayAndTime(time, stationTime * 1000);
+  const phone = at(phoneTime);
+  const station = at(stationTime);
+  switch (wrong) {
+    case 'phone':
+      return `This phone’s clock is slow. It says ${phone} and your station says ${station}. Set the date and time on this phone.`;
+    case 'station':
+      return `Your station’s clock looks wrong. It says ${station} and this phone says ${phone}. Ask whoever runs your station.`;
+    case undefined:
+      return `This phone says ${phone} and your station says ${station}. Check the date and time on this phone. If they’re right, ask whoever runs your station.`;
+  }
+}
+
 export function refusalSentence(
   status: number,
   refusal: StationRefusal | null,
+  clock?: ClockRefusal,
 ): string {
   const notAccepted = 'The station didn’t accept this request. Try again.';
   switch (refusal) {
     case 'clock-skew':
+      if (clock !== undefined) {
+        return clockSentence(clock);
+      }
       return 'One of the two clocks is wrong: this phone’s and the station’s are more than five minutes apart. Check the date and time on this phone. If they’re right, ask whoever runs your station.';
     case 'not-paired':
       return 'The station didn’t recognise this phone. If it keeps happening, ask the station’s operator whether this phone is still paired.';

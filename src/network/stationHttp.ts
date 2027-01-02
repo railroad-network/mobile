@@ -7,6 +7,7 @@
  * (`StationHttpClient.kt`), which covers what JavaScript cannot: not following
  * redirects, and stopping a reply that unzips without end.
  */
+import {hexToBytes} from '../crypto/hex';
 import {bytesToUtf8} from '../crypto/utf8';
 
 export type StationRefusal =
@@ -28,6 +29,12 @@ const STATION_REFUSAL_BODIES: ReadonlyMap<string, StationRefusal> = new Map([
   ['no pairing in progress for this address; start again', 'no-session'],
 ]);
 const MAX_REFUSAL_BYTES = 64;
+/**
+ * The header beside a refusal for the time, holding a reply sealed to this
+ * member (ADR-0008 Clarification 2027-01-01). Android's guard passes it through.
+ */
+export const SEALED_REPLY_HEADER = 'x-rrn-sealed-reply';
+const SEALED_HEX = /^(?:[0-9a-f]{2}){1,4096}$/;
 
 export const MAX_CHANNEL_REPLY_BYTES = 8 * 1024 * 1024;
 export const MAX_PAIR_REPLY_BYTES = 4096;
@@ -42,6 +49,8 @@ export type StationHttpReply =
       kind: 'refused';
       status: number;
       refusal: StationRefusal | null;
+      /** Still sealed, and unchecked. */
+      sealed?: Uint8Array;
     };
 
 export interface StationPost {
@@ -98,11 +107,14 @@ async function exchange(
       return {ok: false, kind: 'redirected'};
     }
     if (!res.ok) {
+      const refusal = await refusalOf(res);
+      const header = refusal === 'clock-skew' ? res.headers.get(SEALED_REPLY_HEADER) : null;
       return {
         ok: false,
         kind: 'refused',
         status: res.status,
-        refusal: await refusalOf(res),
+        refusal,
+        sealed: header !== null && SEALED_HEX.test(header) ? hexToBytes(header) : undefined,
       };
     }
     const body = await readCapped(res, request.maxReplyBytes);
