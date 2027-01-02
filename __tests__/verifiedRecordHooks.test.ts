@@ -238,6 +238,20 @@ describe('a record that could not be fetched', () => {
     close();
   });
 
+  test('stays reported while it is asked for again', async () => {
+    mockClient.signedRecord.mockRejectedValue(new StationClientError('unreachable', 'no route'));
+    const {seen, wait, close} = await watchRecord();
+    await wait(10_000);
+    const dropped: number[] = [];
+    for (let second = 0; second < 30; second++) {
+      await wait(1_000);
+      if (!seen.record.isError) dropped.push(second);
+    }
+    expect(mockClient.signedRecord.mock.calls.length).toBeGreaterThan(8);
+    expect(dropped).toEqual([]);
+    close();
+  });
+
   test('once checked is kept, and not read again when the ledger is invalidated', async () => {
     mockClient.signedRecord.mockResolvedValue(ENVELOPE);
     const {seen, client, wait, close} = await watchRecord();

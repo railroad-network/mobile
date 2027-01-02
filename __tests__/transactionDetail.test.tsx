@@ -239,6 +239,14 @@ test('what the signed payment says replaces what the row says about it', async (
   expect(hasText(r, 'Tier 2')).toBe(false);
 });
 
+test('a certificate-backed payment keeps the deadline the station lists', async () => {
+  mockActivity.data = [tx({expiresAt: 1_800_000_000})];
+  mockVerified = {data: signed({certId: 'ce'.repeat(32), expiresAt: 1_000_000_000}), isError: false, error: null};
+  const r = await renderDetail();
+  expect(hasText(r, '2027')).toBe(true);
+  expect(hasText(r, '2001')).toBe(false);
+});
+
 test('"View on station log" shows a placeholder', async () => {
   const r = await renderDetail();
   await press(button(r, 'View on station log'));
