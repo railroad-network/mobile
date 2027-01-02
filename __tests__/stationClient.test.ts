@@ -1341,7 +1341,9 @@ describe('a request refused for its time (ADR-0008 Clarification 2027-01-01)', (
       })) as unknown as typeof fetch;
     const err = await refusal(store, NOW, moved);
 
-    expect(err.kind).toBe('unverified');
+    // Not a refusal the station made, so a write is not called unsent.
+    expect(err.kind).toBe('request-mismatch');
+    expect(err.refusal).toBeUndefined();
     expect(err.clock).toBeUndefined();
   });
 

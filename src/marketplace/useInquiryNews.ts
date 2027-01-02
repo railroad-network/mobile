@@ -26,7 +26,7 @@ export function useUnreadInquiries(listed: StationMyInquiryRow[] | undefined): S
     // thread screen has already marked.
     queryFn: async (): Promise<string[]> => {
       const {marks, gone} = await readInquiryNews(
-        (await client!.myInquiries()).inquiries,
+        async () => (await client!.myInquiries()).inquiries,
         station!,
         wallet!.address,
         getSecureStore(),

@@ -1160,9 +1160,9 @@ export class StationClient {
     if (reply.error?.code === CLOCK_SKEW) {
       throw await this.timeRefused(401, reply.station_time, sent);
     }
-    if (Number.isSafeInteger(reply.station_time)) {
+    if (isStationTime(reply.station_time)) {
       // Best-effort, as the host hint is.
-      await keepStationTime(this.stationAddress, reply.station_time!, this.store).catch(() => {});
+      await keepStationTime(this.stationAddress, reply.station_time, this.store).catch(() => {});
     }
 
     if (reply.error != null) {
@@ -1229,6 +1229,11 @@ export class StationClient {
             reply.sealed === undefined
               ? undefined
               : await this.openReply(reply.sealed, sent).catch(() => undefined);
+          // A genuine reply of another kind, put where a refusal goes, says the
+          // request was answered. What became of it is then not known.
+          if (theirs !== undefined && theirs.error?.code !== CLOCK_SKEW) {
+            throw new StationClientError('request-mismatch', REQUEST_MISMATCH);
+          }
           throw await this.timeRefused(status, theirs?.station_time, sent);
         }
         let kind: StationErrorKind = 'rejected';
@@ -1254,8 +1259,8 @@ export class StationClient {
     stationTime: number | undefined,
     sent: SentRequest,
   ): Promise<StationClientError> {
-    const clock = Number.isSafeInteger(stationTime)
-      ? await clockRefusal(this.stationAddress, sent.timestamp, stationTime!, this.store)
+    const clock = isStationTime(stationTime)
+      ? await clockRefusal(this.stationAddress, sent.timestamp, stationTime, this.store)
       : undefined;
     const failure = new StationClientError(
       status === 401 ? 'unauthenticated' : 'rejected',
@@ -2350,6 +2355,11 @@ interface ResponseEnvelope {
 }
 
 const REASON_SLUG = /^[a-z0-9_.]{1,80}$/;
+
+/** Whether a signed time is one a calendar holds. */
+function isStationTime(time: unknown): time is number {
+  return Number.isSafeInteger(time) && Math.abs(time as number) <= 8.64e12;
+}
 
 function methodError(error: NonNullable<ResponseEnvelope['error']>): StationClientError {
   const failure = new StationClientError('method-error', error.message, error.code);

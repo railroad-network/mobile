@@ -482,9 +482,11 @@ test('a payment being checked on is not counted a second time as waiting', async
   const r = await renderSend();
   await toReview(r, {amount: '10.00'});
   await press(button(r, 'Sign & propose'));
-  // The station has it, and counts it.
+  // The station has it, and counts it. The screen draws again with that.
   mockActivity.data = [sentAlready];
   mockBalance.data = figures(1000);
+  await press(r.root.find(n => n.props.accessibilityLabel === 'Back' && typeof n.props.onPress === 'function'));
+  await press(button(r, 'Review payment'));
   mockSendProposal.mockReturnValue(new Promise(() => {}));
   await press(button(r, 'Check again'));
 

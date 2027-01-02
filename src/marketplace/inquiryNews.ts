@@ -1,6 +1,7 @@
 /**
  * What is new in the member's conversations, from the station's list: when each
- * was last written to, and by whom.
+ * was last written to, and by whom. The time is the one the writer's own phone
+ * put on the message, so a later message can carry an earlier one.
  */
 import {SecureStoreKeys} from '../crypto/constants';
 import type {SecureStore} from '../crypto/SecureStore';
@@ -71,23 +72,26 @@ export interface InquiryNews {
 }
 
 export async function readInquiryNews(
-  listed: StationMyInquiryRow[],
+  list: () => Promise<StationMyInquiryRow[]>,
   station: string,
   self: string,
   store: SecureStore,
 ): Promise<InquiryNews> {
-  const rows = listed.filter(row => row.state === 'open');
+  // Read first: a mark that changes while the list is on its way is the thread
+  // screen's, which has seen what the list holds or more.
+  const before = await updateInquiryMarks(station, store, () => {});
+  const rows = (await list()).filter(row => row.state === 'open');
   const open = new Set(rows.map(row => row.inquiry_id));
   let gone: string[] = [];
   const marks = await updateInquiryMarks(station, store, current => {
+    const untouched = (id: string) => current[id]?.lastActivityAt === before[id]?.lastActivityAt;
     for (const {inquiry_id: id, last_sender: sender, last_activity_at: at} of rows) {
-      // A mark as new as the row stays, seen or not: the thread screen can have
-      // read past what this list holds.
-      if (sender !== undefined && !(current[id]?.lastActivityAt >= at)) {
+      if (sender !== undefined && current[id]?.lastActivityAt !== at && untouched(id)) {
         current[id] = {lastActivityAt: at, otherSideWroteLast: sender !== self, seen: false};
       }
     }
-    gone = Object.keys(current).filter(id => !open.has(id));
+    // Only what was marked before the list was read can be missing from it.
+    gone = Object.keys(current).filter(id => !open.has(id) && untouched(id));
     gone.forEach(id => delete current[id]);
   });
   return {openRows: rows, marks, gone};

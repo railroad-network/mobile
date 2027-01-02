@@ -221,10 +221,9 @@ export const TOO_LARGE_SENTENCE =
 
 /** Both clocks, and which one to put right. */
 function clockSentence({phoneTime, stationTime, wrong}: ClockRefusal): string {
-  // Years are said against the station's own, since the phone's may be anything.
-  const at = (time: number) => dayAndTime(time, stationTime * 1000);
-  const phone = at(phoneTime);
-  const station = at(stationTime);
+  // Each clock names its year when the other is in a different one.
+  const phone = dayAndTime(phoneTime, stationTime * 1000);
+  const station = dayAndTime(stationTime, phoneTime * 1000);
   switch (wrong) {
     case 'phone':
       return `This phone’s clock is slow. It says ${phone} and your station says ${station}. Set the date and time on this phone.`;

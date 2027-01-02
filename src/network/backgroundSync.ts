@@ -183,9 +183,9 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
           left <= 0
             ? undefined
             : await capped(
-                async signal =>
+                signal =>
                   readInquiryNews(
-                    (await client.myInquiries({signal})).inquiries,
+                    async () => (await client.myInquiries({signal})).inquiries,
                     station.address,
                     wallet.address,
                     store,

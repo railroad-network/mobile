@@ -122,14 +122,12 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   const earlierInDoubt = unanswered && !sameAsFailed;
 
   // The station counts a payment it holds, so one being checked on is left out.
+  // Until the list shows it, whether the station's figure holds it is not known.
   const committed = balance?.committedCenti;
-  const counted =
-    checking !== undefined &&
-    activity?.some(
-      tx => tx.id === checking.id && tx.state !== 'settled' && tx.state !== 'cancelled',
-    ) === true;
+  const checked = activity?.find(tx => tx.id === checking?.id);
+  const counted = checked !== undefined && checked.state !== 'settled' && checked.state !== 'cancelled';
   const listedWaitingOut =
-    committed === undefined || (checking !== undefined && activity === undefined)
+    committed === undefined || (checking !== undefined && checked === undefined)
       ? undefined
       : Math.max(0, committed - (counted ? amountCenti : 0));
   // A payment in the station's hands can show up as committed, so what else is
