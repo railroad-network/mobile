@@ -20,7 +20,7 @@ const length = (secs: number) => {
 
 /**
  * Each Charter field a change can name: what it is, and how a number reads.
- * They are listed in this order, what members could lose first.
+ * Changes of the same rank are listed in this order.
  */
 const FIELDS: Record<string, [string, (n: number) => string]> = {
   rights_floor: ['Rights every member has', String],
@@ -59,6 +59,32 @@ function without(a: string[], b: string[]): string[] {
     left.splice(at, 1);
     return false;
   });
+}
+
+/** For these a higher number takes from members. For the others a lower one does. */
+const LOSS_IS_MORE = new Set(['max_consecutive_renewals']);
+
+/**
+ * Where a change is listed: what takes something from members first, then the
+ * rest, then a new order, then what has no effect.
+ */
+function rank(change: CharterChange): number {
+  const {field, from, to, effect} = change;
+  if (inert(change)) {
+    return 3;
+  }
+  if (effect.tag === 'Reordered') {
+    return 2;
+  }
+  if (from.tag === 'Entries' && to.tag === 'Entries') {
+    return without(from.value, to.value).length > 0 ? 0 : 1;
+  }
+  if (from.tag === 'Count' && to.tag === 'Count') {
+    const [was, becomes] =
+      effect.tag === 'InForce' ? [effect.from, effect.to] : [from.value, to.value];
+    return (LOSS_IS_MORE.has(field) ? becomes > was : becomes < was) ? 0 : 1;
+  }
+  return 1;
 }
 
 /** One thing said: the app's words, and the member's text they are about. */
@@ -159,16 +185,17 @@ function countOf(change: CharterChange): string {
     removed > 0 && `${removed} removed`,
     added > 0 && `${added} added`,
     repeats > 0 && `${repeats} repeated more or less often`,
-    said(ANOTHER_ORDER) > 0 && 'the rest reordered',
   ].filter(Boolean);
+  if (said(ANOTHER_ORDER) > 0) {
+    parts.push(parts.length > 0 ? 'the rest reordered' : 'reordered');
+  }
   const count = `${FIELDS[change.field]?.[0] ?? change.field}: ${parts.join(', ') || 'changed'}.`;
   return change.effect.tag === 'FixedAtFounding' ? `${count} ${FIXED}` : count;
 }
 
 /**
- * Every change is named first, in lines no clause can lengthen, and those with
- * an effect before those without, so that none can be pushed out of sight. The
- * clauses follow.
+ * Every change is named first, in lines no clause can lengthen, so that no clause
+ * can push one out of sight. The clauses follow.
  */
 export function CharterChanges({changes}: {changes: CharterChange[]}) {
   const theme = useTheme();
@@ -178,8 +205,7 @@ export function CharterChanges({changes}: {changes: CharterChange[]}) {
     </Text>
   );
   const ordered = [...changes].sort(
-    (a, b) =>
-      Number(inert(a)) - Number(inert(b)) || ORDER.indexOf(a.field) - ORDER.indexOf(b.field),
+    (a, b) => rank(a) - rank(b) || ORDER.indexOf(a.field) - ORDER.indexOf(b.field),
   );
   return (
     <View style={{gap: theme.spacing.sm}}>

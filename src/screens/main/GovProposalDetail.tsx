@@ -123,7 +123,7 @@ export function GovProposalDetail({
         </Card>
       )}
 
-      {/* Nothing goes above what an amendment changes, once it is on screen. */}
+      {/* Nothing goes above what an amendment changes; its tally says this. */}
       {isError && !isLoading && !(amends && data !== undefined) && (
         <Card style={{gap: theme.spacing.xs}}>
           <Text variant="label" color={theme.colors.text}>
@@ -146,6 +146,7 @@ export function GovProposalDetail({
           eligible={eligible}
           inGrace={identity.data?.bootstrap?.inGrace === true}
           graceThreshold={identity.data?.bootstrap?.threshold}
+          unrefreshed={isError}
           onActed={() => refetch()}
         />
       )}
@@ -163,6 +164,7 @@ function ProposalBody({
   eligible,
   inGrace,
   graceThreshold,
+  unrefreshed,
   onActed,
 }: {
   theme: Theme;
@@ -175,6 +177,8 @@ function ProposalBody({
   eligible: boolean;
   inGrace: boolean;
   graceThreshold: number | undefined;
+  /** The station could not be asked for the proposal again. */
+  unrefreshed: boolean;
   onActed: () => void;
 }) {
   const cosign = useCosignProposal();
@@ -310,6 +314,11 @@ function ProposalBody({
         <Text variant="label" color={theme.colors.text}>
           {proposal.phase === 'concluded' ? 'Result' : 'Where the vote stands'}
         </Text>
+        {amends && unrefreshed && (
+          <Text variant="body" color={theme.colors.warning}>
+            Your station couldn’t be asked again, so the figures here may be out of date.
+          </Text>
+        )}
         {neverVoted ? (
           <Text variant="body" color={theme.colors.textSecondary}>
             Not enough co-signers. It never went to a vote.
