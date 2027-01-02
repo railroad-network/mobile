@@ -16,6 +16,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
 import {Vouch} from '../src/screens/main/Vouch';
+import {clearDrafts} from '../src/ledger/drafts';
 import {shortAddress} from '../src/ledger';
 import {asWriteError} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
@@ -132,6 +133,7 @@ async function toReview(
 }
 
 beforeEach(() => {
+  clearDrafts();
   jest.clearAllMocks();
   mockIsValid.mockReturnValue(true);
   mockIdentity.data = {address: 'rrn1qme'};
@@ -369,4 +371,17 @@ test('the first step speaks of no stake', async () => {
   const r = await renderVouch();
   expect(hasText(r, 'give your word that they’re real')).toBe(true);
   expect(hasText(r, 'stake')).toBe(false);
+});
+
+test('a statement being written is there when the screen is opened again', async () => {
+  const first = await renderVouch();
+  await type(field(first, 'Vouch for'), 'rrn1neighbour');
+  await press(button(first, 'Continue'));
+  await type(field(first, 'Your statement'), 'Known for years');
+  act(() => first.unmount());
+
+  const again = await renderVouch();
+  expect(field(again, 'Vouch for').props.value).toBe('rrn1neighbour');
+  await press(button(again, 'Continue'));
+  expect(field(again, 'Your statement').props.value).toBe('Known for years');
 });

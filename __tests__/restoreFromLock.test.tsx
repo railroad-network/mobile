@@ -507,6 +507,42 @@ describe('what the replaced wallet had not heard back about', () => {
     };
   }
 
+  const KEPT = 'What you were typing is kept until you unlock.';
+  const held = (label: string) => control(label, 'onChangeText').props.value;
+
+  async function startPayment() {
+    await openSendTab();
+    await type('Pay to', NEIGHBOUR);
+    await press('Continue');
+    await type('Amount', '5');
+    await type('What’s this for?', 'Seed');
+  }
+
+  test('a half-written payment is there after the app locks and is unlocked', async () => {
+    await member();
+    await startPayment();
+
+    await leaveAndReturn();
+    await settle();
+    expect(shown()).toContain(KEPT);
+    await unlock();
+    await openSendTab();
+
+    expect(held('Pay to')).toBe(NEIGHBOUR);
+    await press('Continue');
+    expect(held('What’s this for?')).toBe('Seed');
+  });
+
+  test('another identity finds nothing of what the first was typing', async () => {
+    await member();
+    await startPayment();
+
+    await lockAndRestore(await exportOfAnotherIdentity(), true);
+    await openSendTab();
+
+    expect(held('Pay to')).toBe('');
+  });
+
   test('the same identity presents the same payment again', async () => {
     const owner = await member();
     mockStation.loseReplies = 1;

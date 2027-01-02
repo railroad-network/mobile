@@ -17,6 +17,7 @@ import {SafeAreaProvider} from 'react-native-safe-area-context';
 
 import {ThemeProvider} from '../src/theme';
 import {Send} from '../src/screens/main/Send';
+import {clearDrafts} from '../src/ledger/drafts';
 import {asWriteError} from '../src/ledger/useLedger';
 import {StationClientError} from '../src/network/StationClient';
 import {appFailure, NO_DIAGNOSTIC} from '../src/errors/failure';
@@ -151,6 +152,7 @@ async function toReview(r: Renderer, {address = 'rrn1receiver', amount = '3.50'}
 }
 
 beforeEach(() => {
+  clearDrafts();
   jest.clearAllMocks();
   mockNicknames.saved = {};
   mockIsValid.mockReturnValue(true);
@@ -455,4 +457,36 @@ test('no figure is drawn from a list that had not arrived when a payment was pre
   await press(button(r, 'Sign & propose'));
 
   expect(hasText(r, 'Balance after')).toBe(false);
+});
+
+test('a half-written payment is there when the screen is opened again', async () => {
+  const first = await renderSend();
+  await type(field(first, 'Pay to'), 'rrn1receiver');
+  await press(button(first, 'Continue'));
+  await type(field(first, 'Amount'), '3.50');
+  await type(field(first, 'What’s this for?'), 'Grain');
+  act(() => first.unmount());
+
+  const again = await renderSend();
+  expect(field(again, 'Pay to').props.value).toBe('rrn1receiver');
+  await press(button(again, 'Continue'));
+  expect(field(again, 'Amount').props.value).toBe('3.50');
+  expect(field(again, 'What’s this for?').props.value).toBe('Grain');
+});
+
+test('a payment handed to the station is not kept, and comes back if it did not go', async () => {
+  let answer!: (result: unknown) => void;
+  mockSendProposal.mockReturnValue(new Promise(resolve => (answer = resolve)));
+  const first = await renderSend();
+  await toReview(first);
+  await press(button(first, 'Sign & propose'));
+  act(() => first.unmount());
+
+  const during = await renderSend();
+  expect(field(during, 'Pay to').props.value).toBe('');
+  act(() => during.unmount());
+
+  await act(async () => answer({ok: false, failure: appFailure('not-sent', 'locked')}));
+  const after = await renderSend();
+  expect(field(after, 'Pay to').props.value).toBe('rrn1receiver');
 });
