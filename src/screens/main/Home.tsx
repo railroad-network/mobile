@@ -330,8 +330,8 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
                 </View>
               }>
               Set up social recovery so trusted people can help you back into your
-              account if you lose this phone. Without it, a lost phone can’t be
-              recovered.
+              account if you lose this phone. Without it, you would need a wallet
+              export you saved.
             </Banner>
           </View>
         )}
@@ -357,9 +357,12 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
                 </Text>
               )}
             </View>
-            <Text variant="caption" color={hero.fgMuted} style={styles.balSub}>
-              What you hold in the Common. The ledger always nets to zero.
-            </Text>
+            {balance.data && balance.data.centi < 0 && (
+              <Text variant="caption" color={hero.fgMuted} style={styles.balSub}>
+                Minus means you have paid out more than you have been paid. It goes up again when
+                someone pays you.
+              </Text>
+            )}
             {waiting.outCenti > 0 && (
               <Text variant="body" color={hero.fg}>
                 Waiting to go out: {formatCommons(waiting.outCenti)}

@@ -21,3 +21,6 @@ export const recoveryAdviceCopy = {
     'Keep this wallet on one device at a time. To pay while you’re offline, keep it on a laptop instead. Whoever runs your station can help you move it there.',
   ].join('\n\n'),
 };
+
+export const forgottenPassphrase =
+  'Nobody can look up a forgotten passphrase. To get your identity back you would need your recovery circle, or a wallet export whose passphrase you remember.';

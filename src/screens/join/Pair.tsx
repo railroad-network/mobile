@@ -270,13 +270,9 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
       <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
         <ScreenHeader title="Check the code" />
         <Text variant="body" color={theme.colors.textSecondary}>
-          On the station, the operator runs{' '}
-          <Text variant="mono" color={theme.colors.text}>
-            station pair-mobile
-          </Text>
-          . Show the operator this code and your phone’s address. They find your
-          address in the station’s list and type the code; the station checks it
-          against its own.
+          Show this code and your phone’s address to whoever runs the station.
+          They check that the station has the same code. Wait until they say it
+          does.
         </Text>
         <Card style={styles.codeCard}>
           <Text

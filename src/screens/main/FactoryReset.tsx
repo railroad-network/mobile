@@ -68,8 +68,8 @@ export function FactoryReset({route, navigation}: MainStackScreenProps<'FactoryR
       />
 
       <Banner variant="danger" title="This erases your wallet from this phone">
-        Your identity, keys, and history are removed. Unless your social-recovery circle can restore
-        you, this cannot be undone.
+        Your identity, keys, and history are removed. Unless you have a recovery circle or a saved
+        wallet export, this cannot be undone.
       </Banner>
 
       <Text variant="body" color={theme.colors.textSecondary}>

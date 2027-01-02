@@ -19,6 +19,7 @@ import {
 import {phoneRefusalMessage} from '../../wallet/lockWarning';
 import {changePassphrase} from '../../wallet/Wallet';
 import {MIN_PASSPHRASE_LENGTH} from '../onboarding/passphraseStrength';
+import {forgottenPassphrase} from '../onboarding/recoveryAdviceCopy';
 import {useTheme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
 
@@ -124,8 +125,7 @@ export function ChangePassphrase({navigation}: MainStackScreenProps<'ChangePassp
       />
 
       <Banner variant="info" title="Keep it safe">
-        There is no way to recover a forgotten passphrase — only your social-recovery circle can
-        restore access.
+        {forgottenPassphrase}
       </Banner>
 
       <Button
