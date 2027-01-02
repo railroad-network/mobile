@@ -1,0 +1,110 @@
+# The first-day path through a release build on an emulator, against a station
+# built from the pinned commit. Too slow and too young to hold up a merge, so it
+# runs weekly and by hand. Only ci.yml may run on a pull request.
+name: e2e
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1'
+  push:
+    branches: [ci/emulator-core-path]
+
+permissions:
+  contents: read
+
+jobs:
+  core-path:
+    name: core-path
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      ORG_GRADLE_PROJECT_reactNativeArchitectures: x86_64
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - uses: gradle/actions/wrapper-validation@v6.5.0
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version-file: .nvmrc
+      - run: yarn install --immutable
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: '17.0.21.1+2'
+      - uses: android-actions/setup-android@v4.0.4
+        with:
+          cmdline-tools-version: '12266719' # 16.0
+          packages: platform-tools
+      - name: Read pinned station commit
+        id: station-version
+        run: echo "sha=$(cat .station-version)" >> "$GITHUB_OUTPUT"
+      - name: Checkout station at the pinned commit
+        uses: actions/checkout@v7.0.1
+        with:
+          repository: railroad-network/station
+          ref: ${{ steps.station-version.outputs.sha }}
+          path: station-checkout
+          persist-credentials: false
+      - name: Move station checkout next to the mobile repo
+        run: mv station-checkout ../station
+      - name: Install cargo-ndk
+        run: cargo install cargo-ndk --locked --version 4.1.2
+      - name: Resolve station's pinned Rust toolchain
+        working-directory: ../station
+        run: |
+          set -euo pipefail
+          rustup target add x86_64-linux-android
+          toolchain=$(rustup show active-toolchain | cut -d' ' -f1)
+          test -n "$toolchain" || { echo "Could not resolve station's toolchain"; exit 1; }
+          echo "STATION_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+      - name: Install the NDK the app pins
+        run: |
+          set -euo pipefail
+          ndk=$(awk -F'"' '/ndkVersion *=/ {print $2; exit}' android/build.gradle)
+          test -n "$ndk" || { echo "No ndkVersion in android/build.gradle"; exit 1; }
+          echo "NDK_VERSION=$ndk" >> "$GITHUB_ENV"
+          sdkmanager --install "ndk;$ndk"
+      - name: Build the Rust library
+        run: |
+          set -euo pipefail
+          bash ci/lockBindingTool.sh
+          yarn uniffi-bindgen-react-native build android --release -t x86_64
+        env:
+          RUSTUP_TOOLCHAIN: ${{ env.STATION_TOOLCHAIN }}
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
+      - name: Assemble the release APK and sign it with a key made for this run
+        run: |
+          set -euo pipefail
+          (cd android && ./gradlew assembleRelease --no-daemon)
+          tools=$(awk -F'"' '/buildToolsVersion *=/ {print $2; exit}' android/build.gradle)
+          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.keystore" -storepass throwaway \
+            -alias throwaway -keyalg RSA -keysize 2048 -validity 1 -dname CN=throwaway
+          "$ANDROID_HOME/build-tools/$tools/apksigner" sign --ks "$RUNNER_TEMP/throwaway.keystore" \
+            --ks-pass pass:throwaway --out e2e.apk \
+            android/app/build/outputs/apk/release/app-release-unsigned.apk
+      - name: Build the station
+        working-directory: ../station
+        run: cargo build --release --locked -p rrn-station
+      - name: Enable KVM for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Walk the core path
+        uses: reactivecircus/android-emulator-runner@v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          emulator-build: '16970787' # 37.3.10
+          script: bash ci/e2e/run.sh
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: e2e-evidence
+          path: e2e-evidence
+          if-no-files-found: ignore

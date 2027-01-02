@@ -1,0 +1,26 @@
+{
+  "shown": {
+    "createWallet": "Create my wallet",
+    "passphrase": "Passphrase",
+    "confirmPassphrase": "Confirm passphrase",
+    "continue": "Continue",
+    "noFingerprint": "Passphrase unlock",
+    "yourAddress": "This is your address",
+    "join": "Join your community",
+    "addByAddress": "Add by address",
+    "address": "Address",
+    "walletPassphrase": "Your wallet passphrase",
+    "contactStation": "Contact station",
+    "checkCode": "Check the code",
+    "codesMatch": "Codes match — pair",
+    "enter": "Enter Railroad",
+    "balanceHeading": "YOUR BALANCE",
+    "addressPrefix": "Your address: ",
+    "codePrefix": "Confirmation code ",
+    "settingsTab": "Settings",
+    "diagnostics": "Diagnostics"
+  },
+  "computed": {
+    "zeroBalance": "0.00 Commons"
+  }
+}
