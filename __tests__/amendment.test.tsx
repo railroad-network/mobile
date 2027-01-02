@@ -287,6 +287,17 @@ test('the changes are listed in plain words, above the author’s', async () => 
   expect(maySign()).toBe(true);
 });
 
+test('the first words on an amendment are the app’s, then the change itself', async () => {
+  use('quorum-and-approval-cut');
+  await render();
+
+  const said = plain().filter(text => text !== '‹ Back');
+  expect(said.slice(0, 2)).toEqual([
+    'This changes the charter',
+    'Voters who must take part for a rule to pass: 30% → 1%',
+  ]);
+});
+
 test('co-signing comes back too', async () => {
   use('quorum-and-approval-cut', {phase: 'deliberation'});
   await render();
