@@ -15,6 +15,9 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Banner, Button, Field, ScreenHeader, Text} from '../../components';
 import {forgetWalletMemory} from '../../ledger/walletMemory';
 import {cleanMemberText, isolateMemberText} from '../../text/memberText';
+import {getSecureStore} from '../../crypto/SecureStore';
+import {forgetInquiries} from '../../notifications/inquiryNotification';
+import {getNotifier} from '../../notifications/Notifications';
 import {factoryReset} from '../../wallet/Wallet';
 import {useWalletSession} from '../../wallet/WalletSession';
 import {useTheme} from '../../theme';
@@ -39,6 +42,8 @@ export function FactoryReset({route, navigation}: MainStackScreenProps<'FactoryR
     if (!confirmed || busy) return;
     setBusy(true);
     try {
+      // The reset forgets which notifications are up, so they go first.
+      await forgetInquiries(getNotifier(), getSecureStore()).catch(() => {});
       await factoryReset();
       forgetWalletMemory();
       // Flip the top-level navigator back to onboarding.

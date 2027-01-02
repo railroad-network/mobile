@@ -18,6 +18,10 @@ const mockRows: {data?: StationMyInquiryRow[]; isLoading: boolean; isError: bool
   isLoading: false,
   isError: false,
 };
+const mockUnread: {current: Set<string>} = {current: new Set()};
+jest.mock('../src/marketplace/useInquiryNews', () => ({
+  useUnreadInquiries: () => mockUnread.current,
+}));
 jest.mock('../src/marketplace', () => ({
   ...jest.requireActual('../src/marketplace'),
   useMyInquiries: () => mockRows,
@@ -127,4 +131,16 @@ test('tapping a row opens its thread', async () => {
   const r = await render(navigation);
   await press(cardFor(r, 'open · just now, titled “\u2068Seed potatoes\u2069”'));
   expect(navigation.navigate).toHaveBeenCalledWith('Inquiry', {inquiryId: 'inq-open'});
+});
+
+test('a conversation the other side wrote in last is marked new', async () => {
+  mockRows.data = [row()];
+  mockUnread.current = new Set(['inq-1']);
+  const r = await render();
+  expect(hasText(r, 'New')).toBe(true);
+
+  act(() => r.unmount());
+  mockUnread.current = new Set();
+  const again = await render();
+  expect(hasText(again, 'New')).toBe(false);
 });

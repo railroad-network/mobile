@@ -15,6 +15,13 @@ import {FactoryReset} from '../src/screens/main/FactoryReset';
 const mockReset = jest.fn(async () => {});
 jest.mock('../src/wallet/Wallet', () => ({factoryReset: () => mockReset()}));
 
+const mockForget = jest.fn(async () => {
+  expect(mockReset).not.toHaveBeenCalled();
+});
+jest.mock('../src/notifications/inquiryNotification', () => ({
+  forgetInquiries: () => mockForget(),
+}));
+
 const mockRefresh = jest.fn(async () => {});
 jest.mock('../src/wallet/WalletSession', () => ({
   useWalletSession: () => ({hasWallet: true, refresh: mockRefresh}),
@@ -104,4 +111,12 @@ test('typing the exact nickname erases and refreshes the session', async () => {
   await press(button(r, 'Erase this wallet'));
   expect(mockReset).toHaveBeenCalled();
   expect(mockRefresh).toHaveBeenCalled();
+});
+
+test('the reset takes inquiry notifications down before it forgets which they are', async () => {
+  const r = await render();
+  await type(field(r, 'Nickname'), 'asa_wren');
+  await press(button(r, 'Erase this wallet'));
+  expect(mockForget).toHaveBeenCalled();
+  expect(mockReset).toHaveBeenCalled();
 });

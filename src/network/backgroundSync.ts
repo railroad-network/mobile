@@ -19,7 +19,12 @@
  */
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {getNotifier, type Notifier} from '../notifications/Notifications';
+import {readInquiryNews} from '../marketplace/inquiryNews';
 import {announceCases, retractAllCases} from '../notifications/caseNotification';
+import {
+  announceInquiries,
+  unannounceInquiries,
+} from '../notifications/inquiryNotification';
 import {buildEventNotification} from '../notifications/eventNotification';
 import {getPrefs} from '../notifications/notificationPrefs';
 import {
@@ -36,12 +41,23 @@ import {
 import {forgetRestoredStation} from '../ledger/walletMemory';
 import {readCases} from './readCases';
 import {getCursor, setCursor} from './stationCursor';
-import {StationClient, type MyCases, type StationEvent} from './StationClient';
+import {
+  StationClient,
+  type MyCases,
+  type StationEvent,
+  type StationInquiryThread,
+  type StationMyInquiryRow,
+} from './StationClient';
 import type {Wallet} from '../wallet/Wallet';
 
 /** The subset of {@link StationClient} the drain uses. */
 export interface SubscribeClient {
   myCases(options?: {skip?: number; signal?: AbortSignal}): Promise<MyCases>;
+  myInquiries(options?: {signal?: AbortSignal}): Promise<{inquiries: StationMyInquiryRow[]}>;
+  inquiryThread(
+    inquiryId: string,
+    options?: {signal?: AbortSignal},
+  ): Promise<StationInquiryThread>;
   subscribe(
     lastSeenEventId: number,
     options?: {signal?: AbortSignal},
@@ -63,6 +79,8 @@ export interface BackgroundSyncDeps {
   /** External abort (e.g. the OS reclaiming the task). */
   signal?: AbortSignal;
 }
+
+const THREADS_PER_PASS = 5;
 
 /** Default cap on each call's wait — short, to fit a background budget. */
 const DEFAULT_TIMEOUT_MS = 8_000;
@@ -122,6 +140,7 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
     if (!prefs.backgroundSyncEnabled) {
       await clearCredentialIfOff(store);
       await retractAllCases(notifier, store);
+      await unannounceInquiries(notifier, store);
       return {skipped: 'disabled', received: 0, notified: 0};
     }
 
@@ -133,6 +152,7 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
     if (choice.kind === 'none') {
       await disableBackgroundSync(store);
       await retractAllCases(notifier, store);
+      await unannounceInquiries(notifier, store);
       return {skipped: 'no-station', received: 0, notified: 0};
     }
     const {station} = choice;
@@ -155,6 +175,8 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
       if (prefs.notificationsEnabled) {
         // No answer leaves what is shown and remembered. Neither that nor a
         // notification that fails stops the events below.
+        // Cases and conversations share one wait, ahead of the payment events.
+        const askedAt = Date.now();
         const cases = await capped(
           signal => readCases(client, {signal}),
           callTimeoutMs,
@@ -163,8 +185,35 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
         if (cases !== undefined && (await stillPaired())) {
           await announceCases(cases, station.address, notifier, store).catch(() => {});
         }
+        const left = callTimeoutMs - (Date.now() - askedAt);
+        const news =
+          left <= 0
+            ? undefined
+            : await capped(
+                async signal =>
+                  readInquiryNews(
+                    (await client.myInquiries({signal})).inquiries,
+                    id => client.inquiryThread(id, {signal}),
+                    station.address,
+                    wallet.address,
+                    store,
+                    {limit: THREADS_PER_PASS, signal},
+                  ),
+                left,
+                deps.signal,
+              ).catch(() => undefined);
+        if (news !== undefined && (await stillPaired())) {
+          await announceInquiries(
+            news,
+            station.address,
+            notifier,
+            store,
+            Math.floor(Date.now() / 1000),
+          ).catch(() => {});
+        }
       } else {
         await retractAllCases(notifier, store).catch(() => {});
+        await unannounceInquiries(notifier, store).catch(() => {});
       }
     }
 

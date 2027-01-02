@@ -19,6 +19,7 @@ import {
 } from '../network/backgroundCredential';
 import {clearCursors} from '../network/stationCursor';
 import {retractAllCases} from '../notifications/caseNotification';
+import {forgetInquiries} from '../notifications/inquiryNotification';
 import {getNotifier} from '../notifications/Notifications';
 import {setBackgroundSyncEnabled} from '../notifications/notificationPrefs';
 import {loadHeldShards, shardIsForKey, type HeldShards} from './heldShards';
@@ -97,6 +98,7 @@ export async function restoreWallet(
   if (!namedThisIdentity || setupIsAnothers || copyIsAnothers) {
     await clearCursors(store).catch(nothing);
     await retractAllCases(getNotifier(), store).catch(nothing);
+    await forgetInquiries(getNotifier(), store).catch(nothing);
   }
   if (!copyIsThisIdentity) {
     await clearBackgroundCredential(store).catch(nothing);

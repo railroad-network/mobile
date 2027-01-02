@@ -6,6 +6,7 @@
  */
 import {getSecureStore, type SecureStore} from '../crypto/SecureStore';
 import {retractAllCases} from '../notifications/caseNotification';
+import {forgetInquiries} from '../notifications/inquiryNotification';
 import {getNotifier} from '../notifications/Notifications';
 import {getPrefs} from '../notifications/notificationPrefs';
 import {disableBackgroundSync} from './backgroundCredential';
@@ -27,5 +28,6 @@ export async function unpairStation(
   }
   await clearCursor(address, store);
   await retractAllCases(getNotifier(), store).catch(() => {});
+  await forgetInquiries(getNotifier(), store, address).catch(() => {});
   await removePairedStation(address, store);
 }

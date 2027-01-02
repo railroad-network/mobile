@@ -5,6 +5,7 @@
  * older backup. The phone learns of it from a cursor that comes back lower than
  * the one it sent.
  */
+import {noInquiries} from '../__mocks__/noInquiries';
 import {SecureStoreKeys} from '../src/crypto/constants';
 import type {SecureStore} from '../src/crypto/SecureStore';
 import React from 'react';
@@ -190,6 +191,7 @@ async function backgroundPassNoticesRestore(): Promise<void> {
       {address: STATION, host: '10.0.0.5', port: 7500, pairedAt: 1},
     ],
     makeClient: () => ({
+      ...noInquiries,
       myCases: async () => ({cards: [], more: 0}),
       subscribe: async () => ({lastSeenEventId: 4, events: []}),
     }),

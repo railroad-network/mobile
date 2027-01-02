@@ -59,6 +59,7 @@ import {
   type InquiryCloseOutcome,
   type ListingWriteResult,
 } from '../../marketplace';
+import {useMarkInquirySeen} from '../../marketplace/useInquiryNews';
 import type {StationFrequency, StationInquiryThread} from '../../network/StationClient';
 import {FailureNotice} from '../../components/FailureNotice';
 import {LoadErrorCard} from '../../components/LoadErrorCard';
@@ -79,6 +80,7 @@ export function Inquiry({navigation, route}: MainStackScreenProps<'Inquiry'>) {
   const insets = useSafeAreaInsets();
   const {inquiryId} = route.params;
   const {data, isLoading, isError, error} = useInquiryThread(inquiryId);
+  useMarkInquirySeen(data);
 
   return (
     <ScrollView

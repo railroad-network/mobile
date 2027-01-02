@@ -17,6 +17,10 @@ import {Standing} from '../src/screens/main/Standing';
 import {StationClientError} from '../src/network/StationClient';
 import {ThemeProvider} from '../src/theme';
 
+jest.mock('../src/marketplace/useInquiryNews', () => ({
+  useMarkInquirySeen: () => {},
+  useUnreadInquiries: () => new Set(),
+}));
 jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 
 let mockError: Error;
