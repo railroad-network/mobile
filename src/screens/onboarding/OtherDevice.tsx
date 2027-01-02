@@ -1,7 +1,3 @@
-/**
- * Asked before a key comes back: a station pairs by key, so whoever can open the
- * device that last held it is accepted too.
- */
 import {View} from 'react-native';
 
 import {Button, Heading, Text} from '../../components';
