@@ -80,15 +80,15 @@ end to end on a physical Android device against a real station:
 ## What the app does not do yet
 
 - **Sign while the station is unreachable.** A payment, confirmation, vote, or
-  dispute that cannot reach the station is refused with a clear message and
-  retried later; nothing is queued. The delay-tolerant outbox, headroom
+  dispute that cannot reach the station is refused with a clear message, and you
+  try again later; nothing is queued. The delay-tolerant outbox, headroom
   certificates for offline spending, courier bundles, and paper export are
   implemented in the station repo's `rrn-mobile-ffi` crate and shipped today
   in the `rrn wallet` command-line client; the screens that would use them on
   the phone are not written.
 - **Compose SMS.** The station's SMS carrier has no modem gateway yet, so
   there is nothing to text to.
-- **Run on iOS** beyond development builds. The pilot fleet is Android,
+- **Run on iOS** beyond development builds. A pilot would be Android only,
   sideloaded.
 - **Talk to more than one community.** Federation is Phase 3.
 

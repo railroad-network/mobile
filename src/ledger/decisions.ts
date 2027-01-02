@@ -1,14 +1,9 @@
 /**
- * ⚠️ Local decisions overlay — the confirm/reject choices this device has made
- * on incoming proposals but not yet reconciled with a station (M1.3 ships that).
- *
- * The mock ledger reseeds its activity on every fetch, so a confirmation or
- * rejection made in the UI would evaporate on the next refresh. This module
- * remembers those decisions in memory and {@link applyDecisions} folds them onto
- * whatever the (mock, later real) source returns — flipping a confirmed proposal
- * to `confirmed` (with its `confirmedAt`) and a rejected one to `cancelled`. When
- * M1.3 lands, the station is the source of truth for these transitions and this
- * overlay goes away (or becomes an optimistic-update cache).
+ * The confirm and reject choices made on this phone on incoming proposals, kept
+ * until the station's rows show them. {@link applyDecisions} folds them onto
+ * the activity list, flipping a confirmed proposal to `confirmed` (with its
+ * `confirmedAt`) and a rejected one to `cancelled`. A rejection is never sent:
+ * it is a choice of this phone's.
  *
  * Not persisted, not authoritative; cleared on app restart.
  */

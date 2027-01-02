@@ -5,7 +5,7 @@
  * hooks, wallet unlock, and proposal signing, asserting the acceptance
  * behaviours: an invalid address blocks; paying yourself blocks; a malformed
  * amount is rejected; an over-balance amount warns but is allowed; and the happy
- * path signs a proposal, queues it as an outgoing Pending transaction, and lands
+ * path signs a proposal, sends it, shows it as Pending, and lands
  * on the success screen.
  *
  * Uses `react-test-renderer` directly (as the other screen tests do); the RN
