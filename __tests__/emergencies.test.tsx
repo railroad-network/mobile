@@ -503,6 +503,23 @@ describe('asking', () => {
     clock.mockRestore();
   });
 
+  test('why a send failed is said above what is shown first', async () => {
+    jest.spyOn(mockStation, 'submitEmergencyDeclaration').mockImplementationOnce(async () => {
+      mockStation.status = {
+        ...mockStation.status,
+        waiting_declarations: [{declaration_hash: ASK, ...waiting()}],
+      };
+      throw new StationClientError('unreachable', 'no route');
+    });
+    await ask();
+    await fill();
+
+    await press('Sign and ask');
+
+    expect(shows('Look at these first')).toBe(true);
+    expect(shows('Couldn’t reach your station.')).toBe(true);
+  });
+
   test('after a send that did not go out, what appeared meanwhile is shown first', async () => {
     jest.spyOn(mockStation, 'submitEmergencyDeclaration').mockImplementationOnce(async () => {
       mockStation.status = {
@@ -558,8 +575,8 @@ describe('asking', () => {
     });
     await press('Review');
 
-    expect(shows('the emergency lasts longer')).toBe(false);
-    expect(shows('would end before it does')).toBe(true);
+    expect(shows('If the last signature for this one comes late enough')).toBe(true);
+    expect(shows('would end before')).toBe(false);
   });
 
   test.each([
@@ -651,5 +668,45 @@ describe('what has changed while the member was not looking', () => {
     await press('Sign this request');
 
     expect(shows('This can’t take effect. Emergencies have run too long lately.')).toBe(true);
+  });
+
+  test.each([
+    ['governance.emergency.declaration_dead', 'Emergencies have run too long lately.'],
+    ['governance.emergency.declaration_expired', 'Too few people signed in 7 days.'],
+  ])('a signature refused as %s is said after its request has gone', async (reason, sentence) => {
+    mockStation.status.waiting_declarations = [{declaration_hash: ASK, ...waiting()}];
+    jest.spyOn(mockStation, 'submitEmergencyCosign').mockImplementationOnce(async () => {
+      mockStation.status = {...mockStation.status, waiting_declarations: []};
+      throw Object.assign(new StationClientError('method-error', 'gone', -32602), {
+        writeAttempted: true,
+        reason,
+      });
+    });
+    await list();
+
+    await press('Sign this request');
+
+    expect(shows(sentence)).toBe(true);
+  });
+
+  test('that message goes with the next signature', async () => {
+    mockStation.status.waiting_declarations = [
+      {declaration_hash: ASK, ...waiting({signed: 2})},
+      {declaration_hash: FIRE, ...waiting()},
+    ];
+    jest.spyOn(mockStation, 'submitEmergencyCosign').mockImplementationOnce(async () => {
+      mockStation.status = {
+        ...mockStation.status,
+        waiting_declarations: [{declaration_hash: FIRE, ...waiting()}],
+      };
+      return {signed: 3, needed: 3, active: false};
+    });
+    await list();
+    await press('Sign this request');
+    expect(shows('run too long lately')).toBe(true);
+
+    await press('Sign this request');
+
+    expect(shows('run too long lately')).toBe(false);
   });
 });

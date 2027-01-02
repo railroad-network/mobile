@@ -16,7 +16,11 @@ export function stillInForce(data: StationEmergencies | undefined): StationEmerg
   return (data?.in_force ?? []).filter(e => e.scheduled_expiry > Date.now() / 1000);
 }
 
-/** What asking for, or signing, `durationSecs` means beside those in force. */
+/**
+ * What asking for, or signing, `durationSecs` means beside those in force. The
+ * station counts the days from the last signature it needs, which may be days
+ * from now, so a short request is never said not to lengthen.
+ */
 export function besideThose(
   inForce: StationEmergency[],
   durationSecs: number,
@@ -27,7 +31,7 @@ export function besideThose(
   const ends = Math.max(...inForce.map(e => e.scheduled_expiry));
   return Date.now() / 1000 + durationSecs > ends
     ? 'An emergency is already in force. If this one takes force too, the emergency lasts longer.'
-    : 'An emergency is already in force, and this one would end before it does. It still counts toward how often emergencies can be renewed.';
+    : 'An emergency is already in force. If the last signature for this one comes late enough, it will end after that one, and the emergency lasts longer.';
 }
 
 export const days = (secs: number) => {

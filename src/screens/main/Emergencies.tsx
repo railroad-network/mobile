@@ -151,6 +151,19 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
   );
 }
 
+/** Whether the station has dropped the request this failure is about. */
+function endsTheRequest(failure: Failure): boolean {
+  if (!('cause' in failure)) {
+    return false;
+  }
+  const {cause} = failure;
+  return cause.from === 'app'
+    ? cause.problem === 'emergency-refused'
+    : cause.from === 'station' &&
+        (cause.reason === 'governance.emergency.declaration_dead' ||
+          cause.reason === 'governance.emergency.declaration_expired');
+}
+
 function SignButton({
   label,
   action,
@@ -163,8 +176,8 @@ function SignButton({
   /** False until the record to be signed has been opened and checked. */
   ready: boolean;
   sign: () => Promise<WriteResult>;
-  /** Told of a refusal that takes the request off the list. */
-  onGone?: (failure: Failure) => void;
+  /** Told of a refusal that takes the request off the list, and of a new try. */
+  onGone?: (failure: Failure | null) => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<Failure | null>(null);
@@ -172,18 +185,14 @@ function SignButton({
   async function press() {
     setBusy(true);
     setFailed(null);
+    onGone?.(null);
     const result = await sign();
     setBusy(false);
     if (!result.ok) {
-      const {failure} = result;
-      if (
-        'cause' in failure &&
-        failure.cause.from === 'app' &&
-        failure.cause.problem === 'emergency-refused'
-      ) {
-        onGone?.(failure);
+      if (onGone !== undefined && endsTheRequest(result.failure)) {
+        onGone(result.failure);
       } else {
-        setFailed(failure);
+        setFailed(result.failure);
       }
     }
   }
@@ -313,7 +322,7 @@ function Request({
 }: {
   waiting: StationWaitingDeclaration;
   inForce: StationEmergency[];
-  onGone: (failure: Failure) => void;
+  onGone: (failure: Failure | null) => void;
   voter: boolean;
   name: (address: string) => string;
 }) {

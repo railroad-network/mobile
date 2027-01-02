@@ -114,6 +114,13 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
     }
   }
 
+  // Above whatever is shown next, since a failed send can change which that is.
+  const why = failed !== null && (
+    <Banner variant="danger" title={failureTitle(failed.outcome, 'declare-emergency')}>
+      <FailureNotice failure={failed} action="declare-emergency" />
+    </Banner>
+  );
+
   function step() {
     if (data === undefined) {
       return error !== null ? null : (
@@ -136,6 +143,7 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
     if (unseen && !busy && !mayHaveGone) {
       return (
         <>
+          {why}
           <Text variant="body" color={theme.colors.text}>
             Look at these first, so that two people don’t ask for the same thing.
           </Text>
@@ -245,11 +253,7 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
             </Text>
           )}
         </Card>
-        {failed !== null && (
-          <Banner variant="danger" title={failureTitle(failed.outcome, 'declare-emergency')}>
-            <FailureNotice failure={failed} action="declare-emergency" />
-          </Banner>
-        )}
+        {why}
         <Button variant="primary" size="lg" fullWidth loading={busy} onPress={send}>
           Sign and ask
         </Button>
