@@ -93,7 +93,7 @@ describe('assembleActivity', () => {
     expect(stamps).toEqual([...stamps].sort((a, b) => b - a));
   });
 
-  test('places a freshly-queued outbox transaction at the top', () => {
+  test('places a payment just sent at the top', () => {
     addToOutbox(STATION, tx({id: 'fresh', timestamp: now + 1}));
     const out = assembleActivity(STATION, [stationRowToTransaction(row({id: 'a', timestamp: now - 100}))]);
     expect(out[0].id).toBe('fresh');
@@ -111,7 +111,7 @@ describe('assembleActivity', () => {
   });
 
   test('the station copy wins over a stale outbox entry with the same id', () => {
-    // The device queued a proposal locally (pending); the station now reports it
+    // The phone holds a payment just sent (pending); the station now reports it
     // settled. The row should de-dupe to one entry, in the station's state.
     addToOutbox(STATION, tx({id: 'shared', state: 'pending', timestamp: now}));
     const out = assembleActivity(STATION, [

@@ -2,17 +2,15 @@
  * Send payment flow (T1.2.5).
  *
  * A four-step flow inside the Send tab: pick a recipient (paste or scan a
- * `rrn1…` address) → enter an amount + optional memo → review → unlock and
- * propose. The proposal is a real sender-signed {@link SignedSendProposal}
- * created on-device via the Rust FFI ({@link createSendProposal}); signing needs
- * the wallet secret, so — as with recovery — the wallet is re-opened here with a
- * passphrase (the OS biometric prompt fires on the keychain read). The signed
- * proposal is queued in the local outbox and shows as **Pending** in Home /
- * History. Transmitting it to the station is M1.3.
+ * `rrn1…` address) → enter an amount + optional memo → review → propose. The
+ * proposal is a real sender-signed {@link SignedSendProposal} created on-device
+ * via the Rust FFI ({@link createSendProposal}) with the session's unlocked
+ * wallet. It is sent to the station there and then, and shows as **Pending** in
+ * Home / History. Nothing is queued for later.
  *
  * Sign convention: the amount the user types is what they *pay*, so the proposal
  * carries a positive `amountCenti` (station convention: positive = sender pays
- * receiver), while the outbox's display transaction is a debit (negative).
+ * receiver), while the transaction shown is a debit (negative).
  *
  * Edge cases (per the acceptance): an invalid address blocks; sending to your
  * own address blocks; an amount above the balance is allowed but warns (the

@@ -1,7 +1,9 @@
 # Sideloading the Railroad Network Android app
 
-There is no app store distribution. Members install a signed APK published on
-this repository's
+There is no app store distribution. **No version has been published yet.**
+Signed test builds were made in August and October 2026. They were not
+published, and they cannot pair with a current station. Once a version is
+published, members install its signed APK from this repository's
 [releases page](https://github.com/railroad-network/mobile/releases). GitHub
 builds that APK from a commit on `main`, without the signing key. The owner then
 signs it on a separate computer and publishes it.
@@ -48,9 +50,9 @@ If they are equal, you have the published file.
 shasum -a 256 railroad-3.apk     # Windows: certutil -hashfile railroad-3.apk SHA256
 ```
 
-Compare the signing certificate with
-[`android/release-cert.sha256`](android/release-cert.sha256), which the release
-notes repeat. It shows that the release key signed the file. This command needs
+Compare the signing certificate with `android/release-cert.sha256`, which is
+added to the repository before the first release and which the release notes
+repeat. It shows that the release key signed the file. This command needs
 Java and `apksigner` from the Android build tools.
 
 ```sh

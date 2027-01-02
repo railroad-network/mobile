@@ -4,14 +4,15 @@
 
 > **Status:** the full Phase 1 client is in place (wallet, pairing, payments,
 > vouching, standing, marketplace, governance, disputes) plus member key
-> recovery, and a signed, sideloadable Android release is available for
-> pilots. The app is **online-only for signing**: the Phase 2 offline features
-> (outbox, headroom certificates, paper export) exist in the Rust core and in
-> the command-line wallet, not yet as screens here. The second internal
-> AI-assisted security review (October 2026) found one High-severity issue that
-> is open until its fix lands (see [Audit status](#audit-status)); an
-> independent professional audit is still pending. **Do not use with real
-> value.**
+> recovery. **No version has been published**, so there is no APK to download.
+> Signed test builds were made in August and October 2026, and none of them can
+> pair with a current station. The app is **online-only for signing**: the
+> Phase 2 offline features (outbox, headroom certificates, paper export) exist
+> in the Rust core and in the command-line wallet, not yet as screens here. The
+> second internal AI-assisted security review (October 2026) found one
+> High-severity issue, fixed on 2026-10-12; some of its other findings are only
+> partly fixed (see [Audit status](#audit-status)). An independent professional
+> audit is still pending. **Do not use with real value.**
 
 **Railroad Network** is a platform for self-organizing communities: a
 mutual-credit economy denominated in a single unit (the "Common"),
@@ -74,27 +75,29 @@ end to end on a physical Android device against a real station:
   sets a fresh passphrase and re-pairs. Reconstruction runs entirely on the
   member's device; the station never sees the key.
 - **Pilot readiness.** A crash-safe error boundary with a Diagnostics screen
-  members can copy from, and a signed arm64 release APK for sideloading.
+  members can copy from, and a build and signing path for an arm64 APK to
+  sideload (no version published yet).
 
 ## What the app does not do yet
 
 - **Sign while the station is unreachable.** A payment, confirmation, vote, or
-  dispute that cannot reach the station is refused with a clear message and
-  retried later; nothing is queued. The delay-tolerant outbox, headroom
+  dispute that cannot reach the station is refused with a clear message, and you
+  try again later; nothing is queued. The delay-tolerant outbox, headroom
   certificates for offline spending, courier bundles, and paper export are
   implemented in the station repo's `rrn-mobile-ffi` crate and shipped today
   in the `rrn wallet` command-line client; the screens that would use them on
   the phone are not written.
 - **Compose SMS.** The station's SMS carrier has no modem gateway yet, so
   there is nothing to text to.
-- **Run on iOS** beyond development builds. The pilot fleet is Android,
+- **Run on iOS** beyond development builds. A pilot would be Android only,
   sideloaded.
 - **Talk to more than one community.** Federation is Phase 3.
 
 ## Installing (sideload)
 
-There is no app-store distribution: pilot users install a signed release APK
-directly. [`SIDELOAD.md`](SIDELOAD.md) covers installing, updating and checking
+There is no app-store distribution, and no version has been published yet. Once
+one is, pilot users install the signed APK directly.
+[`SIDELOAD.md`](SIDELOAD.md) covers installing, updating and checking
 the APK, including the battery-optimization exemption some phones need for
 background sync, and how the owner publishes one. The member-facing version is
 [Install the app](https://railroadnetwork.org/members/install-the-app.html)
@@ -156,21 +159,18 @@ FFI surface changes in `../station`, re-run the `ubrn:*` step here.
 
 ## Audit status
 
-**Two internal AI-assisted reviews complete, fixes for the second in
-progress; independent professional audit pending.**
+**Two internal AI-assisted reviews complete, the second's fixes partly done;
+independent professional audit pending.**
 
 The **October 2026 review**, performed on 2026-10-02 at commit
 [`23db157`](https://github.com/railroad-network/mobile/commit/23db157), reported
 **one High-severity finding**, with 6 Medium, 12 Low, and 1 Info. The High
-(RRN-M-011): amounts on action buttons drop their sign, so a −20.00 offer reads
-"Accept 20.00". The Mediums concentrate at what the phone signs and shows:
-payment requests presented as incoming payments, a wallet overwrite on Android
-Back, signing over station-supplied ids and a re-fetched charter, and the
-pairing and recovery codes (whose fix is shared with the station). **Until each
-fix lands, those findings are open.** The full report is
-[`docs/security/audit-2026-10.md`](docs/security/audit-2026-10.md); each
-finding gets a dated update there when its fix merges. The companion station
-report is
+(RRN-M-011), amounts on action buttons dropping their sign so that a −20.00
+offer read "Accept 20.00", was **fixed on 2026-10-12**. As of 2027-01-01, 13 of
+the 20 findings are fixed, 1 is accepted (RRN-M-021, the background copy of the
+key), and 6 are partly fixed (RRN-M-015, 023, 024, 027, 029 and 030). The full
+report is [`docs/security/audit-2026-10.md`](docs/security/audit-2026-10.md);
+its dated updates say what is left of each. The companion station report is
 [`audit-2026-10.md`](https://github.com/railroad-network/station/blob/main/docs/security/audit-2026-10.md)
 in the station repo.
 

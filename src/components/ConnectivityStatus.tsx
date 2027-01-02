@@ -5,8 +5,7 @@
  * error; a calm statement of capability. A tinted pill with a signal-bar glyph
  * and an optional label.
  *
- * The live level comes from `ledger/useLedger`'s connectivity hook, mocked until
- * the mobile↔station transport lands (M1.3).
+ * The live level comes from `ledger/useLedger`'s connectivity hook.
  */
 import {StyleSheet, View} from 'react-native';
 

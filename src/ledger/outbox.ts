@@ -1,16 +1,8 @@
 /**
- * ⚠️ Local outbox — the pending proposals this device has created but not yet
- * transmitted. In M1.2 there is no transport (M1.3 ships mobile↔station RPC), so
- * a freshly-sent payment has nowhere authoritative to live; it is kept here, in
- * memory, purely so the sender sees it as **Pending** in Home/History right
- * away (the T1.2.5 / T1.2.7 acceptance criterion).
- *
- * This is deliberately not persisted and not authoritative: it is cleared on app
- * restart, and holds the *display* {@link Transaction} (outgoing, so a debit —
- * negative amount), not the signed proposal bytes. When M1.3 lands, the real
- * queue replaces this module (same "add on send, show as pending, reconcile when
- * the station confirms" shape), carrying the {@link SignedSendProposal} for
- * transmission and reconciling against station state.
+ * Payments the station has taken that may not be in its activity list yet. They
+ * are added once the station holds them, so the sender sees them at once; the
+ * station's own row replaces each by id. Kept in memory only, and nothing here
+ * waits to be sent: the app signs while it can reach the station.
  */
 import type {Transaction} from './types';
 
@@ -30,7 +22,6 @@ export function addToOutbox(stationAddress: string, tx: Transaction): void {
   entries = [{stationAddress, tx}, ...entries];
 }
 
-/** How many proposals are queued locally — the M1.2 stand-in for the nonce. */
 export function outboxCount(): number {
   return entries.length;
 }

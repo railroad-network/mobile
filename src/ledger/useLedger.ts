@@ -1125,9 +1125,9 @@ export function useRefreshLedger(): () => Promise<void> {
 }
 
 /**
- * Returns a function that queues a transaction freshly sent through a station
- * locally and refreshes the ledger so it shows up (as Pending) immediately, in
- * that station's activity only. The station transmission itself is done by the
+ * Returns a function that keeps a transaction a station has just taken and
+ * refreshes the ledger so it shows up (as Pending) immediately, in that
+ * station's activity only. The station transmission itself is done by the
  * Send flow; this keeps the just-sent item visible until the station's
  * transaction view reflects it (see {@link assembleActivity}).
  */

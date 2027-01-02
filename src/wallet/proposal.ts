@@ -21,13 +21,6 @@
  * The `id` is the transaction's content address: the Blake3 hash of the same
  * canonical bytes that are signed (as the station computes it), returned as hex.
  * It is not part of the signed content — it is a function of it.
- *
- * ## What is NOT here (M1.3)
- *
- * Nothing transmits the proposal. The signed bytes are handed to the local
- * outbox (`ledger/outbox`); the mobile↔station transport that forwards them —
- * and the authoritative per-sender `nonce` and settlement/expiry window — arrive
- * in M1.3. Until then the caller supplies a locally-derived nonce and expiry.
  */
 import {bytes, canonicalBytes, int, map, nul, text, type CborValue} from '../crypto/cbor';
 import {parseAddress} from '../crypto/address';
@@ -38,7 +31,7 @@ import type {Wallet} from './Wallet';
 /** The `kind` discriminant the station stamps on a proposal's canonical CBOR. */
 const PROPOSAL_KIND = 'rrn.tx.proposal';
 
-/** The signed sender-half of a transaction, ready to queue for the station. */
+/** The signed sender-half of a transaction, ready to send to the station. */
 export interface SignedSendProposal {
   /** Content address: hex of the Blake3 hash of the signed canonical bytes. */
   id: string;
@@ -69,7 +62,7 @@ export interface SignedSendProposal {
   signature: Uint8Array;
 }
 
-/** The locally-derived envelope fields the station will own in M1.3. */
+/** The nonce, as the station gives it, and the proposal's own dates. */
 export interface ProposalEnvelope {
   nonce: number;
   proposedAt: number;

@@ -14,8 +14,6 @@
  * Rejecting a proposal signs nothing — it is a local state change (the proposal
  * becomes `cancelled` with reason `rejected_by_receiver`); only confirmation
  * puts the receiver's name on the ledger, so only it is signed here.
- *
- * Transmitting the signed confirmation to the station is M1.3.
  */
 import {bytes, canonicalBytes, int, map, text, type CborValue} from '../crypto/cbor';
 import type {Wallet} from './Wallet';
