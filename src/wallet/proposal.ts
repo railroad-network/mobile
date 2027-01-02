@@ -31,7 +31,7 @@ import type {Wallet} from './Wallet';
 /** The `kind` discriminant the station stamps on a proposal's canonical CBOR. */
 const PROPOSAL_KIND = 'rrn.tx.proposal';
 
-/** The signed sender-half of a transaction, ready to queue for the station. */
+/** The signed sender-half of a transaction, ready to send to the station. */
 export interface SignedSendProposal {
   /** Content address: hex of the Blake3 hash of the signed canonical bytes. */
   id: string;
@@ -62,7 +62,7 @@ export interface SignedSendProposal {
   signature: Uint8Array;
 }
 
-/** The locally-derived envelope fields the station will own in M1.3. */
+/** The nonce, as the station gives it, and the proposal's own dates. */
 export interface ProposalEnvelope {
   nonce: number;
   proposedAt: number;

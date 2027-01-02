@@ -22,7 +22,6 @@ export function addToOutbox(stationAddress: string, tx: Transaction): void {
   entries = [{stationAddress, tx}, ...entries];
 }
 
-/** How many proposals are queued locally — the M1.2 stand-in for the nonce. */
 export function outboxCount(): number {
   return entries.length;
 }
