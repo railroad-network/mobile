@@ -112,16 +112,15 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
     activity?.filter(tx => tx.id !== checking?.id) ?? [],
     Math.floor(Date.now() / 1000),
   ).outCenti;
-  const live = {
-    waitingOut: otherWaitingOut,
-    insufficient: balance !== undefined && amountCenti > balance.centi - otherWaitingOut,
-    availableAfter:
-      balance === undefined || activity === undefined
-        ? undefined
-        : balance.centi - otherWaitingOut - amountCenti,
-  };
-  const [atPress, setAtPress] = useState(live);
-  const figures = busy ? atPress : live;
+  // A payment in the station's hands can show up as waiting, so what else is
+  // waiting stays as it was when this one was pressed.
+  const [atPress, setAtPress] = useState(otherWaitingOut);
+  const waitingOut = busy ? atPress : otherWaitingOut;
+  const insufficient = balance !== undefined && amountCenti > balance.centi - waitingOut;
+  const availableAfter =
+    balance === undefined || activity === undefined
+      ? undefined
+      : balance.centi - waitingOut - amountCenti;
 
   function resetFlow() {
     setStep('recipient');
@@ -178,7 +177,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
       setFailure({failure: appFailure('not-sent', 'own-address'), payment});
       return;
     }
-    setAtPress(live);
+    setAtPress(otherWaitingOut);
     setBusy(true);
     setFailure(null);
     // The wallet is already unlocked for the session (the lock screen handled
@@ -267,9 +266,9 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
         <ScreenHeader title={`Pay ${recipientLabel}`} onBack={() => setStep('recipient')} />
         <Card style={styles.amountPreview}>
           <Amount centi={amountCenti} size="xl" signed={false} colored={false} />
-          {figures.availableAfter !== undefined && (
+          {availableAfter !== undefined && (
             <Text variant="caption" color={theme.colors.textSecondary}>
-              Available after: {formatSignedCommons(figures.availableAfter)} Commons
+              Available after: {formatSignedCommons(availableAfter)} Commons
             </Text>
           )}
         </Card>
@@ -285,7 +284,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
           keyboardType="decimal-pad"
           autoCorrect={false}
         />
-        {figures.insufficient && (
+        {insufficient && (
           <Banner variant="warning" title="This puts you in debt">
             That’s allowed — the Common nets to zero across the community. You’ll owe until you’re
             paid back.
@@ -322,20 +321,20 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
             </Text>
           </Row>
         </Card>
-        {figures.availableAfter !== undefined && (
+        {availableAfter !== undefined && (
           <View style={styles.centerX}>
-            {figures.waitingOut > 0 && (
+            {waitingOut > 0 && (
               <Text variant="caption" color={theme.colors.textSecondary}>
-                Waiting to go out: {formatCommons(figures.waitingOut)}
+                Waiting to go out: {formatCommons(waitingOut)}
               </Text>
             )}
             <Text variant="caption" color={theme.colors.textSecondary}>
-              {figures.waitingOut > 0 ? 'Balance after this and what’s waiting' : 'Balance after this'}:{' '}
-              {formatSignedCommons(figures.availableAfter)}
+              {waitingOut > 0 ? 'Balance after this and what’s waiting' : 'Balance after this'}:{' '}
+              {formatSignedCommons(availableAfter)}
             </Text>
           </View>
         )}
-        {figures.insufficient && (
+        {insufficient && (
           <Banner variant="warning" title="This puts you in debt">
             You’ll owe until you’re paid back — the Common nets to zero across the community.
           </Banner>
