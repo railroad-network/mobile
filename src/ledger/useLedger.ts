@@ -374,7 +374,7 @@ export function useReputation(): UseQueryResult<StationReputation> {
  * a genesis Charter comes back with `published: false`, which the hub renders as
  * a bootstrapping state.
  */
-export function useCharter(): UseQueryResult<StationCharter> {
+export function useCharter({retryWhileUnread = false} = {}): UseQueryResult<StationCharter> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useQuery({
@@ -382,9 +382,10 @@ export function useCharter(): UseQueryResult<StationCharter> {
     enabled: client !== null && wallet !== null,
     queryFn: (): Promise<StationCharter> => client!.governanceCharter(),
     staleTime: 0,
-    // Nothing on a screen can ask again, and what waits for the charter would
-    // wait until an event arrived.
-    refetchInterval: ({state}) => (state.error !== null ? RECORD_RETRY_MS : false),
+    // For a screen that cannot go on without it and has no way to ask again.
+    // Each retry clears the error, so not for one that draws it.
+    refetchInterval: ({state}) =>
+      retryWhileUnread && state.error !== null ? RECORD_RETRY_MS : false,
   });
 }
 

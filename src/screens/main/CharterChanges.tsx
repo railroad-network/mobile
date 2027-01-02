@@ -1,5 +1,5 @@
 /** What an amendment changes, in the app's words, above the author's. */
-import {View} from 'react-native';
+import {StyleSheet, View} from 'react-native';
 
 import {Text} from '../../components';
 import type {CharterChange, CharterValue} from '../../crypto/ffi';
@@ -52,59 +52,85 @@ function without(a: string[], b: string[]): string[] {
   });
 }
 
-const quoted = (entry: string) => `“${isolateMemberClause(entry)}”`;
+/** One thing said: the app's words, and the member's text they are about. */
+interface Line {
+  say: string;
+  clause?: string;
+}
+
+/** The length of the longest sequence both lists hold in the same order. */
+function inSameOrder(a: string[], b: string[]): number {
+  const row = new Array<number>(b.length + 1).fill(0);
+  for (const entry of a) {
+    let diagonal = 0;
+    for (let j = 1; j <= b.length; j++) {
+      const above = row[j];
+      row[j] = entry === b[j - 1] ? diagonal + 1 : Math.max(above, row[j - 1]);
+      diagonal = above;
+    }
+  }
+  return row[b.length];
+}
 
 /** What differs between two lists, in entries, repeats and order. */
-function listLines(from: string[], to: string[]): string[] {
+function listLines(from: string[], to: string[]): Line[] {
   const removed = without(from, to);
   const added = without(to, from);
-  const reordered =
-    JSON.stringify(without(from, removed)) !== JSON.stringify(without(to, added));
+  const stay = from.length - removed.length;
   return [
-    ...removed.map(entry =>
-      to.includes(entry) ? `Listed once fewer: ${quoted(entry)}` : `Removed: ${quoted(entry)}`,
-    ),
-    ...added.map(entry =>
-      from.includes(entry) ? `Listed once more: ${quoted(entry)}` : `Added: ${quoted(entry)}`,
-    ),
-    ...(reordered ? ['The entries that stay are also in another order.'] : []),
+    ...removed.map(clause => ({
+      say: to.includes(clause) ? 'Listed once fewer:' : 'Removed:',
+      clause,
+    })),
+    ...added.map(clause => ({
+      say: from.includes(clause) ? 'Listed once more:' : 'Added:',
+      clause,
+    })),
+    ...(inSameOrder(from, to) < stay
+      ? [{say: 'The entries that stay are also in another order.'}]
+      : []),
   ];
 }
 
-function linesOf({field, from, to, effect}: CharterChange): string[] {
+function linesOf({field, from, to, effect}: CharterChange): Line[] {
   const [label, number] = Object.prototype.hasOwnProperty.call(FIELDS, field)
     ? FIELDS[field]
     : [field, String];
   if (effect.tag === 'Reordered') {
-    return [`${label}: the same entries, in another order.`];
+    return [{say: `${label}: the same entries, in another order.`}];
   }
   const fixed = 'Fixed when the charter was founded, so this has no effect.';
   if (from.tag === 'Entries' && to.tag === 'Entries') {
     return [
-      effect.tag === 'FixedAtFounding' ? `${label}. ${fixed}` : label,
+      {say: effect.tag === 'FixedAtFounding' ? `${label}. ${fixed}` : label},
       ...listLines(from.value, to.value),
     ];
   }
+  if (from.tag === 'Words' && to.tag === 'Words') {
+    return [
+      {say: effect.tag === 'FixedAtFounding' ? `${label}. ${fixed}` : label},
+      {say: 'From:', clause: from.value},
+      {say: 'To:', clause: to.value},
+    ];
+  }
   const say = (value: CharterValue) =>
-    value.tag === 'Count'
-      ? number(value.value)
-      : value.tag === 'Words'
-      ? quoted(value.value)
-      : value.value.map(quoted).join(', ');
+    value.tag === 'Count' ? number(value.value) : isolateMemberClause(String(value.value));
   const written = `written ${say(from)} → ${say(to)}`;
   switch (effect.tag) {
     case 'AsWritten':
-      return [`${label}: ${say(from)} → ${say(to)}`];
+      return [{say: `${label}: ${say(from)} → ${say(to)}`}];
     case 'InForce':
       return [
-        `${label}: ${written}. In practice it goes from ${number(effect.from)} to ${number(
-          effect.to,
-        )}.`,
+        {
+          say: `${label}: ${written}. In practice it goes from ${number(effect.from)} to ${number(
+            effect.to,
+          )}.`,
+        },
       ];
     case 'NoEffect':
-      return [`${label}: ${written}. No effect: it stays ${number(effect.inForce)}.`];
+      return [{say: `${label}: ${written}. No effect: it stays ${number(effect.inForce)}.`}];
     case 'FixedAtFounding':
-      return [`${label}: ${written}. ${fixed}`];
+      return [{say: `${label}: ${written}. ${fixed}`}];
   }
 }
 
@@ -114,13 +140,30 @@ export function CharterChanges({changes}: {changes: CharterChange[]}) {
     <View style={{gap: theme.spacing.sm}}>
       {changes.map(change => (
         <View key={change.field}>
-          {linesOf(change).map((line, i) => (
-            <Text key={i} variant="body" color={theme.colors.text}>
-              {line}
-            </Text>
+          {linesOf(change).map(({say, clause}, i) => (
+            <View key={i}>
+              <Text variant="body" color={theme.colors.text}>
+                {say}
+              </Text>
+              {clause !== undefined && (
+                <View
+                  style={[
+                    styles.clause,
+                    {borderLeftColor: theme.colors.borderStrong, paddingLeft: theme.spacing.sm},
+                  ]}>
+                  <Text variant="body" color={theme.colors.textSecondary}>
+                    {isolateMemberClause(clause)}
+                  </Text>
+                </View>
+              )}
+            </View>
           ))}
         </View>
       ))}
     </View>
   );
 }
+
+const styles = StyleSheet.create({
+  clause: {borderLeftWidth: 3},
+});

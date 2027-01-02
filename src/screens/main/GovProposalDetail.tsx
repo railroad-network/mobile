@@ -78,7 +78,7 @@ export function GovProposalDetail({
   const insets = useSafeAreaInsets();
   const {proposalId} = route.params;
   const {data, isLoading, isError, refetch} = useProposal(proposalId);
-  const charter = useCharter();
+  const charter = useCharter({retryWhileUnread: true});
   const identity = useIdentity();
   const reputation = useReputation();
 

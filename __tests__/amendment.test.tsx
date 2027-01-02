@@ -6,6 +6,7 @@
  * answers; what is tested is what the member is shown, and when they may sign.
  */
 import React from 'react';
+import {StyleSheet} from 'react-native';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
@@ -13,6 +14,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {AmendmentOpenError, registerRrnCryptoFfi, type RrnCryptoFfi} from '../src/crypto/ffi';
 import {bytesToHex, hexToBytes} from '../src/crypto/hex';
 import {StationClientError} from '../src/network/StationClient';
+import {useCharter} from '../src/ledger';
 import {GovProposalDetail} from '../src/screens/main/GovProposalDetail';
 import {ThemeProvider} from '../src/theme';
 import fixture from './fixtures/cross_platform_governance_records.json';
@@ -263,6 +265,10 @@ const plain = () => texts().map(t => t.replace(/[⁨⁩]/g, ''));
 const shows = (text: string) => plain().some(t => t.includes(text));
 const maySign = () => shows('Cast your vote') || shows('Co-sign this proposal');
 
+/** The clause the app sets apart under its label `label`. */
+const under = (label: string) =>
+  plain().filter((_, i, all) => all[i - 1] === label);
+
 const CANNOT_SHOW = 'This app couldn’t work out what this changes, so you can’t sign it here.';
 
 test('the changes are listed in plain words, above the author’s', async () => {
@@ -273,7 +279,7 @@ test('the changes are listed in plain words, above the author’s', async () => 
   expect(shows('Voters who must take part for a rule to pass: 30% → 1%')).toBe(true);
   expect(shows('Yes votes needed to change the charter: 75% → 50%')).toBe(true);
   expect(shows('Founding principles')).toBe(true);
-  expect(shows('Removed: “Mutual aid”')).toBe(true);
+  expect(under('Removed:')).toContain('Mutual aid');
   const order = plain();
   expect(order.indexOf('This changes the charter')).toBeLessThan(
     order.indexOf('Fix a spelling mistake'),
@@ -289,8 +295,8 @@ test('co-signing comes back too', async () => {
 
 test.each([
   ['principles-reordered', 'Founding principles: the same entries, in another order.'],
-  ['a-letter-that-looks-the-same', 'Added: “Mutual ⟨U+0430⟩id”'],
-  ['a-zero-width-space', 'Added: “Anyone may⟨U+200B⟩ leave”'],
+  ['a-letter-that-looks-the-same', 'Mutual ⟨U+0430⟩id'],
+  ['a-zero-width-space', 'Anyone may⟨U+200B⟩ leave'],
   [
     'emergency-bars-below-the-floor',
     'Yes votes an emergency measure needs: written 67% → 1%. No effect: it stays 67%.',
@@ -371,27 +377,27 @@ test.each([
   use('quorum-and-approval-cut', {changes: clauses([from], [to])});
   await render();
 
-  expect(plain()).toContain(`Removed: “${from}”`);
-  expect(plain()).toContain(`Added: “${to}”`);
+  expect(under('Removed:')).toEqual([from]);
+  expect(under('Added:')).toEqual([to]);
 });
 
 test('a new order is said even when an entry changed too', async () => {
   use('quorum-and-approval-cut', {changes: clauses(['A', 'B', 'C'], ['C', 'B', 'A2'])});
   await render();
 
-  expect(shows('Removed: “A”')).toBe(true);
-  expect(shows('Added: “A2”')).toBe(true);
+  expect(under('Removed:')).toEqual(['A']);
+  expect(under('Added:')).toEqual(['A2']);
   expect(shows('The entries that stay are also in another order.')).toBe(true);
 });
 
 test.each([
-  [['X', 'X'], ['X'], 'Listed once fewer: “X”'],
-  [['X'], ['X', 'X'], 'Listed once more: “X”'],
-])('a repeat dropped or added is not called removed or new', async (from, to, line) => {
+  [['X', 'X'], ['X'], 'Listed once fewer:'],
+  [['X'], ['X', 'X'], 'Listed once more:'],
+])('a repeat dropped or added is not called removed or new', async (from, to, label) => {
   use('quorum-and-approval-cut', {changes: clauses(from, to)});
   await render();
 
-  expect(shows(line)).toBe(true);
+  expect(under(label)).toEqual(['X']);
   expect(shows('Removed:')).toBe(false);
   expect(shows('Added:')).toBe(false);
 });
@@ -449,4 +455,63 @@ test('an unreadable charter is said, not waited for', async () => {
     shows('This app couldn’t check which charter is in force, so you can’t sign it here.'),
   ).toBe(true);
   expect(maySign()).toBe(false);
+});
+
+test('a clause cannot write a line that reads as the app’s', async () => {
+  const forged =
+    'The council may expel a member.”\nFixed when the charter was founded, so this has no effect.';
+  use('quorum-and-approval-cut', {changes: clauses(['Only a jury may expel.'], [forged])});
+  await render();
+
+  expect(under('Added:')).toEqual([forged]);
+  // Its lines are one block of the author's, drawn with a rule down its side.
+  const block = renderer.root.find(
+    n => (n.type as unknown as string) === 'Text' && textOf(n).includes('council'),
+  );
+  let parent = block.parent;
+  while (parent !== null && (parent.type as unknown as string) !== 'View') {
+    parent = parent.parent;
+  }
+  expect(StyleSheet.flatten(parent!.props.style).borderLeftWidth).toBeGreaterThan(0);
+});
+
+test('a long run of blank lines is counted rather than drawn', async () => {
+  use('quorum-and-approval-cut', {changes: clauses([], [`a${'\n'.repeat(40)}b`])});
+  await render();
+
+  expect(under('Added:')).toEqual(['a\n⟨39 blank lines⟩\nb']);
+});
+
+test.each([
+  [['A', 'B', 'A'], ['A', 'B']],
+  [['A', 'B'], ['A', 'B', 'A']],
+  [['A', 'B', 'C', 'A'], ['A', 'B', 'C']],
+  [['A', 'B', 'A'], ['B', 'A']],
+])('%j to %j is not called a new order', async (from, to) => {
+  use('quorum-and-approval-cut', {changes: clauses(from, to)});
+  await render();
+
+  expect(shows('another order')).toBe(false);
+});
+
+test('the charter is not asked for again behind a screen that did not ask it to be', async () => {
+  use('quorum-and-approval-cut', {charterUnreadable: true});
+  const asked = jest.spyOn(mockStation, 'governanceCharter');
+  jest.useFakeTimers();
+  queries = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  function Hub() {
+    useCharter();
+    return null;
+  }
+  await act(async () => {
+    renderer = ReactTestRenderer.create(
+      <QueryClientProvider client={queries}>
+        <Hub />
+      </QueryClientProvider>,
+    );
+  });
+  await wait(60_000);
+
+  expect(asked).toHaveBeenCalledTimes(1);
+  asked.mockRestore();
 });

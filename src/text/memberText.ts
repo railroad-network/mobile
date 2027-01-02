@@ -69,10 +69,13 @@ export function isolateMemberText(raw: string): string {
 
 /**
  * A clause whose layout is part of its meaning: every space and line break as
- * written, each line isolated.
+ * written, each line isolated. A long run of blank lines is counted instead, so
+ * that a clause cannot push what follows it off the screen. Draw it apart from
+ * the app's own words: its lines could read as the app's.
  */
 export function isolateMemberClause(raw: string): string {
   return raw
+    .replace(/\n{4,}/g, run => `\n⟨${run.length - 1} blank lines⟩\n`)
     .split('\n')
     .map(line => {
       const kept = capMarks(line.replace(DIRECTION_CONTROLS, '').replace(CONTROLS, ''));
