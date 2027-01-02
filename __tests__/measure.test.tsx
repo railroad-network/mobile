@@ -369,8 +369,8 @@ describe('time passing while a measure is written or sent', () => {
   const clock = () => jest.spyOn(Date, 'now');
   afterEach(() => jest.restoreAllMocks());
 
-  async function review(): Promise<number> {
-    const end = measureEnds(NOW, NOW + 6 * DAY)[0];
+  async function review(which = 0): Promise<number> {
+    const end = measureEnds(NOW, NOW + 6 * DAY)[which];
     mockStation.status.in_force = [emergency(FLOOD, NOW + 6 * DAY)];
     await measure();
     await type('Title', 'The hall is open');
@@ -419,5 +419,56 @@ describe('time passing while a measure is written or sent', () => {
 
     expect(mockStation.presented).toBe(0);
     expect(shows('No emergency is in force')).toBe(true);
+  });
+
+  const radio = (at: number) => pressables('radio').find(n => textOf(n) === deadlineLabel(at));
+
+  test('choosing another end does not take the sent one away', async () => {
+    const end = await review();
+    mockStation.loseReplies = 1;
+    await press(button('Sign and send'));
+    await unmount();
+    clock().mockReturnValue((end - 3600) * 1000);
+    await measure();
+
+    await press(radio(measureEnds(end - 3600, NOW + 6 * DAY)[0]));
+    await press(radio(end));
+    await press(button('Review'));
+    await press(button('Sign and send'));
+
+    expect(mockStation.presented).toBe(2);
+    expect(signed).toHaveLength(1);
+  });
+
+  test('what was sent can be brought back after an edit, with the emergency over', async () => {
+    await review();
+    mockStation.loseReplies = 1;
+    await press(button('Sign and send'));
+    await unmount();
+    mockStation.status = {...mockStation.status, in_force: []};
+    await measure();
+    await type('Title', 'The hall is open!');
+
+    await press(button('Bring back what was sent'));
+    expect(input('Title').props.value).toBe('The hall is open');
+    await press(button('Review'));
+    await press(button('Sign and send'));
+
+    expect(mockStation.presented).toBe(2);
+    expect(signed).toHaveLength(1);
+  });
+
+  test('a sent end is not listed beside another that reads the same', async () => {
+    // Far enough out that an emergency still in force can stop just past it.
+    const end = await review(7);
+    mockStation.loseReplies = 1;
+    await press(button('Sign and send'));
+    await unmount();
+    // The latest the station would now take falls half a minute after it.
+    mockStation.status.in_force = [emergency(FLOOD, end + 30 - 7 * DAY)];
+    await measure();
+
+    expect(choices().filter(label => label === deadlineLabel(end))).toHaveLength(1);
+    expect(new Set(choices()).size).toBe(choices().length);
   });
 });

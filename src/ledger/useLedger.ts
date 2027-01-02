@@ -81,7 +81,7 @@ import {createSignedVouch} from '../wallet/vouch';
 import {saveVouchNickname} from '../wallet/vouchNicknames';
 import {
   confirmOnce,
-  isUnanswered,
+  unansweredChoices,
   hasUnansweredPayment,
   isConfirmationUnanswered,
   payOnce,
@@ -556,26 +556,35 @@ export function useSubmitProposal(): (
   );
 }
 
+type ProposalKindSent = 'rule' | 'measure';
+
+const proposalTarget = (signer: string, station: string, kind: ProposalKindSent) => ({
+  signer,
+  station,
+  target: ['proposal', kind],
+});
+
 /** What names one try of a proposal: pressing again with the same is the same try. */
 function proposalTry(signer: string, station: string, draft: ProposalDraft) {
   const {title, body, appliesTo, endsAt} = trimmedDraft(draft);
   return {
-    signer,
-    station,
-    target: ['proposal', endsAt === undefined ? 'rule' : 'measure'],
+    ...proposalTarget(signer, station, endsAt === undefined ? 'rule' : 'measure'),
     choice: [title, body, appliesTo, endsAt],
   };
 }
 
-/** Whether these words were sent and no answer came, so sending them again is safe. */
-export function useProposalUnanswered(): (draft: ProposalDraft) => boolean {
+/** Proposals of a kind that were sent and got no answer, as they were signed. */
+export function useUnansweredProposals(): (kind: ProposalKindSent) => ProposalDraft[] {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useCallback(
-    draft =>
-      client !== null &&
-      wallet !== null &&
-      isUnanswered(proposalTry(wallet.address, client.stationAddress, draft)),
+    kind =>
+      client === null || wallet === null
+        ? []
+        : unansweredChoices(proposalTarget(wallet.address, client.stationAddress, kind)).map(
+            ([title, body, appliesTo, endsAt]) =>
+              ({title, body, appliesTo, endsAt} as ProposalDraft),
+          ),
     [client, wallet],
   );
 }

@@ -14,9 +14,9 @@ import {
   useDraft,
   useEmergencies,
   useIdentity,
-  useProposalUnanswered,
   useReputation,
   useSubmitProposal,
+  useUnansweredProposals,
 } from '../../ledger';
 import type {MainStackScreenProps} from '../../navigation/types';
 import {cleanMemberLines, cleanMemberText, isolateMemberText} from '../../text/memberText';
@@ -27,7 +27,7 @@ import {
   trimmedFitsBytes,
 } from '../../text/stationLimits';
 import {useTheme} from '../../theme';
-import type {ProposalDraft} from '../../wallet/governance';
+import {trimmedDraft, type ProposalDraft} from '../../wallet/governance';
 import {EmergencyReadProblem, stillInForce} from './emergencyDisplay';
 import {cosignersNeeded, kindLabel} from './governanceDisplay';
 import {measureEnds} from './measureEnds';
@@ -71,10 +71,14 @@ export function StartProposal({navigation, route}: MainStackScreenProps<'StartPr
   const measure = route.params?.measure === true;
   const [draft, setDraft, sendDraft] = useDraft(measure ? MEASURE_DRAFT : PROPOSAL_DRAFT, EMPTY);
   const emergencies = useEmergencies();
-  const unanswered = useProposalUnanswered();
-  // Sent once with no answer: the same record goes again, whatever has changed
-  // since. Another end would make it a second proposal.
-  const resend = unanswered(draft);
+  const sent = useUnansweredProposals()(measure ? 'measure' : 'rule');
+  // Sent once with no answer: the same words and end go again, whatever has
+  // changed since. Another end would make it a second proposal.
+  const words = trimmedDraft(draft);
+  const sameWords = sent.filter(
+    t => t.title === words.title && t.body === words.body && t.appliesTo === words.appliesTo,
+  );
+  const resend = sameWords.some(t => t.endsAt === words.endsAt);
   // Asked again at the press: time passes while a measure is written.
   const endsNow = () => {
     const first = stillInForce(emergencies.data)[0];
@@ -82,10 +86,13 @@ export function StartProposal({navigation, route}: MainStackScreenProps<'StartPr
   };
   const inForce = stillInForce(emergencies.data);
   const ends = endsNow();
-  const offered =
-    resend && draft.endsAt !== undefined && !ends.includes(draft.endsAt)
-      ? [draft.endsAt, ...ends]
-      : ends;
+  // Every end sent with these words stays offered, whatever is selected now.
+  const sentEnds = sameWords.flatMap(t => (t.endsAt === undefined ? [] : [t.endsAt]));
+  const sentLabels = new Set(sentEnds.map(deadlineLabel));
+  const offered = [
+    ...sentEnds,
+    ...ends.filter(end => !sentLabels.has(deadlineLabel(end))),
+  ].sort((a, b) => a - b);
   const [reviewing, setReviewing] = useState(false);
   const [problems, setProblems] = useState<Problems>({});
   const [busy, setBusy] = useState(false);
@@ -156,11 +163,24 @@ export function StartProposal({navigation, route}: MainStackScreenProps<'StartPr
       <EmergencyReadProblem error={emergencies.error} />
     )
   ) : inForce.length === 0 ? (
-    <Card>
-      <Text variant="body" color={theme.colors.textSecondary}>
-        No emergency is in force, so this can’t be decided faster.
-      </Text>
-    </Card>
+    <>
+      <Card>
+        <Text variant="body" color={theme.colors.textSecondary}>
+          No emergency is in force, so this can’t be decided faster.
+        </Text>
+      </Card>
+      {sent.length > 0 && (
+        <Button
+          variant="secondary"
+          fullWidth
+          onPress={() => {
+            setDraft(sent[sent.length - 1]);
+            setReviewing(false);
+          }}>
+          Bring back what was sent
+        </Button>
+      )}
+    </>
   ) : null;
 
   const why = failed !== null && (
