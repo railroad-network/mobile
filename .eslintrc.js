@@ -7,7 +7,7 @@ module.exports = {
       'error',
       {
         selector:
-          "JSXOpeningElement[name.name=/(ScrollView|FlatList|SectionList|FlashList)$/]:not(:has(JSXAttribute[name.name='keyboardShouldPersistTaps'])):not(:has(JSXSpreadAttribute))",
+          "JSXOpeningElement:matches([name.name=/(ScrollView|FlatList|SectionList|FlashList)$/], [name.property.name=/(ScrollView|FlatList|SectionList|FlashList)$/]):not(:has(JSXAttribute[name.name='keyboardShouldPersistTaps'])):not(:has(JSXSpreadAttribute))",
         message:
           'Add keyboardShouldPersistTaps="handled", or the first press with the keyboard open does nothing.',
       },
