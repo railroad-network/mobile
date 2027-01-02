@@ -708,8 +708,45 @@ describe('RecoverChoice', () => {
     expect(navigation.navigate).toHaveBeenCalledWith('Passphrase');
   });
 
+  const choice = (navigation = nav()) =>
+    render(<RecoverChoice navigation={navigation} route={{} as any} />);
+  const NOBODY = 'No, nobody else can open it';
+  const SOMEBODY = 'Yes, or I’m not sure';
+  const CIRCLE = 'Rebuild your key with help';
+
+  test('asks about the old phone before it offers any way back', async () => {
+    const r = await choice();
+    expect(hasText(r, 'Could somebody else open your old phone or laptop?')).toBe(true);
+    expect(hasText(r, 'get past its lock or break into it')).toBe(true);
+    expect(hasText(r, 'unpair it now')).toBe(true);
+    expect(hasText(r, 'Sync while the app is closed')).toBe(true);
+    expect(hasText(r, CIRCLE)).toBe(false);
+    expect(hasText(r, 'wallet export you saved earlier')).toBe(false);
+  });
+
+  test('when somebody could, says what to do and offers no way back', async () => {
+    const navigation = nav();
+    const r = await choice(navigation);
+    await press(button(r, SOMEBODY));
+
+    expect(hasText(r, 'Don’t bring this identity back')).toBe(true);
+    expect(hasText(r, 'retire your old key')).toBe(true);
+    expect(hasText(r, CIRCLE)).toBe(false);
+    await press(button(r, 'Create a new wallet instead'));
+    expect(navigation.navigate).toHaveBeenCalledWith('Passphrase');
+  });
+
+  test('an answer can be taken back', async () => {
+    const r = await choice();
+    await press(button(r, SOMEBODY));
+    await press(button(r, 'Back to the question'));
+    await press(button(r, NOBODY));
+    expect(hasText(r, CIRCLE)).toBe(true);
+  });
+
   test('the circle option asks for holders in person or by voice', async () => {
-    const r = await render(<RecoverChoice navigation={nav()} route={{} as any} />);
+    const r = await choice();
+    await press(button(r, NOBODY));
     expect(hasText(r, 'enough of them with you in person')).toBe(true);
     expect(hasText(r, 'read a code back to you by voice')).toBe(true);
     expect(hasText(r, 'on a call')).toBe(false);

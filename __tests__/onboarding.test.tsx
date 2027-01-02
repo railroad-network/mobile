@@ -631,6 +631,23 @@ describe('WalletReady', () => {
     expect(queryByLabel(r, 'QR code for rrn1readyaddress')).not.toBeNull();
   });
 
+  test('after a recovery, says what to do if the old phone turns up', async () => {
+    mockOnboarding.createdAddress = 'rrn1readyaddress';
+    mockOnboarding.recoveredWallet = {address: 'rrn1readyaddress'};
+    const r = await renderScreen(<WalletReady navigation={nav()} route={{} as any} />);
+
+    expect(hasText(r, 'If your old phone or laptop turns up, erase the wallet on it')).toBe(true);
+    expect(hasText(r, 'Before you erase it, ask the people whose recovery pieces you hold there')).toBe(true);
+    expect(hasText(r, 'send anything it signed and never sent')).toBe(true);
+    expect(hasText(r, 'open this app’s Settings, then Factory reset')).toBe(true);
+    expect(hasText(r, 'If you can’t unlock the app, uninstall it, or on an iPhone erase the whole phone.')).toBe(true);
+    expect(hasText(r, 'Whoever runs your station can help you move it there.')).toBe(true);
+    expect(hasText(r, 'one device at a time')).toBe(true);
+    expect(hasText(r, 'keep it on a laptop instead')).toBe(true);
+    expect(hasText(r, 'unpair your old phone')).toBe(false);
+    mockOnboarding.recoveredWallet = null;
+  });
+
   test('"Join your community" enters pairing (tagged as onboarding)', async () => {
     mockOnboarding.createdAddress = 'rrn1readyaddress';
     const navigation = nav();
