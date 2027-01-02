@@ -23,7 +23,10 @@ import {ScrollView, StyleSheet, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {Badge, Banner, Button, Card, ScreenHeader, Text} from '../../components';
+import {hashHex} from '../../crypto/hash';
+import {hexToBytes} from '../../crypto/hex';
 import {
+  deadlineLabel,
   useIdentity,
   usePendingCharter,
   useSignFoundingCharter,
@@ -129,7 +132,8 @@ function CeremonyBody({
   const status: CharterStatus = live.body_hex === reviewed.body_hex ? 'ready' : 'changed';
   // Hold the just-signed confirmation locally: the refetch that follows may lag,
   // and if this signature published the charter we want to say so immediately.
-  const [justSigned, setJustSigned] = useState(false);
+  const [signedBody, setSignedBody] = useState<string>();
+  const justSigned = signedBody === reviewed.body_hex;
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
 
@@ -145,7 +149,7 @@ function CeremonyBody({
     const result = await signCharter(reviewed);
     setBusy(false);
     if (result.ok) {
-      setJustSigned(true);
+      setSignedBody(reviewed.body_hex);
       onSigned();
       return;
     }
@@ -178,6 +182,12 @@ function CeremonyBody({
         <Text variant="caption" color={theme.colors.textMuted}>
           A community’s constitution. Its founders authorize it by each signing
           this same body from their own device.
+        </Text>
+        <Text variant="caption" color={theme.colors.textSecondary}>
+          Written {deadlineLabel(reviewed.created_at)}
+        </Text>
+        <Text variant="mono" color={theme.colors.textSecondary} selectable>
+          {hashHex(hexToBytes(reviewed.body_hex))}
         </Text>
       </View>
 
