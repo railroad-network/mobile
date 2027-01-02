@@ -118,19 +118,18 @@ describe('the identity the phone belongs to', () => {
     expect(await openedAddress()).toBe(other.address);
   });
 
-  test('is not doubted because of one stray piece sealed to someone else', async () => {
+  test('is not called another because of one stray piece sealed to someone else', async () => {
     const wallet = await memberPhone();
     await saveHeldShard(piece('rrn1stranger', 'rrn1somebodyelse'));
 
-    await restore(wallet);
-
-    expect(await openedAddress()).toBe(wallet.address);
+    await expect(restore(wallet)).rejects.toThrow(UnnamedIdentityError);
   });
 
   test.each([
     ['notification preferences', SecureStoreKeys.NOTIFICATION_PREFS],
   ])('is not blocked by %s the phone cannot read', async (_, record) => {
     const wallet = await memberPhone();
+    await setupFor(wallet.address);
     await setBackgroundSyncEnabled(false);
     phone.screenLock = false;
     await expect(
@@ -234,7 +233,7 @@ describe('the event bookmark', () => {
   test('goes when nothing says whose it is', async () => {
     const wallet = await memberPhone();
 
-    await restore(wallet);
+    await restore(wallet, true);
 
     expect(await getCursor(STATION)).toBe(0);
   });
@@ -246,7 +245,7 @@ describe('the event bookmark', () => {
     await restore(anotherWallet(), true);
     await setCursor(STATION, {sent: 0, answered: 42});
 
-    await restore(before);
+    await restore(before, true);
 
     expect(await getCursor(STATION)).toBe(0);
   });

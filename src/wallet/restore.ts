@@ -47,11 +47,11 @@ export class UnnamedIdentityError extends Error {
  * Unless `replaceOtherIdentity` is set, rejects with {@link OtherIdentityError}
  * and changes nothing when the phone can tell it belongs to someone else: the
  * recovery setup or the background copy names another identity, or pieces are
- * held and none is sealed to this one. With none of those stored and no piece
- * sealed to this one it cannot tell, and rejects with
- * {@link UnnamedIdentityError}. A record it cannot read counts as not stored.
- * Held pieces are asked only where no other record names this identity, since
- * an earlier replacement leaves pieces sealed to the one before.
+ * held and none is sealed to this one. Where neither of those two records names
+ * this identity it cannot tell, and rejects with {@link UnnamedIdentityError};
+ * a piece sealed to this one may be left from before another took over. A
+ * record it cannot read counts as not stored. Held pieces are asked only where
+ * no other record names this identity.
  *
  * A rejection leaves the stored wallet in place. Once it is replaced this
  * resolves, whether or not the other identity's records could be removed.
@@ -72,13 +72,15 @@ export async function restoreWallet(
   const namedThisIdentity =
     setup?.originalAddress === wallet.address || copyIsThisIdentity;
   const key = wallet.publicKey().toBytes();
-  const sealedToThisIdentity = held.some(piece => shardIsForKey(piece.holderAddress, key));
-  const piecesAreAnothers = !namedThisIdentity && held.length > 0 && !sealedToThisIdentity;
+  const piecesAreAnothers =
+    !namedThisIdentity &&
+    held.length > 0 &&
+    !held.some(piece => shardIsForKey(piece.holderAddress, key));
   if (!options.replaceOtherIdentity) {
     if (setupIsAnothers || copyIsAnothers || piecesAreAnothers) {
       throw new OtherIdentityError();
     }
-    if (!namedThisIdentity && !sealedToThisIdentity) {
+    if (!namedThisIdentity) {
       throw new UnnamedIdentityError();
     }
   }

@@ -26,6 +26,7 @@ import {StationClientError, type StationClient} from '../src/network/StationClie
 import type {VerifiedProposal} from '../src/wallet/verifiedRecord';
 import {recoveryAdviceCopy} from '../src/screens/onboarding/recoveryAdviceCopy';
 import {loadHeldShards, saveHeldShard} from '../src/wallet/heldShards';
+import {saveRecoveryConfig} from '../src/wallet/recoveryConfig';
 import {saveProfile} from '../src/wallet/profile';
 import {createWallet, loadWallet, saveWalletToBytes, Wallet} from '../src/wallet/Wallet';
 
@@ -209,9 +210,16 @@ async function unlock(passphrase = PASS) {
   await press('Unlock');
 }
 
-/** A wallet with a piece held for a friend beside it, and a nickname. */
+/** A wallet with its recovery set up, a piece held for a friend, and a nickname. */
 async function memberPhone(options: {locked: boolean}) {
   const wallet = await createWallet(PASS, undefined, {requireBiometric: options.locked});
+  await saveRecoveryConfig({
+    originalAddress: wallet.address,
+    threshold: 2,
+    total: 3,
+    holders: [],
+    createdAt: 1,
+  });
   await saveHeldShard({
     originalAddress: 'rrn1friend',
     holderAddress: wallet.address,
