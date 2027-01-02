@@ -316,7 +316,7 @@ function ProposalBody({
         </Text>
         {amends && unrefreshed && (
           <Text variant="body" color={theme.colors.warning}>
-            Your station couldn’t be asked again, so the figures here may be out of date.
+            This couldn’t be refreshed from your station, so the figures here may be out of date.
           </Text>
         )}
         {neverVoted ? (

@@ -61,8 +61,15 @@ function without(a: string[], b: string[]): string[] {
   });
 }
 
-/** For these a higher number takes from members. For the others a lower one does. */
-const LOSS_IS_MORE = new Set(['max_consecutive_renewals']);
+/**
+ * Raising one of these can take from members too: it can lock the charter, or
+ * hold back everything they pass. For the other numbers, only lowering does.
+ */
+const EITHER_WAY = new Set([
+  'charter_quorum_pct',
+  'charter_approval_pct',
+  'implementation_delay_days',
+]);
 
 /**
  * Where a change is listed: what takes something from members first, then the
@@ -77,12 +84,13 @@ function rank(change: CharterChange): number {
     return 2;
   }
   if (from.tag === 'Entries' && to.tag === 'Entries') {
-    return without(from.value, to.value).length > 0 ? 0 : 1;
+    // One of two equal entries going takes nothing away.
+    return from.value.some(entry => !to.value.includes(entry)) ? 0 : 1;
   }
   if (from.tag === 'Count' && to.tag === 'Count') {
     const [was, becomes] =
       effect.tag === 'InForce' ? [effect.from, effect.to] : [from.value, to.value];
-    return (LOSS_IS_MORE.has(field) ? becomes > was : becomes < was) ? 0 : 1;
+    return becomes < was || EITHER_WAY.has(field) ? 0 : 1;
   }
   return 1;
 }
