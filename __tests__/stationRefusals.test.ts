@@ -191,6 +191,11 @@ test.each([
   ['publish-listing', 'marketplace.lifecycle.already_created', 'You’ve already published this listing.'],
   ['inquire', 'marketplace.inquiry.already_opened', 'You’ve already sent this inquiry.'],
   ['load', 'station.own_ledger_only', 'You can only see your own balance and payments.'],
+  [
+    'inquire',
+    'station.member_ended',
+    'A membership this needs has ended, so it can’t be done. Ask whoever runs your station.',
+  ],
   ['escalate', 'dispute.ruled_for_you', 'The jury ruled your way, so only the other side can appeal.'],
   ['escalate', 'dispute.too_few_voters', 'Too few members can vote to change anything, so no vote was opened.'],
   ['take-back', 'marketplace.inquiry.already_signed_up', 'The buyer has already signed up, so this yes can’t be taken back.'],
