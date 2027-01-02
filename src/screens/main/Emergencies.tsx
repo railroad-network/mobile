@@ -3,7 +3,7 @@
  * sign, to ask for one and to end one. While a request waits it says how many
  * have signed and not who (ADR-0056).
  */
-import {useState} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import {ScrollView, View} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
@@ -36,6 +36,7 @@ import {
   days,
   DeclarationWords,
   EmergencyReadProblem,
+  NotACallForHelp,
   stillInForce,
 } from './emergencyDisplay';
 import {UnverifiedRecordBanner} from './UnverifiedRecordBanner';
@@ -49,11 +50,17 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
   const own = useIdentity().data?.address;
   const name = (address: string) => (address === own ? 'you' : shortAddress(address));
   const inForce = stillInForce(data);
+  const waits = (data?.waiting_declarations.length ?? 0) > 0;
+  const asked = data?.waiting_declarations.filter(w => w.author === own).length ?? 0;
+  const scroll = useRef<ScrollView>(null);
+  // Coming back from asking, the list is still where the member left it.
+  useEffect(() => scroll.current?.scrollTo({y: 0, animated: false}), [asked]);
   // Kept here: the request it is about leaves the list, and its card with it.
   const [gone, setGone] = useState<Failure | null>(null);
 
   return (
     <ScrollView
+      ref={scroll}
       style={{backgroundColor: theme.colors.bg}}
       contentContainerStyle={{
         paddingTop: insets.top + theme.spacing.sm,
@@ -62,6 +69,7 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
         gap: theme.spacing.lg,
       }}>
       <ScreenHeader title="Emergencies" onBack={() => navigation.goBack()} />
+      {waits && <NotACallForHelp />}
 
       {error !== null && <EmergencyReadProblem error={error} />}
       {data === undefined && error === null && (
@@ -113,7 +121,7 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
             </View>
           )}
 
-          {data.waiting_declarations.length > 0 && (
+          {waits && (
             <View style={{gap: theme.spacing.sm}}>
               <Text variant="label" color={theme.colors.textSecondary}>
                 Waiting for signatures
@@ -131,7 +139,7 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
             </View>
           )}
 
-          {inForce.length === 0 && data.waiting_declarations.length === 0 && (
+          {inForce.length === 0 && !waits && (
             <Card>
               <Text variant="body" color={theme.colors.textSecondary}>
                 No emergency is in force, and nobody is asking for one.
@@ -141,7 +149,7 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
 
           {voter === 'yes' && (
             <Button
-              variant="primary"
+              variant={waits ? 'secondary' : 'primary'}
               size="lg"
               fullWidth
               onPress={() => navigation.navigate('AskForEmergency')}>
@@ -174,12 +182,14 @@ function endsTheRequest(failure: Failure): boolean {
 
 function SignButton({
   label,
+  strong = false,
   action,
   ready,
   sign,
   onGone,
 }: {
   label: string;
+  strong?: boolean;
   action: Action;
   /** False until the record to be signed has been opened and checked. */
   ready: boolean;
@@ -212,7 +222,12 @@ function SignButton({
           <FailureNotice failure={failed} action={action} />
         </Banner>
       )}
-      <Button variant="secondary" fullWidth loading={busy} disabled={!ready} onPress={press}>
+      <Button
+        variant={strong ? 'primary' : 'secondary'}
+        fullWidth
+        loading={busy}
+        disabled={!ready}
+        onPress={press}>
         {label}
       </Button>
     </>
@@ -367,6 +382,7 @@ function Request({
           </Text>
           <SignButton
             label="Sign this request"
+            strong
             action="sign-emergency"
             ready={record.data !== undefined}
             sign={() => sign(record.data!)}

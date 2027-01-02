@@ -31,6 +31,7 @@ import {
   days,
   DeclarationWords,
   EmergencyReadProblem,
+  NotACallForHelp,
   stillInForce,
 } from './emergencyDisplay';
 import {useVoter} from './useVoter';
@@ -81,6 +82,7 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
   const beside = besideThose(inForce, draft.days * DAY);
   // After a lost answer the new entry in the list may be the member's own.
   const mayHaveGone = failed?.outcome === 'unknown' || failed?.outcome === 'earlier-unknown';
+  const lookingFirst = unseen && !busy && !mayHaveGone;
 
   const set = (field: 'reason' | 'scope') => (value: string) => {
     setDraft({...draft, [field]: value});
@@ -142,7 +144,7 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
         </Text>
       );
     }
-    if (unseen && !busy && !mayHaveGone) {
+    if (lookingFirst) {
       return (
         <>
           {why}
@@ -265,6 +267,8 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
 
   return (
     <ScrollView
+      // Each step starts at its top, where it says that nobody is called.
+      key={lookingFirst ? 'first' : reviewing ? 'review' : 'form'}
       style={{backgroundColor: theme.colors.bg}}
       keyboardShouldPersistTaps="handled"
       contentContainerStyle={{
@@ -277,6 +281,7 @@ export function AskForEmergency({navigation}: MainStackScreenProps<'AskForEmerge
         title="Ask for an emergency"
         onBack={() => (reviewing ? setReviewing(false) : navigation.goBack())}
       />
+      <NotACallForHelp />
       {error !== null && <EmergencyReadProblem error={error} />}
       {step()}
     </ScrollView>
