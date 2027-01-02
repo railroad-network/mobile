@@ -1,8 +1,6 @@
 /**
  * Refusals of a new proposal. The station gives most of them no reason code yet,
- * so they are told apart by what it says. A reason, once it sends one, is what
- * counts. `station_refusals.json` holds the station's words, and CI checks them
- * against its source.
+ * so they are told apart by what it says.
  */
 import {revealDiagnostic, type Failure} from './failure';
 
@@ -76,7 +74,7 @@ export function explainProposalRefusal(failure: Failure): Failure {
         ...failure,
         cause: {
           ...failure.cause,
-          sentence: typeof sentence === 'string' ? sentence : sentence(found),
+          appWords: typeof sentence === 'string' ? sentence : sentence(found),
         },
       };
     }

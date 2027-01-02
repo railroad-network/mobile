@@ -94,16 +94,18 @@ export function memberIsEligibleVoter(args: {
  * memberIsEligibleVoter}). Note it still cannot tell whether *this* member has
  * already co-signed or voted (that needs the detail read), so it is a hint, not
  * a promise: the detail screen makes the final call and the station is the
- * authority that rejects a duplicate. A charter amendment cannot be signed on
- * the phone, so it never asks for the member.
+ * authority that rejects a duplicate.
  */
 export function proposalIsActionable(
   proposal: StationProposalSummary,
   eligible: boolean,
 ): boolean {
-  return (
-    eligible && proposal.kind !== 'charter_amendment' && proposalAction(proposal) !== 'none'
-  );
+  return eligible && canSignHere(proposal.kind) && proposalAction(proposal) !== 'none';
+}
+
+/** The app cannot yet show what an amendment changes. */
+export function canSignHere(kind: StationProposalKind): boolean {
+  return kind !== 'charter_amendment';
 }
 
 /** What action, if any, the proposal's phase currently allows. */
@@ -131,15 +133,16 @@ export function cosignersFor(charterThreshold: number, voters: number): number {
 }
 
 /**
- * The co-signers a proposal this member started now would need, in words. During
- * grace the voters are the founders and the established members together, and
- * the phone is not told who is both, so it may only be able to bound the number.
+ * During grace the voters are the founders and the established members
+ * together, and the phone is not told who is both, so it may only be able to
+ * bound the number.
  */
 export function cosignersNeeded(args: {
   charterThreshold: number;
   founders: string[];
   ownAddress: string | undefined;
-  ownEstablished: boolean;
+  /** Undefined until this member's standing has been read. */
+  ownEstablished: boolean | undefined;
   inGrace: boolean;
   established: number;
 }): string {
@@ -148,15 +151,20 @@ export function cosignersNeeded(args: {
   let fewest = established;
   let most = established;
   if (inGrace) {
-    // An established member who is not a founder is one voter more.
-    const counted = ownEstablished && established > 0;
-    fewest = Math.max(founders.length + (counted && !ownFounder ? 1 : 0), established);
-    most = founders.length + established - (counted && ownFounder ? 1 : 0);
+    // Who is both a founder and established, as far as this member's own case shows.
+    const known = ownEstablished !== undefined && established > 0;
+    const leastBoth = known && ownFounder && ownEstablished ? 1 : 0;
+    const mostBoth = Math.min(
+      founders.length - (known && ownFounder && !ownEstablished ? 1 : 0),
+      established - (known && !ownFounder && ownEstablished ? 1 : 0),
+    );
+    fewest = founders.length + established - Math.max(mostBoth, leastBoth);
+    most = founders.length + established - leastBoth;
   }
   const low = cosignersFor(charterThreshold, fewest);
   const high = cosignersFor(charterThreshold, most);
   if (low !== high) {
-    return `${low} or ${high} co-signers`;
+    return `${low} ${high - low === 1 ? 'or' : 'to'} ${high} co-signers`;
   }
   return high === 1 ? '1 co-signer' : `${high} co-signers`;
 }

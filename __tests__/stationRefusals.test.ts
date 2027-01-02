@@ -230,8 +230,7 @@ const UNREADABLE =
 const NOT_THE_AUTHOR =
   'Your station doesn’t see this phone’s wallet as the author. Pair this phone with it again.';
 
-/** What a member reads for each refusal of a new proposal, by the station's name for it. */
-const PROPOSAL: Record<string, string> = {
+const SENTENCE_FOR_REFUSAL: Record<string, string> = {
   EmptyTitle: 'Add a title.',
   TitleTooLong: 'The title is too long. Shorten it.',
   EmptyBody: 'Add the text of your proposal.',
@@ -259,7 +258,7 @@ const proposalSays = (message: string, code = -32602) =>
 
 describe('a refused proposal from a station that sends no reason', () => {
   test.each(refusals.filter(c => c.action === 'propose'))('$refusal', c => {
-    expect(proposalSays(c.message, c.code)).toBe(PROPOSAL[c.refusal]);
+    expect(proposalSays(c.message, c.code)).toBe(SENTENCE_FOR_REFUSAL[c.refusal]);
   });
 
   // The words of the station's own request handling, which names no refusal.

@@ -11,8 +11,6 @@
  *   and cast on a second, deliberate tap.
  * - **Concluded (or otherwise not open) →** read-only, showing the outcome.
  *
- * A charter amendment offers neither: the app cannot yet show what it changes.
- *
  * The read surface can't say whether *this* member has already co-signed or
  * voted, so the screen offers the action optimistically and lets the station be
  * the authority: a duplicate comes back as a typed rejection, surfaced plainly
@@ -48,6 +46,7 @@ import {
 } from '../../ledger';
 import type {VoteChoice} from '../../wallet/governance';
 import {
+  canSignHere,
   cosignersFor,
   kindLabel,
   memberIsEligibleVoter,
@@ -167,10 +166,8 @@ function ProposalBody({
   // What the phase allows, and what this member may actually do: an ineligible
   // member (a New non-founder under grace) is offered no ballot (ADR-0015).
   const phaseAction = proposalAction(proposal);
-  // The signed record says what kind it is, not the station's summary.
-  const amendment = v?.kind === 'charter_amendment';
-  const action = eligible && !amendment ? phaseAction : 'none';
-  // The voters counted when it opened, where a tally could be made.
+  const signedUnsignable = v !== undefined && !canSignHere(v.kind);
+  const action = eligible && !signedUnsignable ? phaseAction : 'none';
   const needed =
     cosignThreshold !== undefined && proposal.tally.eligible_voters > 0
       ? cosignersFor(cosignThreshold, proposal.tally.eligible_voters)
@@ -360,7 +357,7 @@ function ProposalBody({
       return null;
     }
 
-    if (amendment && proposal.phase !== 'concluded') {
+    if (signedUnsignable && proposal.phase !== 'concluded') {
       return (
         <Banner variant="info" title="Not on this phone yet">
           This app can’t show what this changes yet, so you can’t sign it here.

@@ -498,11 +498,6 @@ export function useStatutes(): UseQueryResult<StationStatuteSummary[]> {
   });
 }
 
-/**
- * Returns a function that starts a proposal: it signs it on-device and sends it.
- * The same words after a lost answer present the record already signed, so there
- * is only ever one. Once the station holds it, the draft is dropped.
- */
 export function useSubmitProposal(): (
   draft: ProposalDraft,
 ) => Promise<WriteResult<{proposalId: string}>> {

@@ -1,7 +1,3 @@
-/**
- * Start a proposal: write a rule, see it as the others will, and sign it. What
- * is typed is kept in memory across an app lock (see `ledger/drafts`).
- */
 import {useState} from 'react';
 import {ScrollView} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
@@ -34,7 +30,6 @@ const EMPTY: ProposalDraft = {title: '', body: '', appliesTo: ''};
 
 type Problems = Partial<Record<keyof ProposalDraft, string>>;
 
-/** What the station would not take, counted as it counts. */
 function problemsWith({title, body, appliesTo}: ProposalDraft): Problems {
   const problems: Problems = {};
   if (cleanMemberText(title) === '') {
@@ -94,7 +89,6 @@ export function StartProposal({navigation}: MainStackScreenProps<'StartProposal'
 
   const bootstrap = identity.data?.bootstrap;
   const rules = charter.data;
-  // Without these the screen could not say what signing does.
   const terms =
     rules?.published === true && bootstrap !== undefined
       ? {
@@ -102,7 +96,7 @@ export function StartProposal({navigation}: MainStackScreenProps<'StartProposal'
             charterThreshold: rules.cosign_threshold,
             founders: rules.founders,
             ownAddress: identity.data?.address,
-            ownEstablished: reputation.data !== undefined && reputation.data.band !== 'New',
+            ownEstablished: reputation.data && reputation.data.band !== 'New',
             inGrace: bootstrap.inGrace,
             established: bootstrap.established,
           }),

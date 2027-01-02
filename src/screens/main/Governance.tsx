@@ -1,8 +1,7 @@
 /**
  * Governance (T1.9.8) — the community's constitutional layer on the phone,
  * reached from a row on Community. It reads three things from the station and
- * renders them. A voter starts a proposal from here; co-signing and voting live
- * on the proposal detail screen this hub pushes into.
+ * renders them.
  *
  * The three sections mirror the station's read surface:
  *
@@ -82,18 +81,18 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
     founders: charter.data?.founders ?? [],
   });
   const published = charter.data?.published;
-  // A founder is not yet a voter while the charter is being signed.
-  const founding =
+  const awaitingCharter =
     published === false &&
     ownAddress !== undefined &&
     pendingCharter.data?.founders.includes(ownAddress) === true;
-  const cosigners =
+  const standingRead = bootstrap !== undefined && reputation.data !== undefined;
+  const cosignersPhrase =
     charter.data !== undefined && bootstrap !== undefined
       ? cosignersNeeded({
           charterThreshold: charter.data.cosign_threshold,
           founders: charter.data.founders,
           ownAddress,
-          ownEstablished: established,
+          ownEstablished: reputation.data && established,
           inGrace: bootstrap.inGrace,
           established: bootstrap.established,
         })
@@ -168,7 +167,7 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
       )}
 
       {charter.data !== undefined && (
-        <CharterCard theme={theme} charter={charter.data} cosigners={cosigners} />
+        <CharterCard theme={theme} charter={charter.data} cosignersPhrase={cosignersPhrase} />
       )}
 
       {/* While the community is bootstrapping, its founders stand in as the
@@ -187,7 +186,7 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
           <Text variant="label" color={theme.colors.textSecondary}>
             Proposals
           </Text>
-          {founding && (
+          {awaitingCharter && (
             <Text variant="body" color={theme.colors.textSecondary}>
               The charter isn’t finished yet.
             </Text>
@@ -201,8 +200,7 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
               Start a proposal
             </Button>
           )}
-          {/* Nobody is told no until their standing has been read. */}
-          {published === true && bootstrap !== undefined && reputation.data !== undefined && !eligible && (
+          {published === true && standingRead && !eligible && (
             <Text variant="body" color={theme.colors.textSecondary}>
               Only members who can vote here can start a proposal.
               {bootstrap.inGrace ? ' For now the founders decide.' : ''}
@@ -255,12 +253,11 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
 function CharterCard({
   theme,
   charter,
-  cosigners,
+  cosignersPhrase,
 }: {
   theme: Theme;
   charter: StationCharter;
-  /** How many co-signers a proposal needs today, in words. */
-  cosigners: string;
+  cosignersPhrase: string;
 }) {
   if (!charter.published) {
     return (
@@ -319,7 +316,7 @@ function CharterCard({
           <Text variant="caption" color={theme.colors.textMuted}>
             Proposals deliberate and vote for {charter.deliberation_window_days}{' '}
             {charter.deliberation_window_days === 1 ? 'day' : 'days'}, and need{' '}
-            {cosigners} to open. Founded by{' '}
+            {cosignersPhrase} to open. Founded by{' '}
             {charter.founders.length}{' '}
             {charter.founders.length === 1 ? 'member' : 'members'}.
           </Text>

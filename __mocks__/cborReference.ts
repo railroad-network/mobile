@@ -1,8 +1,3 @@
-/**
- * The canonical (dCBOR) encoding of the tagged tree `src/crypto/cbor.ts` builds,
- * for tests, where the Rust encoder is not loaded. It covers what a proposal
- * uses: maps, text (in normal form C), integers and byte strings.
- */
 import type {CborValue} from '../src/crypto/cbor';
 import {utf8ToBytes} from '../src/crypto/utf8';
 
@@ -33,7 +28,7 @@ function encode(value: CborValue): number[] {
   if ('text' in value) {
     return textBytes(value.text);
   }
-  if ('int' in value) {
+  if ('int' in value && !value.int.startsWith('-')) {
     return head(0, Number(value.int));
   }
   if ('bytes' in value) {

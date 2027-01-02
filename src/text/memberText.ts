@@ -47,7 +47,6 @@ export function cleanMemberText(raw: string): string {
   return DRAWS_SOMETHING.test(oneLine) ? capMarks(oneLine) : '';
 }
 
-/** {@link cleanMemberText} for each line of a longer text, keeping the lines. */
 export function cleanMemberLines(raw: string): string {
   return raw.split('\n').map(cleanMemberText).join('\n').trim();
 }

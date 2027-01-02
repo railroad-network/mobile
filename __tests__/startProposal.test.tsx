@@ -1,9 +1,5 @@
 /**
  * @format
- *
- * Starting a proposal on the phone: who is offered it, what the member is told
- * before signing, that no number of presses or lost answers makes two, and
- * where what they typed goes.
  */
 import React from 'react';
 import ReactTestRenderer, {act} from 'react-test-renderer';
@@ -23,7 +19,6 @@ import {ThemeProvider} from '../src/theme';
 const ME = 'rrn1qme';
 let mockOwn = ME;
 
-/** Stands in for the station: it holds each proposal it is given, by id. */
 const mockStation = {
   stationAddress: 'rrn1station',
   presented: [] as string[],
@@ -168,13 +163,15 @@ async function render(screen: React.ReactElement): Promise<void> {
 const hub = () => render(<Governance navigation={navigation as any} route={{} as any} />);
 const form = () => render(<StartProposal navigation={navigation as any} route={{} as any} />);
 
-/** As an app lock does: the screen goes away with everything it held. */
 async function unmount(): Promise<void> {
   await act(async () => {
     renderer.unmount();
   });
   queries.clear();
 }
+
+/** An app lock takes the screen away with everything it held. */
+const lockApp = unmount;
 
 function textOf(node: Instance): string {
   return node.children.map(c => (typeof c === 'string' ? c : textOf(c))).join('');
@@ -378,7 +375,7 @@ describe('sending', () => {
     mockStation.loseReplies = 1;
     await writeAndReview();
     await press('Sign and send');
-    await unmount();
+    await lockApp();
 
     await form();
     await press('Review');
@@ -408,7 +405,7 @@ describe('what was typed', () => {
   test('is there again after the app locked', async () => {
     await form();
     await write();
-    await unmount();
+    await lockApp();
 
     await form();
     expect(input('Title').props.value).toBe('Quiet hours');
@@ -418,7 +415,7 @@ describe('what was typed', () => {
   test('is gone once sent', async () => {
     await writeAndReview();
     await press('Sign and send');
-    await unmount();
+    await lockApp();
 
     await form();
     expect(input('Title').props.value).toBe('');
@@ -427,12 +424,12 @@ describe('what was typed', () => {
   test('is gone when another wallet is opened, and stays for the same one', async () => {
     await form();
     await write();
-    await unmount();
+    await lockApp();
 
     forgetWalletMemory(ME);
     await form();
     expect(input('Title').props.value).toBe('Quiet hours');
-    await unmount();
+    await lockApp();
 
     forgetWalletMemory('rrn1qother');
     await form();
@@ -442,7 +439,7 @@ describe('what was typed', () => {
   test('is never another wallet’s to read', async () => {
     await form();
     await write();
-    await unmount();
+    await lockApp();
 
     mockOwn = 'rrn1qother';
     await form();

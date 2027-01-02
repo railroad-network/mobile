@@ -28,9 +28,9 @@ import {revealDiagnostic, type Cause, type Failure} from './failure';
 type StationCause = Extract<Cause, {from: 'station'}>;
 type ChannelCause = Extract<Cause, {from: 'channel'}>;
 
-function reasonSentence({reason, params, retryAt, sentence}: StationCause): string | undefined {
-  if (sentence !== undefined) {
-    return sentence;
+function reasonSentence({reason, params, retryAt, appWords}: StationCause): string | undefined {
+  if (appWords !== undefined) {
+    return appWords;
   }
   if (
     reason === undefined ||

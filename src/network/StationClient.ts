@@ -739,9 +739,8 @@ export class StationClient {
   }
 
   /**
-   * `governance_submit_proposal` — start a proposal. `canonicalPayload` and
-   * `signature` come from `createSignedProposal`; the station checks that the
-   * author is this paired mobile and may propose.
+   * `governance_submit_proposal` — start a proposal. The station checks that
+   * the author is this paired mobile and may propose.
    */
   async submitGovProposal(
     canonicalPayload: Uint8Array,

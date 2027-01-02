@@ -1,10 +1,6 @@
 /**
  * Building and signing governance records on-device.
  *
- * A member can **start a proposal** for a rule, **co-sign** one (endorsing it
- * toward the publication threshold) and **cast a vote** on a published one. A
- * charter amendment is not written here.
- *
  * As with {@link createSendProposal} and {@link createSignedVouch} the canonical
  * CBOR is built here with the {@link cbor} helpers and shipped to Rust for
  * canonicalization + signing, byte-identical to the station's `ProposalCosign`
@@ -29,7 +25,6 @@ import {hashHex} from '../crypto/hash';
 import type {StationPendingCharter} from '../network/StationClient';
 import type {Wallet} from './Wallet';
 
-/** The `kind` discriminant the station stamps on a proposal's canonical CBOR. */
 const PROPOSAL_KIND = 'rrn.gov.proposal';
 /** The `kind` discriminant the station stamps on a co-signature's canonical CBOR. */
 const COSIGN_KIND = 'rrn.gov.proposal_cosign';
@@ -46,7 +41,6 @@ export interface ProposalDraft {
   appliesTo: string;
 }
 
-/** A signed proposal, ready to transmit to the paired station. */
 export interface SignedProposal {
   /** The content address the station will give it, hex. */
   proposalId: string;
@@ -54,15 +48,13 @@ export interface SignedProposal {
   signature: Uint8Array;
 }
 
-/** The draft as it is signed: without the space around each field. */
 export function trimmedDraft({title, body, appliesTo}: ProposalDraft): ProposalDraft {
   return {title: title.trim(), body: body.trim(), appliesTo: appliesTo.trim()};
 }
 
 /**
  * Builds and signs a {@link SignedProposal}, mirroring the station's
- * `From<Proposal> for CBOR`. With an `appliesTo` it is an administrative rule
- * for that scope.
+ * `From<Proposal> for CBOR`.
  */
 export async function createSignedProposal(
   wallet: Wallet,
