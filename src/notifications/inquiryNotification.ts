@@ -1,7 +1,3 @@
-/**
- * Notifications about the member's conversations. Like every notification here
- * it names the other side by short address and carries nothing anyone wrote.
- */
 import type {SecureStore} from '../crypto/SecureStore';
 import {shortAddress} from '../ledger/format';
 import {
@@ -25,7 +21,7 @@ export const inquiryAlertCopy = {
 };
 
 export async function announceInquiries(
-  {rows, marks, gone}: InquiryNews,
+  {openRows, marks, gone}: InquiryNews,
   station: string,
   notifier: Notifier,
   store: SecureStore,
@@ -39,14 +35,14 @@ export async function announceInquiries(
   if (!(await notifier.allowed())) {
     return;
   }
-  for (const row of rows) {
+  for (const row of openRows) {
     const mark = marks[row.inquiry_id];
-    if (mark === undefined || mark.at !== row.last_activity_at) {
+    if (mark === undefined || mark.lastActivityAt !== row.last_activity_at) {
       continue;
     }
-    const left = mark.at + QUIET_SECS - now;
-    const closing = !mark.warned && left > 0 && left <= WARNING_SECS;
-    const news = isUnread(mark) && !mark.told;
+    const left = mark.lastActivityAt + QUIET_SECS - now;
+    const closing = !mark.closingWarned && left > 0 && left <= WARNING_SECS;
+    const news = isUnread(mark) && !mark.announced;
     if (!closing && !news) {
       continue;
     }
@@ -57,38 +53,36 @@ export async function announceInquiries(
     });
     await updateInquiryMarks(station, store, current => {
       const held = current[row.inquiry_id];
-      if (held?.at === mark.at) {
-        held.told = true;
-        held.warned = held.warned || closing;
+      if (held?.lastActivityAt === mark.lastActivityAt) {
+        held.announced = true;
+        held.closingWarned = held.closingWarned || closing;
       }
     });
   }
 }
 
-/** Takes down every notification, so that what is unread can be said again. */
-export async function retractInquiryNotifications(
+export async function unannounceInquiries(
   notifier: Notifier | null,
   store: SecureStore,
 ): Promise<void> {
   for (const [station, marks] of Object.entries(await allInquiryMarks(store))) {
-    const told = Object.keys(marks).filter(id => marks[id].told || marks[id].warned);
-    for (const id of told) {
+    const said = Object.keys(marks).filter(id => marks[id].announced || marks[id].closingWarned);
+    for (const id of said) {
       await notifier?.withdraw(inquiryNotificationId(id));
     }
     await updateInquiryMarks(station, store, current => {
-      told.forEach(id => {
-        delete current[id]?.told;
-        delete current[id]?.warned;
+      said.forEach(id => {
+        delete current[id]?.announced;
+        delete current[id]?.closingWarned;
       });
     });
   }
 }
 
-/** For another identity or no station: the notifications and what was kept. */
 export async function forgetInquiries(
   notifier: Notifier | null,
   store: SecureStore,
 ): Promise<void> {
-  await retractInquiryNotifications(notifier, store);
+  await unannounceInquiries(notifier, store);
   await forgetInquiryMarks(store);
 }

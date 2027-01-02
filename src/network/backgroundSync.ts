@@ -23,7 +23,7 @@ import {readInquiryNews} from '../marketplace/inquiryNews';
 import {announceCases, retractAllCases} from '../notifications/caseNotification';
 import {
   announceInquiries,
-  retractInquiryNotifications,
+  unannounceInquiries,
 } from '../notifications/inquiryNotification';
 import {buildEventNotification} from '../notifications/eventNotification';
 import {getPrefs} from '../notifications/notificationPrefs';
@@ -77,7 +77,6 @@ export interface BackgroundSyncDeps {
   signal?: AbortSignal;
 }
 
-/** How many changed conversations one pass reads. */
 const THREADS_PER_PASS = 5;
 
 /** Default cap on each call's wait — short, to fit a background budget. */
@@ -138,7 +137,7 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
     if (!prefs.backgroundSyncEnabled) {
       await clearCredentialIfOff(store);
       await retractAllCases(notifier, store);
-      await retractInquiryNotifications(notifier, store);
+      await unannounceInquiries(notifier, store);
       return {skipped: 'disabled', received: 0, notified: 0};
     }
 
@@ -150,7 +149,7 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
     if (choice.kind === 'none') {
       await disableBackgroundSync(store);
       await retractAllCases(notifier, store);
-      await retractInquiryNotifications(notifier, store);
+      await unannounceInquiries(notifier, store);
       return {skipped: 'no-station', received: 0, notified: 0};
     }
     const {station} = choice;
@@ -205,7 +204,7 @@ export async function runBackgroundSync(deps: BackgroundSyncDeps = {}): Promise<
         }
       } else {
         await retractAllCases(notifier, store).catch(() => {});
-        await retractInquiryNotifications(notifier, store).catch(() => {});
+        await unannounceInquiries(notifier, store).catch(() => {});
       }
     }
 
