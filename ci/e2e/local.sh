@@ -4,6 +4,7 @@
 # ../station, at the commit in .station-version. Builds both, boots the named
 # emulator without a window, walks the path, and leaves phone and station up
 # until Ctrl-C. E2E_STOP=1 ends after the walk; EMULATOR_FLAGS= shows a window.
+# E2E_TOUR=1 photographs every screen in each look instead.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
@@ -49,7 +50,12 @@ until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]
   sleep 2
 done
 
-keep=(--keep)
-[ -z "${E2E_STOP:-}" ] || keep=()
+out=e2e-evidence/path
+args=(--keep)
+[ -z "${E2E_STOP:-}" ] || args=()
+if [ -n "${E2E_TOUR:-}" ]; then
+  out=e2e-evidence/screens
+  args=(--tour)
+fi
 python3 -I ci/e2e/core_path.py --apk e2e.apk --station ../station/target/release/station \
-  --out e2e-evidence/path ${keep[@]+"${keep[@]}"}
+  --out "$out" ${args[@]+"${args[@]}"}
