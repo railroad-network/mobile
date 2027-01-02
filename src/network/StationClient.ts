@@ -830,7 +830,6 @@ export class StationClient {
     } as StationEmergencies;
   }
 
-  /** `canonicalPayload`/`signature` come from `createSignedDeclaration`. */
   async submitEmergencyDeclaration(
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
@@ -843,7 +842,6 @@ export class StationClient {
     );
   }
 
-  /** A signature for a declaration or for a request to end. */
   async submitEmergencyCosign(
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
@@ -856,7 +854,6 @@ export class StationClient {
     );
   }
 
-  /** `canonicalPayload`/`signature` come from `createSignedEnding`. */
   async submitEmergencyLapse(
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
@@ -1617,7 +1614,6 @@ export interface StationEmergency {
 
 /** How far a request that still wants signatures has got. Never who signed. */
 export interface StationWaiting {
-  /** Who asked. */
   author: string;
   admitted_at: number;
   signs_until: number;
@@ -1634,7 +1630,6 @@ export interface StationWaitingDeclaration extends StationWaiting {
 export interface StationWaitingEnding extends StationWaiting {
   /** What a member signs. */
   lapse_hash: string;
-  /** The emergency it would end. */
   declaration_hash: string;
 }
 

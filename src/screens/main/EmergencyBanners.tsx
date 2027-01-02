@@ -1,4 +1,3 @@
-/** Every emergency in force, for the top of Home and Governance. */
 import {View, type StyleProp, type ViewStyle} from 'react-native';
 
 import {Banner, Button, Text} from '../../components';

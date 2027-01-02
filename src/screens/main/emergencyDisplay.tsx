@@ -1,4 +1,3 @@
-/** What the emergency screens and banners share. */
 import {Banner, Card, Text} from '../../components';
 import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {useVerifiedDeclaration} from '../../ledger';

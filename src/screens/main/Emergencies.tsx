@@ -135,7 +135,6 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
   );
 }
 
-/** A button that signs something, with what went wrong beneath it. */
 function SignButton({
   label,
   action,
