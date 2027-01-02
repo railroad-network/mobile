@@ -6,6 +6,7 @@
  * that stops part-way. Runs the real storage code over a model of the Android
  * keychain.
  */
+import {noInquiries} from '../__mocks__/noInquiries';
 import React from 'react';
 import {Platform} from 'react-native';
 import {NavigationContainer} from '@react-navigation/native';
@@ -197,6 +198,7 @@ describe('unpairing', () => {
 
 describe('a background wake', () => {
   const idle = {
+    ...noInquiries,
     myCases: async () => ({cards: [], more: 0}),
     subscribe: async () => ({lastSeenEventId: 40, events: []}),
   };
@@ -284,6 +286,7 @@ describe('a background wake', () => {
       notifier: null,
       loadCredential: async () => wallet,
       makeClient: () => ({
+        ...noInquiries,
         myCases: idle.myCases,
         subscribe: async () => {
           await factoryReset();

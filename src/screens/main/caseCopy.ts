@@ -61,7 +61,7 @@ export const casesCopy = {
     },
   },
   notificationNote:
-    'You are also told when a case needs you. That is checked only with “Sync while the app is closed” on, and phones often stop it, so open the app to be sure.',
+    'You are also told when a case needs you, or somebody writes to you about an inquiry. Those are checked only with “Sync while the app is closed” on, and phones often stop it, so open the app to be sure.',
 };
 
 export function caseTitle(card: CaseCard): string {

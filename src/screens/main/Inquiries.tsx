@@ -14,6 +14,7 @@ import {Amount, Badge, Card, Heading, ScreenHeader, Text} from '../../components
 import {LoadErrorCard} from '../../components/LoadErrorCard';
 import {relativeTime, shortAddress} from '../../ledger';
 import {useMyInquiries, useRefreshMarketplace} from '../../marketplace';
+import {useUnreadInquiries} from '../../marketplace/useInquiryNews';
 import type {StationMyInquiryRow} from '../../network/StationClient';
 import {spokenLabel} from '../../text/memberText';
 import {useTheme, type Theme} from '../../theme';
@@ -23,6 +24,7 @@ export function Inquiries({navigation}: MainStackScreenProps<'Inquiries'>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const {data, isLoading, isError, error} = useMyInquiries();
+  const unread = useUnreadInquiries(data);
   const refresh = useRefreshMarketplace();
   const [refreshing, setRefreshing] = useState(false);
 
@@ -82,7 +84,13 @@ export function Inquiries({navigation}: MainStackScreenProps<'Inquiries'>) {
       {rows.length > 0 && (
         <View style={{gap: theme.spacing.sm}}>
           {rows.map(row => (
-            <InquiryRow key={row.inquiry_id} theme={theme} navigation={navigation} row={row} />
+            <InquiryRow
+              key={row.inquiry_id}
+              theme={theme}
+              navigation={navigation}
+              row={row}
+              unread={unread.has(row.inquiry_id)}
+            />
           ))}
         </View>
       )}
@@ -94,10 +102,12 @@ function InquiryRow({
   theme,
   navigation,
   row,
+  unread,
 }: {
   theme: Theme;
   navigation: MainStackScreenProps<'Inquiries'>['navigation'];
   row: StationMyInquiryRow;
+  unread: boolean;
 }) {
   const [pressed, setPressed] = useState(false);
   const roleLine =
@@ -111,7 +121,11 @@ function InquiryRow({
       onPressIn={() => setPressed(true)}
       onPressOut={() => setPressed(false)}
       accessibilityRole="button"
-      accessibilityLabel={spokenLabel([stateLabel(row)], 'titled', row.listing_title)}>
+      accessibilityLabel={spokenLabel(
+        [unread && 'new message', stateLabel(row)],
+        'titled',
+        row.listing_title,
+      )}>
       <Card style={{backgroundColor: pressed ? theme.colors.surfaceSunken : undefined}}>
         <View style={styles.cardTop}>
           <View style={styles.cardHead}>
@@ -130,6 +144,11 @@ function InquiryRow({
                 colored={false}
                 size="sm"
               />
+            )}
+            {unread && (
+              <Badge variant="warning" size="sm" dot>
+                New
+              </Badge>
             )}
             <StateBadge row={row} />
           </View>

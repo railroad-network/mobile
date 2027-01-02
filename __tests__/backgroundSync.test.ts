@@ -5,6 +5,7 @@
  * credential, no station), the notify-per-preference behaviour, cursor advance,
  * and the always-finishes-cleanly contract — all with injected fakes, no native.
  */
+import {noInquiries} from '../__mocks__/noInquiries';
 import type {SecureStore} from '../src/crypto/SecureStore';
 import {bytesToUtf8, utf8ToBytes} from '../src/crypto/utf8';
 import {SecureStoreKeys} from '../src/crypto/constants';
@@ -99,6 +100,7 @@ describe('runBackgroundSync', () => {
     withPrefs(store, {backgroundSyncEnabled: false});
     const {notifier, shown} = collectingNotifier();
     const client: SubscribeClient = {
+      ...noInquiries,
       myCases: noCases,
       subscribe: jest.fn(async () => ({lastSeenEventId: 0, events: []})),
     };
@@ -113,6 +115,7 @@ describe('runBackgroundSync', () => {
     withPrefs(store, {});
     const {notifier} = collectingNotifier();
     const client: SubscribeClient = {
+      ...noInquiries,
       myCases: noCases,
       subscribe: jest.fn(async () => ({lastSeenEventId: 0, events: []})),
     };
@@ -129,6 +132,7 @@ describe('runBackgroundSync', () => {
     withPrefs(store, {});
     const {notifier} = collectingNotifier();
     const client: SubscribeClient = {
+      ...noInquiries,
       myCases: noCases,
       subscribe: jest.fn(async () => ({lastSeenEventId: 0, events: []})),
     };
@@ -144,6 +148,7 @@ describe('runBackgroundSync', () => {
     withPrefs(store, {}); // defaults: proposal + settlement on, confirmation off
     const {notifier, shown} = collectingNotifier();
     const client: SubscribeClient = {
+      ...noInquiries,
       myCases: noCases,
       subscribe: async (lastSeen: number) => {
         expect(lastSeen).toBe(0); // fresh cursor
@@ -171,6 +176,7 @@ describe('runBackgroundSync', () => {
     store.map.set(SecureStoreKeys.STATION_CURSORS, utf8ToBytes(JSON.stringify({[station.address]: 5})));
     const {notifier, shown} = collectingNotifier();
     const client: SubscribeClient = {
+      ...noInquiries,
       myCases: noCases,
       subscribe: async (lastSeen: number) => {
         expect(lastSeen).toBe(5);
@@ -189,6 +195,7 @@ describe('runBackgroundSync', () => {
     store.map.set(SecureStoreKeys.STATION_CURSORS, utf8ToBytes(JSON.stringify({[station.address]: 3})));
     const {notifier} = collectingNotifier();
     const client: SubscribeClient = {
+      ...noInquiries,
       myCases: noCases,
       subscribe: async () => {
         throw new Error('unreachable');
@@ -205,6 +212,7 @@ describe('runBackgroundSync', () => {
     withPrefs(store, {notificationsEnabled: false});
     const {notifier, shown} = collectingNotifier();
     const client: SubscribeClient = {
+      ...noInquiries,
       myCases: noCases,
       subscribe: async () => ({lastSeenEventId: 9, events: [event(9, 'proposal_received')]}),
     };
@@ -234,6 +242,7 @@ describe('runBackgroundSync', () => {
       makeClient: (_wallet: Wallet, address: string): SubscribeClient => {
         dialled.push(address);
         return {
+          ...noInquiries,
           myCases: noCases,
           subscribe: async () => ({lastSeenEventId: 0, events: []}),
         };
@@ -260,6 +269,7 @@ describe('runBackgroundSync', () => {
     const asked: number[] = [];
     let tail = 4;
     const client: SubscribeClient = {
+      ...noInquiries,
       myCases: noCases,
       subscribe: async (lastSeen: number) => {
         asked.push(lastSeen);
@@ -285,6 +295,7 @@ describe('runBackgroundSync', () => {
     );
     const {notifier} = collectingNotifier();
     const client: SubscribeClient = {
+      ...noInquiries,
       myCases: noCases,
       subscribe: async () => {
         await setCursor(station.address, {sent: 500, answered: 4}, store);
@@ -305,6 +316,7 @@ describe('runBackgroundSync', () => {
     notifier.allowed = async () => permitted;
     const asked: number[] = [];
     const client: SubscribeClient = {
+      ...noInquiries,
       myCases: noCases,
       subscribe: async (lastSeen: number) => {
         asked.push(lastSeen);
@@ -331,6 +343,7 @@ describe('runBackgroundSync', () => {
     const {notifier} = collectingNotifier();
     notifier.allowed = async () => false;
     const client: SubscribeClient = {
+      ...noInquiries,
       myCases: noCases,
       subscribe: async () => ({lastSeenEventId: 9, events: [event(9, 'cancellation')]}),
     };

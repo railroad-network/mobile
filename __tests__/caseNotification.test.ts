@@ -1,6 +1,7 @@
 /**
  * @format
  */
+import {noInquiries} from '../__mocks__/noInquiries';
 import {SecureStoreKeys} from '../src/crypto/constants';
 import type {SecureStore} from '../src/crypto/SecureStore';
 import {utf8ToBytes} from '../src/crypto/utf8';
@@ -101,6 +102,7 @@ const pass = (
     loadStations: async () => [station],
     loadCredential: async () => ({address: 'rrn1self'} as unknown as Wallet),
     makeClient: () => ({
+      ...noInquiries,
       myCases: async ({skip = 0, signal} = {}) => {
         calls.push('my_cases');
         skips.push(skip);

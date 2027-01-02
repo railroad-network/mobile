@@ -28,6 +28,10 @@ import {StationClientError} from '../src/network/StationClient';
 const lost = () =>
   asWriteError(Object.assign(new StationClientError('unreachable', 'Aborted'), {writeAttempted: true}));
 
+jest.mock('../src/marketplace/useInquiryNews', () => ({
+  useMarkInquirySeen: () => {},
+  useUnreadInquiries: () => new Set(),
+}));
 jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 
 jest.mock('@react-navigation/native', () => ({

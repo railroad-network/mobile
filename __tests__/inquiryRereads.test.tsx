@@ -12,6 +12,10 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {ThemeProvider} from '../src/theme';
 import {Inquiry} from '../src/screens/main/Inquiry';
 
+jest.mock('../src/marketplace/useInquiryNews', () => ({
+  useMarkInquirySeen: () => {},
+  useUnreadInquiries: () => new Set(),
+}));
 jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
 jest.mock('@react-navigation/native', () => ({useFocusEffect: () => {}}));
 jest.mock('../src/wallet/vouchNicknames', () => ({loadVouchNicknames: async () => ({})}));
