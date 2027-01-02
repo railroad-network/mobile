@@ -18,7 +18,8 @@ export function measureEnds(now: number, emergencyEnds: number): number[] {
   for (;;) {
     day.setHours(23, 59, 0, 0);
     const end = day.getTime() / 1000;
-    if (end >= latest) {
+    // Within a minute of the latest it would read the same.
+    if (end > latest - 60) {
       break;
     }
     if (end > soonest) {

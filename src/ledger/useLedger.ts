@@ -81,6 +81,7 @@ import {createSignedVouch} from '../wallet/vouch';
 import {saveVouchNickname} from '../wallet/vouchNicknames';
 import {
   confirmOnce,
+  isUnanswered,
   hasUnansweredPayment,
   isConfirmationUnanswered,
   payOnce,
@@ -537,13 +538,8 @@ export function useSubmitProposal(): (
       if (client === null || wallet === null) {
         return notSent('locked');
       }
-      const signer = wallet.address;
-      const {title, body, appliesTo, endsAt} = trimmedDraft(draft);
       const result = await writeOnce({
-        signer,
-        station: client.stationAddress,
-        target: ['proposal', endsAt === undefined ? 'rule' : 'measure'],
-        choice: [title, body, appliesTo, endsAt],
+        ...proposalTry(wallet.address, client.stationAddress, draft),
         makesAnother: {},
         sign: () => createSignedProposal(wallet, draft, nowSecs()),
         submit: p => client.submitGovProposal(p.payloadBytes, p.signature),
@@ -557,6 +553,30 @@ export function useSubmitProposal(): (
       return {ok: true, proposalId: result.record.proposalId};
     },
     [client, wallet, queryClient],
+  );
+}
+
+/** What names one try of a proposal: pressing again with the same is the same try. */
+function proposalTry(signer: string, station: string, draft: ProposalDraft) {
+  const {title, body, appliesTo, endsAt} = trimmedDraft(draft);
+  return {
+    signer,
+    station,
+    target: ['proposal', endsAt === undefined ? 'rule' : 'measure'],
+    choice: [title, body, appliesTo, endsAt],
+  };
+}
+
+/** Whether these words were sent and no answer came, so sending them again is safe. */
+export function useProposalUnanswered(): (draft: ProposalDraft) => boolean {
+  const client = useStationClient();
+  const {wallet} = useWalletSession();
+  return useCallback(
+    draft =>
+      client !== null &&
+      wallet !== null &&
+      isUnanswered(proposalTry(wallet.address, client.stationAddress, draft)),
+    [client, wallet],
   );
 }
 

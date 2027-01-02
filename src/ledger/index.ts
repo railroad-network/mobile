@@ -89,6 +89,7 @@ export {
   useSettleAgreement,
   useSignFoundingCharter,
   useStatutes,
+  useProposalUnanswered,
   useSubmitProposal,
   useSubmitVouch,
   useVerifiedEquivocation,

@@ -14,6 +14,7 @@ import {
   useDraft,
   useEmergencies,
   useIdentity,
+  useProposalUnanswered,
   useReputation,
   useSubmitProposal,
 } from '../../ledger';
@@ -70,11 +71,21 @@ export function StartProposal({navigation, route}: MainStackScreenProps<'StartPr
   const measure = route.params?.measure === true;
   const [draft, setDraft, sendDraft] = useDraft(measure ? MEASURE_DRAFT : PROPOSAL_DRAFT, EMPTY);
   const emergencies = useEmergencies();
+  const unanswered = useProposalUnanswered();
+  // Sent once with no answer: the same record goes again, whatever has changed
+  // since. Another end would make it a second proposal.
+  const resend = unanswered(draft);
+  // Asked again at the press: time passes while a measure is written.
+  const endsNow = () => {
+    const first = stillInForce(emergencies.data)[0];
+    return first === undefined ? [] : measureEnds(Date.now() / 1000, first.scheduled_expiry);
+  };
   const inForce = stillInForce(emergencies.data);
-  const ends =
-    inForce.length > 0 ? measureEnds(Date.now() / 1000, inForce[0].scheduled_expiry) : [];
-  // Time passes while a measure is written, so the chosen end is checked again.
-  const endChosen = draft.endsAt !== undefined && ends.includes(draft.endsAt);
+  const ends = endsNow();
+  const offered =
+    resend && draft.endsAt !== undefined && !ends.includes(draft.endsAt)
+      ? [draft.endsAt, ...ends]
+      : ends;
   const [reviewing, setReviewing] = useState(false);
   const [problems, setProblems] = useState<Problems>({});
   const [busy, setBusy] = useState(false);
@@ -87,7 +98,7 @@ export function StartProposal({navigation, route}: MainStackScreenProps<'StartPr
 
   const check = () => {
     const found = problemsWith(draft);
-    if (measure && !endChosen) {
+    if (measure && !resend && (draft.endsAt === undefined || !endsNow().includes(draft.endsAt))) {
       found.endsAt = 'Choose when it ends.';
     }
     setProblems(found);
@@ -134,7 +145,7 @@ export function StartProposal({navigation, route}: MainStackScreenProps<'StartPr
   const scope = measure ? '' : draft.appliesTo.trim();
   const approval = Math.max(rules?.emergency_threshold_pct ?? 0, LEAST_APPROVAL_PCT);
   // Why a measure cannot be written now, if it cannot.
-  const noMeasure = !measure ? null : emergencies.data === undefined ? (
+  const noMeasure = !measure || resend ? null : emergencies.data === undefined ? (
     emergencies.error === null ? (
       <Card>
         <Text variant="body" color={theme.colors.textSecondary}>
@@ -151,6 +162,12 @@ export function StartProposal({navigation, route}: MainStackScreenProps<'StartPr
       </Text>
     </Card>
   ) : null;
+
+  const why = failed !== null && (
+    <Banner variant="danger" title={failureTitle(failed.outcome, 'propose')}>
+      <FailureNotice failure={failed} action="propose" />
+    </Banner>
+  );
 
   return (
     <ScrollView
@@ -170,7 +187,10 @@ export function StartProposal({navigation, route}: MainStackScreenProps<'StartPr
       />
 
       {noMeasure !== null ? (
-        noMeasure
+        <>
+          {why}
+          {noMeasure}
+        </>
       ) : !reviewing ? (
         <>
           <Field
@@ -192,7 +212,7 @@ export function StartProposal({navigation, route}: MainStackScreenProps<'StartPr
                 Ends
               </Text>
               <View style={[styles.ends, {gap: theme.spacing.xs}]}>
-                {ends.map(end => (
+                {offered.map(end => (
                   <Pressable
                     key={end}
                     accessibilityRole="radio"
@@ -271,15 +291,15 @@ export function StartProposal({navigation, route}: MainStackScreenProps<'StartPr
               {measure ? (
                 <>
                   <Text variant="body" color={theme.colors.text}>
-                    Co-signing and voting close a day after you send it.
+                    Co-signing and voting close at least a day after you send it.
                   </Text>
                   <Text variant="body" color={theme.colors.text}>
                     If it passes, it is in force from then until {deadlineLabel(draft.endsAt!)}.
                   </Text>
                   <Text variant="body" color={theme.colors.text}>
-                    At least half of the people who can vote must take part, and{' '}
-                    {approval === LEAST_APPROVAL_PCT ? 'two thirds' : `${approval}%`} of the yes and
-                    no votes must be yes.
+                    At least half of the people who can vote must take part, or more if your charter
+                    says so, and {approval === LEAST_APPROVAL_PCT ? 'two thirds' : `${approval}%`} of
+                    the yes and no votes must be yes.
                   </Text>
                 </>
               ) : (
@@ -298,11 +318,7 @@ export function StartProposal({navigation, route}: MainStackScreenProps<'StartPr
             </Card>
           )}
 
-          {failed !== null && (
-            <Banner variant="danger" title={failureTitle(failed.outcome, 'propose')}>
-              <FailureNotice failure={failed} action="propose" />
-            </Banner>
-          )}
+          {why}
 
           <Button
             variant="primary"

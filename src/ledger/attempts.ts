@@ -443,9 +443,20 @@ interface Unanswered {
 const unanswered = new Map<string, Unanswered>();
 const writing = new Map<string, {signer: string; target: string; result: Promise<unknown>}>();
 
+type Named = Pick<Write<unknown, unknown>, 'signer' | 'station' | 'target' | 'choice'>;
+
+function keysOf({signer, station, target, choice}: Named): {target: string; key: string} {
+  const named = JSON.stringify([signer, station, ...target]);
+  return {target: named, key: JSON.stringify([named, ...choice])};
+}
+
+/** Whether a try of exactly this is on record, so that pressing again presents its record. */
+export function isUnanswered(write: Named): boolean {
+  return unanswered.has(keysOf(write).key);
+}
+
 export function writeOnce<R, T>(write: Write<R, T>): Promise<Written<R, T>> {
-  const target = JSON.stringify([write.signer, write.station, ...write.target]);
-  const key = JSON.stringify([target, ...write.choice]);
+  const {target, key} = keysOf(write);
   const sending = writing.get(key);
   if (sending !== undefined) {
     return sending.result as Promise<Written<R, T>>;

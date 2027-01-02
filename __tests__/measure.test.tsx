@@ -9,6 +9,7 @@ import {QueryClient, QueryClientProvider} from '@tanstack/react-query';
 import {referenceCanonicalBytes} from '../__mocks__/cborReference';
 import {registerRrnCryptoFfi, type RrnCryptoFfi} from '../src/crypto/ffi';
 import {clearAttempts} from '../src/ledger/attempts';
+import {StationClientError} from '../src/network/StationClient';
 import {forgetWalletMemory} from '../src/ledger/walletMemory';
 import {deadlineLabel} from '../src/ledger/format';
 import type {StationEmergencies} from '../src/network/StationClient';
@@ -74,8 +75,15 @@ const mockStation = {
   async signedRecord() {
     throw new Error('no record is read by these screens');
   },
+  loseReplies: 0,
   async submitGovProposal() {
     this.presented++;
+    if (this.loseReplies > 0) {
+      this.loseReplies--;
+      throw Object.assign(new StationClientError('unreachable', 'Aborted'), {
+        writeAttempted: true,
+      });
+    }
   },
 };
 
@@ -196,6 +204,7 @@ beforeEach(() => {
   mockOwn = ME;
   signed.length = 0;
   mockStation.presented = 0;
+  mockStation.loseReplies = 0;
   mockStation.status = {
     in_force: [emergency(FLOOD, NOW + 2 * DAY)],
     waiting_declarations: [],
@@ -219,6 +228,14 @@ describe('the end of a measure', () => {
     expect(ends.length).toBeGreaterThanOrEqual(8);
     expect([...ends].sort((a, b) => a - b)).toEqual(ends);
     expect(new Set(ends).size).toBe(ends.length);
+  });
+
+  test('never offers two ends that read the same', () => {
+    const lastOfDay = new Date((NOW + 5 * DAY) * 1000);
+    lastOfDay.setHours(23, 59, 30, 0);
+    const ends = at(lastOfDay.getTime() / 1000 - 7 * DAY);
+
+    expect(new Set(ends.map(deadlineLabel)).size).toBe(ends.length);
   });
 
   test('has no choice at all once the limit is inside the vote', () => {
@@ -273,7 +290,8 @@ describe('proposing a measure', () => {
 
     expect(shows('Emergency')).toBe(true);
     expect(shows('3 co-signers')).toBe(true);
-    expect(shows('Co-signing and voting close a day after you send it.')).toBe(true);
+    expect(shows('Co-signing and voting close at least a day after you send it.')).toBe(true);
+    expect(shows('or more if your charter says so')).toBe(true);
     expect(shows(`in force from then until ${deadlineLabel(ends()[1])}`)).toBe(true);
     expect(shows('At least half of the people who can vote must take part')).toBe(true);
     expect(shows('two thirds of the yes and no votes')).toBe(true);
@@ -344,5 +362,62 @@ describe('proposing a measure', () => {
     await open();
     expect(input('Title').props.value).toBe('');
     await act(async () => answer());
+  });
+});
+
+describe('time passing while a measure is written or sent', () => {
+  const clock = () => jest.spyOn(Date, 'now');
+  afterEach(() => jest.restoreAllMocks());
+
+  async function review(): Promise<number> {
+    const end = measureEnds(NOW, NOW + 6 * DAY)[0];
+    mockStation.status.in_force = [emergency(FLOOD, NOW + 6 * DAY)];
+    await measure();
+    await type('Title', 'The hall is open');
+    await type('Text', 'Anyone may sleep in the hall.');
+    await press(pressables('radio').find(n => textOf(n) === deadlineLabel(end)));
+    await press(button('Review'));
+    return end;
+  }
+
+  test('after a lost answer the same record goes again, though its end is no longer offered', async () => {
+    const end = await review();
+    mockStation.loseReplies = 1;
+    await press(button('Sign and send'));
+    await unmount();
+    clock().mockReturnValue((end - 3600) * 1000);
+
+    await measure();
+    await press(button('Review'));
+    expect(shows('Choose when it ends.')).toBe(false);
+    await press(button('Sign and send'));
+
+    expect(mockStation.presented).toBe(2);
+    expect(signed).toHaveLength(1);
+  });
+
+  test('a lost answer is still said when the emergency has ended meanwhile', async () => {
+    await review();
+    mockStation.loseReplies = 1;
+    await press(button('Sign and send'));
+
+    mockStation.status = {...mockStation.status, in_force: []};
+    await act(async () => {
+      await queries.refetchQueries();
+    });
+    await settle();
+
+    expect(shows('may have gone through')).toBe(true);
+    expect(button('Sign and send')).toBeDefined();
+  });
+
+  test('nothing is signed once the emergency ended with the form still open', async () => {
+    await review();
+    clock().mockReturnValue((NOW + 7 * DAY) * 1000);
+
+    await press(button('Sign and send'));
+
+    expect(mockStation.presented).toBe(0);
+    expect(shows('No emergency is in force')).toBe(true);
   });
 });
