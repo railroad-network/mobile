@@ -102,17 +102,7 @@ export function proposalIsActionable(
   ownAddress: string | undefined,
 ): boolean {
   const action = proposalAction(proposal);
-  return (
-    eligible &&
-    canSignHere(proposal.kind) &&
-    action !== 'none' &&
-    !(action === 'cosign' && proposal.author === ownAddress)
-  );
-}
-
-/** The app cannot yet show what an amendment changes. */
-export function canSignHere(kind: StationProposalKind): boolean {
-  return kind !== 'charter_amendment';
+  return eligible && action !== 'none' && !(action === 'cosign' && proposal.author === ownAddress);
 }
 
 /** What action, if any, the proposal's phase currently allows. */

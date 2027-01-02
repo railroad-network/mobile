@@ -16,9 +16,12 @@
 import * as gen from '../index';
 
 import {
+  AmendmentOpenError,
   RecordOpenError,
   RecoveryRefusal,
   registerRrnCryptoFfi,
+  type CharterEffect,
+  type CharterValue,
   type EncryptedWallet,
   type Hash,
   type Keypair,
@@ -164,6 +167,8 @@ function toVerifiedRecord(record: gen.VerifiedRecord): VerifiedRecord {
           emergencyExpiresAt:
             p.emergencyExpiresAt === undefined ? undefined : Number(p.emergencyExpiresAt),
           createdAt: Number(p.createdAt),
+          newCharterBody:
+            p.newCharterBody === undefined ? undefined : toU8(p.newCharterBody),
         },
       };
     }
@@ -193,6 +198,32 @@ function toVerifiedRecord(record: gen.VerifiedRecord): VerifiedRecord {
   }
 }
 
+function toCharterValue(value: gen.CharterValue): CharterValue {
+  switch (value.tag) {
+    case gen.CharterValue_Tags.Count:
+      return {tag: 'Count', value: Number(value.inner.value)};
+    case gen.CharterValue_Tags.Words:
+      return {tag: 'Words', value: value.inner.value};
+    case gen.CharterValue_Tags.Entries:
+      return {tag: 'Entries', value: value.inner.values};
+  }
+}
+
+function toCharterEffect(effect: gen.CharterEffect): CharterEffect {
+  switch (effect.tag) {
+    case gen.CharterEffect_Tags.AsWritten:
+      return {tag: 'AsWritten'};
+    case gen.CharterEffect_Tags.InForce:
+      return {tag: 'InForce', from: Number(effect.inner.from), to: Number(effect.inner.to)};
+    case gen.CharterEffect_Tags.NoEffect:
+      return {tag: 'NoEffect', inForce: Number(effect.inner.inForce)};
+    case gen.CharterEffect_Tags.FixedAtFounding:
+      return {tag: 'FixedAtFounding'};
+    case gen.CharterEffect_Tags.Reordered:
+      return {tag: 'Reordered'};
+  }
+}
+
 // --- the seam implementation ------------------------------------------------
 
 const nativeFfi: RrnCryptoFfi = {
@@ -207,6 +238,29 @@ const nativeFfi: RrnCryptoFfi = {
   Hash: {of: data => wrapHash(gen.Hash.of(toArrayBuffer(data)))},
   isValidAddress: address => gen.isValidAddress(address),
   canonicalBytes: payloadJson => toU8(gen.canonicalBytes(payloadJson)),
+  charterAmendmentOpen: (proposalBody, replacedCharterBody) => {
+    let opened: gen.CharterAmendment;
+    try {
+      opened = gen.charterAmendmentOpen(
+        toArrayBuffer(proposalBody),
+        toArrayBuffer(replacedCharterBody),
+      );
+    } catch (e) {
+      if (gen.AmendmentError.instanceOf(e)) {
+        throw new AmendmentOpenError(e.tag);
+      }
+      throw e;
+    }
+    return {
+      canTakeEffect: opened.canTakeEffect,
+      changes: opened.changes.map(c => ({
+        field: c.field,
+        from: toCharterValue(c.from),
+        to: toCharterValue(c.to),
+        effect: toCharterEffect(c.effect),
+      })),
+    };
+  },
   WalletContents: {createNew: () => wrapWalletContents(gen.WalletContents.createNew())},
   EncryptedWallet: {
     encrypt: (contents, passphrase) => {

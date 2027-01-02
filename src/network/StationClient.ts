@@ -1566,6 +1566,8 @@ export interface StationTally {
 
 /** One proposal as the hub list shows it (T1.9.8). */
 export interface StationProposalSummary {
+  /** For a charter amendment, the hash of the Charter it would put in force. */
+  new_charter_hash?: string;
   /** Content address: hex of the Blake3 hash of the proposal's canonical bytes. */
   proposal_id: string;
   /** The author's bech32m `rrn1…` address. */

@@ -287,11 +287,10 @@ test('an unpaired member gets an explanation, not an empty screen', async () => 
   expect(hasText(r, 'No governance yet')).toBe(true);
 });
 
-test('a charter amendment is not flagged as needing the member', async () => {
+test('a charter amendment asks for the member like any other', async () => {
   mockProposals.data = [proposal({kind: 'charter_amendment'})];
   const r = await renderHub();
-  expect(hasText(r, 'Voting open')).toBe(true);
-  expect(hasText(r, 'Needs you')).toBe(false);
+  expect(hasText(r, 'Needs you')).toBe(true);
 });
 
 test('one that never got its co-signers is not shown as voted down', async () => {

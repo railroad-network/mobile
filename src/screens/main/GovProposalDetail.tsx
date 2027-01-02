@@ -11,6 +11,8 @@
  *   and cast on a second, deliberate tap.
  * - **Concluded (or otherwise not open) →** read-only, showing the outcome.
  *
+ * A charter amendment offers either only once the app has listed what it changes.
+ *
  * The read surface can't say whether *this* member has already co-signed or
  * voted, so the screen offers the action optimistically and lets the station be
  * the authority: a duplicate comes back as a typed rejection, surfaced plainly
@@ -37,6 +39,7 @@ import {
   deadlineLabel,
   relativeTime,
   shortAddress,
+  useAmendment,
   useCastVote,
   useCharter,
   useCosignProposal,
@@ -46,8 +49,8 @@ import {
   useVerifiedGovProposal,
 } from '../../ledger';
 import type {VoteChoice} from '../../wallet/governance';
+import {CharterChanges} from './CharterChanges';
 import {
-  canSignHere,
   cosignersFor,
   kindLabel,
   memberIsEligibleVoter,
@@ -125,6 +128,7 @@ export function GovProposalDetail({
           proposal={data}
           ownAddress={identity.data?.address}
           cosignThreshold={charter.data?.cosign_threshold}
+          charterInForce={charter.data?.charter_hash}
           eligible={eligible}
           inGrace={identity.data?.bootstrap?.inGrace === true}
           graceThreshold={identity.data?.bootstrap?.threshold}
@@ -140,6 +144,7 @@ function ProposalBody({
   proposal,
   ownAddress,
   cosignThreshold,
+  charterInForce,
   eligible,
   inGrace,
   graceThreshold,
@@ -149,6 +154,7 @@ function ProposalBody({
   proposal: StationProposalDetail;
   ownAddress: string | undefined;
   cosignThreshold: number | undefined;
+  charterInForce: string | null | undefined;
   eligible: boolean;
   inGrace: boolean;
   graceThreshold: number | undefined;
@@ -170,7 +176,11 @@ function ProposalBody({
   // What the phase allows, and what this member may actually do: an ineligible
   // member (a New non-founder under grace) is offered no ballot (ADR-0015).
   const phaseAction = proposalAction(proposal);
-  const signedUnsignable = v !== undefined && !canSignHere(v.kind);
+  // The signed record says what kind it is, not the station's summary.
+  const amends = v?.kind === 'charter_amendment';
+  const amendment = useAmendment(proposal.proposal_id, amends);
+  const standing = amends ? amendmentStanding() : undefined;
+  const signedUnsignable = standing !== undefined && standing !== 'signable';
   const awaitingOthers = phaseAction === 'cosign' && (v ?? proposal).author === ownAddress;
   const action = eligible && !signedUnsignable && !awaitingOthers ? phaseAction : 'none';
   const needed =
@@ -220,8 +230,14 @@ function ProposalBody({
             {phase.label}
           </Badge>
         </View>
+        {amends && amendmentCard()}
         {v !== undefined && (
           <>
+            {amends && (
+              <Text variant="caption" color={theme.colors.textMuted}>
+                In the author’s words:
+              </Text>
+            )}
             <Text variant="headingMedium" color={theme.colors.text}>
               {v.title}
             </Text>
@@ -243,11 +259,6 @@ function ProposalBody({
         </Card>
       ) : (
         <Card style={{gap: theme.spacing.sm}}>
-          {v.kind === 'charter_amendment' && (
-            <Text variant="label" color={theme.colors.text}>
-              This proposal replaces the charter.
-            </Text>
-          )}
           <Text variant="body" color={theme.colors.text}>
             {v.body.trim().length > 0 ? v.body.trim() : 'No description.'}
           </Text>
@@ -327,6 +338,48 @@ function ProposalBody({
     </>
   );
 
+  /** Whether an amendment may be signed here, and if not, why. */
+  function amendmentStanding() {
+    if (amendment.isError) {
+      return 'unlisted';
+    }
+    if (amendment.data === undefined || charterInForce === undefined) {
+      return 'working';
+    }
+    if (!amendment.data.canTakeEffect) {
+      return 'never';
+    }
+    return amendment.data.replaces === charterInForce ? 'signable' : 'replaced';
+  }
+
+  function amendmentCard() {
+    const live = proposal.phase !== 'concluded';
+    const cannot = live ? ', so you can’t sign it here' : '';
+    const why =
+      standing === 'unlisted'
+        ? `This app couldn’t work out what this changes${cannot}.`
+        : standing === 'working'
+        ? 'Working out what this changes…'
+        : standing === 'never'
+        ? 'This can never take effect.'
+        : standing === 'replaced' && live
+        ? `The charter has changed since this was written, so it can no longer take effect${cannot}.`
+        : undefined;
+    return (
+      <Card style={{gap: theme.spacing.sm}}>
+        <Text variant="label" color={theme.colors.text}>
+          This changes the charter
+        </Text>
+        {why !== undefined && (
+          <Text variant="body" color={theme.colors.text}>
+            {why}
+          </Text>
+        )}
+        {amendment.data !== undefined && <CharterChanges changes={amendment.data.changes} />}
+      </Card>
+    );
+  }
+
   function passedSentence() {
     if (proposal.enacted) {
       return 'Passed and now in force.';
@@ -367,12 +420,9 @@ function ProposalBody({
       return null;
     }
 
-    if (signedUnsignable && proposal.phase !== 'concluded') {
-      return (
-        <Banner variant="info" title="Not on this phone yet">
-          This app can’t show what this changes yet, so you can’t sign it here.
-        </Banner>
-      );
+    // The card above says why.
+    if (signedUnsignable) {
+      return null;
     }
 
     if (awaitingOthers) {

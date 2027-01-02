@@ -203,9 +203,57 @@ export type VerifiedTransactionFields = WithNumbers<
   InstanceType<(typeof GeneratedVerifiedRecord)['TransactionProposal']>['inner']
 >;
 
-export type VerifiedGovernanceFields = WithNumbers<
-  InstanceType<(typeof GeneratedVerifiedRecord)['GovernanceProposal']>['inner']
->;
+export type VerifiedGovernanceFields = Omit<
+  WithNumbers<InstanceType<(typeof GeneratedVerifiedRecord)['GovernanceProposal']>['inner']>,
+  'newCharterBody'
+> & {readonly newCharterBody?: Uint8Array};
+
+/** A Charter field's value: a number, one text, or a list. */
+export type CharterValue =
+  | {tag: 'Count'; value: number}
+  | {tag: 'Words'; value: string}
+  | {tag: 'Entries'; value: string[]};
+
+/**
+ * What a written change does for members. `InForce` and `NoEffect` give the
+ * values in force where the software limits the written number.
+ */
+export type CharterEffect =
+  | {tag: 'AsWritten'}
+  | {tag: 'InForce'; from: number; to: number}
+  | {tag: 'NoEffect'; inForce: number}
+  | {tag: 'FixedAtFounding'}
+  | {tag: 'Reordered'};
+
+export interface CharterChange {
+  field: string;
+  from: CharterValue;
+  to: CharterValue;
+  effect: CharterEffect;
+}
+
+export interface CharterAmendment {
+  /**
+   * False for a replacement no vote can put in force. True does not say the
+   * replaced Charter is still the one in force.
+   */
+  canTakeEffect: boolean;
+  changes: CharterChange[];
+}
+
+export type AmendmentErrorName =
+  | 'Malformed'
+  | 'NotAnAmendment'
+  | 'WrongCharter'
+  | 'UnreadableCharter'
+  | 'NothingToShow';
+
+export class AmendmentOpenError extends Error {
+  constructor(readonly reason: AmendmentErrorName) {
+    super(`the core could not compare the charters: ${reason}`);
+    this.name = 'AmendmentOpenError';
+  }
+}
 
 type GeneratedEquivocationFields = InstanceType<
   (typeof GeneratedVerifiedRecord)['EquivocationRecord']
@@ -278,6 +326,12 @@ export interface RrnCryptoFfi {
    * to what the station produces, so a signature over them verifies there.
    */
   canonicalBytes(payloadJson: string): Uint8Array;
+  /**
+   * Compares the Charter an amendment would put in force with the one it
+   * replaces, which must hash to what its author signed. Throws
+   * {@link AmendmentOpenError}.
+   */
+  charterAmendmentOpen(proposalBody: Uint8Array, replacedCharterBody: Uint8Array): CharterAmendment;
   WalletContents: {createNew(): WalletContents};
   EncryptedWallet: {
     /** Seals `contents` under `passphrase`; throws (wallet error) on failure. */

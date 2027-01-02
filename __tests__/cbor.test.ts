@@ -108,6 +108,9 @@ const fakeFfi: RrnCryptoFfi = {
   disputeStatementOpen: () => {
     throw new Error('unused');
   },
+  charterAmendmentOpen: () => {
+    throw new Error('unused');
+  },
   signedRecordOpen: () => {
     throw new Error('signed records not exercised by these tests');
   },
