@@ -114,11 +114,12 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   ).outCenti;
   // A payment in the station's hands can show up as waiting, so what else is
   // waiting stays as it was when this one was pressed.
-  const [atPress, setAtPress] = useState(otherWaitingOut);
-  const waitingOut = busy ? atPress : otherWaitingOut;
-  const insufficient = balance !== undefined && amountCenti > balance.centi - waitingOut;
+  const listedWaitingOut = activity === undefined ? undefined : otherWaitingOut;
+  const [atPress, setAtPress] = useState<number>();
+  const waitingOut = busy ? atPress : listedWaitingOut;
+  const insufficient = balance !== undefined && amountCenti > balance.centi - (waitingOut ?? 0);
   const availableAfter =
-    balance === undefined || activity === undefined
+    balance === undefined || waitingOut === undefined
       ? undefined
       : balance.centi - waitingOut - amountCenti;
 
@@ -177,7 +178,7 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
       setFailure({failure: appFailure('not-sent', 'own-address'), payment});
       return;
     }
-    setAtPress(otherWaitingOut);
+    setAtPress(listedWaitingOut);
     setBusy(true);
     setFailure(null);
     // The wallet is already unlocked for the session (the lock screen handled
@@ -323,13 +324,13 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
         </Card>
         {availableAfter !== undefined && (
           <View style={styles.centerX}>
-            {waitingOut > 0 && (
+            {waitingOut !== undefined && waitingOut > 0 && (
               <Text variant="caption" color={theme.colors.textSecondary}>
                 Waiting to go out: {formatCommons(waitingOut)}
               </Text>
             )}
             <Text variant="caption" color={theme.colors.textSecondary}>
-              {waitingOut > 0 ? 'Balance after this and what’s waiting' : 'Balance after this'}:{' '}
+              {waitingOut ? 'Balance after this and what’s waiting' : 'Balance after this'}:{' '}
               {formatSignedCommons(availableAfter)}
             </Text>
           </View>
