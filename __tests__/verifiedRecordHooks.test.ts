@@ -12,8 +12,10 @@ import {
   useCastEquivocationBallot,
   useConfirmProposal,
   useReseatEquivocation,
+  ledgerKeys,
   useVerifiedProposal,
 } from '../src/ledger/useLedger';
+import {StationClientError} from '../src/network/StationClient';
 import {
   RecordUnverifiedError,
   type VerifiedEquivocation,
@@ -193,4 +195,75 @@ test('a re-seat is signed over the given case id and round', async () => {
     mockSigned.payloadBytes,
     mockSigned.signature,
   );
+});
+
+async function watchRecord() {
+  const seen = {} as {record: ReturnType<typeof useVerifiedProposal>};
+  function Probe() {
+    seen.record = useVerifiedProposal(ID);
+    return null;
+  }
+  const client = new QueryClient();
+  let renderer!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    renderer = ReactTestRenderer.create(
+      React.createElement(QueryClientProvider, {client}, React.createElement(Probe)),
+    );
+  });
+  const wait = (ms: number) => act(() => jest.advanceTimersByTimeAsync(ms));
+  const close = () => {
+    act(() => renderer.unmount());
+    client.clear();
+  };
+  return {seen, client, wait, close};
+}
+
+describe('a record that could not be fetched', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+    mockClient.signedRecord.mockReset();
+    mockOpen.mockReset().mockReturnValue({tag: 'TransactionProposal', inner: proposal({})});
+  });
+  afterEach(() => jest.useRealTimers());
+
+  test('is asked for again until the station answers', async () => {
+    mockClient.signedRecord.mockRejectedValue(new StationClientError('unreachable', 'no route'));
+    const {seen, wait, close} = await watchRecord();
+    await wait(10_000);
+    expect(seen.record.isError).toBe(true);
+    mockClient.signedRecord.mockResolvedValue(ENVELOPE);
+    await wait(10_000);
+    expect(seen.record.data).toBeDefined();
+    expect(seen.record.isError).toBe(false);
+    close();
+  });
+
+  test('stays reported while it is asked for again', async () => {
+    mockClient.signedRecord.mockRejectedValue(new StationClientError('unreachable', 'no route'));
+    const {seen, wait, close} = await watchRecord();
+    await wait(10_000);
+    const dropped: number[] = [];
+    for (let second = 0; second < 30; second++) {
+      await wait(1_000);
+      if (!seen.record.isError) dropped.push(second);
+    }
+    expect(mockClient.signedRecord.mock.calls.length).toBeGreaterThan(8);
+    expect(dropped).toEqual([]);
+    close();
+  });
+
+  test('once checked is kept, and not read again when the ledger is invalidated', async () => {
+    mockClient.signedRecord.mockResolvedValue(ENVELOPE);
+    const {seen, client, wait, close} = await watchRecord();
+    await wait(10);
+    mockClient.signedRecord.mockRejectedValue(new StationClientError('unreachable', 'no route'));
+    await act(async () => {
+      client.invalidateQueries({queryKey: ledgerKeys.root});
+    });
+    await wait(10_000);
+    expect(seen.record.isError).toBe(false);
+    expect(seen.record.data).toBeDefined();
+    expect(mockClient.signedRecord).toHaveBeenCalledTimes(1);
+    close();
+  });
 });

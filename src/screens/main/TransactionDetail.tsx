@@ -1,13 +1,6 @@
 /**
  * Transaction detail (T1.2.7) — every field of one transaction, opened from Home
  * or History. Reads the transaction from the already-fetched activity cache.
- *
- * Signatures are shown as verified checkmarks derived from the transaction's
- * state (a proposal is always sender-signed; the receiver's signature exists once
- * it is confirmed) — the raw signature bytes are never displayed. Real on-device
- * verification against the station's signed records arrives with the transport
- * layer (M1.3); the "View on station log" link is a placeholder until a paired
- * station can serve it.
  */
 import {useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
@@ -28,6 +21,7 @@ import {
   Text,
 } from '../../components';
 import {
+  formatCommons,
   relativeTime,
   settlementAt,
   stateBadge,
@@ -36,12 +30,20 @@ import {
   txPaymentCopy,
   useActivity,
   useRaiseDispute,
+  useVerifiedProposal,
 } from '../../ledger';
 import {FailureNotice} from '../../components/FailureNotice';
 import {DISPUTE_TEXT_TOO_LONG, failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
 import {trimmedFitsBytes, MAX_DISPUTE_TEXT_BYTES} from '../../text/stationLimits';
+import {isolateMemberText, quoteMemberText} from '../../text/memberText';
 import {useTheme, type Theme} from '../../theme';
+import {useWalletSession} from '../../wallet/WalletSession';
+import type {VerifiedProposal} from '../../wallet/verifiedRecord';
+import type {Transaction} from '../../ledger';
+import {paymentEnds} from './disputeRules';
+import {transactionCopy as copy} from './transactionCopy';
+import {MismatchBanner, UnverifiedRecordBanner} from './UnverifiedRecordBanner';
 import type {MainStackScreenProps} from '../../navigation/types';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -87,11 +89,48 @@ export function forLabel(listingTitle: string | undefined, memo: string | undefi
   return memo;
 }
 
+function asSigned(row: Transaction, payment: VerifiedProposal): Transaction {
+  return {
+    ...row,
+    memo: payment.memo,
+    nonce: payment.nonce,
+    oracleTier: payment.effectiveTier,
+    timestamp: payment.proposedAt,
+    // A certificate-backed payment runs to its certificate's deadline, which
+    // only the station knows.
+    expiresAt:
+      row.expiresAt === undefined || payment.certId !== undefined
+        ? row.expiresAt
+        : payment.expiresAt,
+  };
+}
+
+function matchesListedRow(signed: VerifiedProposal, row: Transaction, self: string): boolean {
+  const [sender, receiver, amountCenti] =
+    row.direction === 'in'
+      ? [row.counterpartyAddress, self, row.amountCenti]
+      : [self, row.counterpartyAddress, -row.amountCenti];
+  return (
+    signed.sender === sender && signed.receiver === receiver && signed.amountCenti === amountCenti
+  );
+}
+
 export function TransactionDetail({route, navigation}: MainStackScreenProps<'TransactionDetail'>) {
   const theme = useTheme();
   const insets = useSafeAreaInsets();
   const {data} = useActivity();
-  const tx = data?.find(t => t.id === route.params.id);
+  const row = data?.find(t => t.id === route.params.id);
+  const {wallet} = useWalletSession();
+  const record = useVerifiedProposal(route.params.id);
+  const opened = record.isError ? undefined : record.data;
+  const payment =
+    opened !== undefined && row !== undefined && wallet !== null && matchesListedRow(opened, row, wallet.address)
+      ? opened
+      : undefined;
+  const mismatch = opened !== undefined && row !== undefined && payment === undefined;
+  const tx = row !== undefined && payment !== undefined ? asSigned(row, payment) : row;
+  const listedFor = forLabel(tx?.listingTitle, tx?.memo);
+  const signedFor = payment === undefined ? listedFor : forLabel(undefined, payment.memo);
 
   const [copied, setCopied] = useState(false);
   const [showLogNote, setShowLogNote] = useState(false);
@@ -105,18 +144,19 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
 
   // A confirmed-but-not-yet-settled transaction can still be contested: raising
   // a dispute freezes settlement while a jury weighs it.
-  const canRaise = tx !== undefined && (tx.state === 'confirmed' || tx.state === 'window');
+  const open = tx !== undefined && (tx.state === 'confirmed' || tx.state === 'window');
+  const canRaise = open && payment !== undefined;
 
   async function submitDispute() {
-    if (tx === undefined || raising || reason.trim().length === 0 || !reasonFits) return;
+    if (payment === undefined || raising || reason.trim().length === 0 || !reasonFits) return;
     setRaising(true);
     setDisputeFailure(null);
-    const result = await raiseDispute(tx.id, reason.trim());
+    const result = await raiseDispute(payment, reason.trim());
     setRaising(false);
     if (result.ok) {
       setDisputing(false);
       setReason('');
-      navigation.navigate('DisputeDetail', {txId: tx.id});
+      navigation.navigate('DisputeDetail', {txId: payment.id});
       return;
     }
     setDisputeFailure(result.failure);
@@ -186,6 +226,9 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
             </Button>
           )}
 
+          {open && record.isError && <UnverifiedRecordBanner error={record.error} />}
+          {mismatch && <MismatchBanner />}
+
           {/* Raise a dispute while the transaction is still settling. */}
           {canRaise && (
             <View style={{gap: theme.spacing.sm}}>
@@ -201,6 +244,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
                   <Text variant="label" color={theme.colors.text}>
                     Raise a dispute
                   </Text>
+                  <SignedPayment theme={theme} payment={payment} self={wallet?.address} />
                   <Text variant="caption" color={theme.colors.textMuted}>
                     This freezes settlement while a jury of three weighs it. Only
                     dispute a transaction you believe is genuinely wrong.
@@ -241,7 +285,10 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
           )}
 
           <Card style={styles.fields}>
-            <DetailRow theme={theme} label="For" value={forLabel(tx.listingTitle, tx.memo)} />
+            <DetailRow theme={theme} label="For" value={isolateMemberText(signedFor)} />
+            {signedFor !== listedFor && (
+              <DetailRow theme={theme} label={copy.listing} value={isolateMemberText(listedFor)} />
+            )}
             <DetailRow
               theme={theme}
               label="Direction"
@@ -298,16 +345,27 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
               theme={theme}
               who={tx.direction === 'in' ? tx.counterparty : 'You'}
               role="Sender"
-              verified
+              checkedByThisPhone={payment !== undefined}
+              says={
+                payment !== undefined
+                  ? copy.verified
+                  : record.isError || mismatch
+                    ? copy.notChecked
+                    : copy.checking
+              }
             />
             <SignatureRow
               theme={theme}
               who={tx.direction === 'in' ? 'You' : tx.counterparty}
               role="Receiver"
-              verified={receiverSigned}
+              checkedByThisPhone={false}
+              says={receiverSigned ? copy.confirmedByStation : copy.awaiting}
             />
             <Text variant="caption" color={theme.colors.textMuted}>
-              {shortHash(tx.id)} · entry in the signed log
+              {copy.whatWasChecked}
+            </Text>
+            <Text variant="caption" color={theme.colors.textMuted}>
+              {shortHash(tx.id)}
             </Text>
           </View>
 
@@ -316,7 +374,7 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
           </Button>
           {showLogNote && (
             <Banner variant="info" title="Not available yet">
-              The station log opens here once this device is paired with a station (M1.3).
+              {copy.noStationLog}
             </Banner>
           )}
         </>
@@ -352,17 +410,19 @@ function SignatureRow({
   theme,
   who,
   role,
-  verified,
+  checkedByThisPhone,
+  says,
 }: {
   theme: Theme;
   who: string;
   role: string;
-  verified: boolean;
+  checkedByThisPhone: boolean;
+  says: string;
 }) {
   return (
     <View style={[styles.sigRow, {backgroundColor: theme.colors.surfaceSunken}]}>
-      <Text variant="body" color={verified ? theme.colors.success : theme.colors.textMuted}>
-        {verified ? '✓' : '…'}
+      <Text variant="body" color={checkedByThisPhone ? theme.colors.success : theme.colors.textMuted}>
+        {checkedByThisPhone ? '✓' : '…'}
       </Text>
       <View style={styles.sigMain}>
         <Text variant="mono" color={theme.colors.text}>
@@ -374,9 +434,38 @@ function SignatureRow({
       </View>
       <Text
         variant="label"
-        color={verified ? theme.colors.success : theme.colors.textMuted}>
-        {verified ? 'Verified' : 'Awaiting'}
+        color={checkedByThisPhone ? theme.colors.success : theme.colors.textMuted}>
+        {says}
       </Text>
+    </View>
+  );
+}
+
+function SignedPayment({
+  theme,
+  payment,
+  self,
+}: {
+  theme: Theme;
+  payment: VerifiedProposal;
+  self: string | undefined;
+}) {
+  const [payer, payee] = paymentEnds(payment);
+  const quoted = quoteMemberText(payment.memo ?? '');
+  return (
+    <View style={{gap: theme.spacing.xs}}>
+      <Text variant="body" color={theme.colors.text}>
+        {copy.disputing(
+          formatCommons(Math.abs(payment.amountCenti)),
+          payer === self ? 'to' : 'from',
+          payer === self ? payee : payer,
+        )}
+      </Text>
+      {quoted !== undefined && (
+        <Text variant="caption" color={theme.colors.textSecondary}>
+          {quoted}
+        </Text>
+      )}
     </View>
   );
 }

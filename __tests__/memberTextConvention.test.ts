@@ -44,7 +44,6 @@ const WAITING: Record<string, string[]> = {
     'reviewed.founding_principles',
     'reviewed.rights_floor',
   ],
-  'screens/main/TransactionDetail.tsx': ['tx.listingTitle', 'tx.memo'],
   'screens/main/Vouch.tsx': ['statement'],
   'screens/main/VouchDetail.tsx': ['vouch.community'],
   'screens/recovery/ChooseHolders.tsx': ['h.nickname'],

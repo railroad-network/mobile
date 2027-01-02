@@ -52,7 +52,8 @@ import {ruleByLine} from './caseCopy';
 import {predatesCases} from './CaseList';
 import {openSides, Statements} from './DisputeStatements';
 import {RespondForm} from './RespondForm';
-import {RulingForm} from './RulingForm';
+import {DisputeSubject, RulingForm} from './RulingForm';
+import {MismatchBanner} from './UnverifiedRecordBanner';
 import {FailureNotice} from '../../components/FailureNotice';
 import {failureTitle} from '../../errors/copy';
 import type {Failure} from '../../errors/failure';
@@ -134,6 +135,10 @@ export function DisputeDetail({route, navigation}: MainStackScreenProps<'Dispute
   );
 }
 
+function sameParties(payment: VerifiedProposal, dispute: DisputeDetailData): boolean {
+  return payment.sender === dispute.sender && payment.receiver === dispute.receiver;
+}
+
 function DisputeBody({
   theme,
   dispute,
@@ -160,6 +165,9 @@ function DisputeBody({
     seat?.verdict === 'awaiting' && dispute.resolution === 'pending' && !pastLimit;
   const appealPassed = usePassed(dispute.appeal_closes_at);
   const verified = useVerifiedProposal(dispute.tx_id);
+  const opened = verified.isError ? undefined : verified.data;
+  const payment = opened !== undefined && sameParties(opened, dispute) ? opened : undefined;
+  const mismatch = opened !== undefined && payment === undefined;
   const sides = openSides(dispute, verified.data);
   const wordsUnchecked =
     verified.data !== undefined && [sides.grievance, ...sides.responses].includes(undefined);
@@ -241,6 +249,11 @@ function DisputeBody({
 
       <Jury theme={theme} dispute={dispute} seat={seat} mayRule={mayRule} />
 
+      {isParty &&
+        closedAt === undefined &&
+        !terminal &&
+        (mismatch ? <MismatchBanner /> : <DisputeSubject theme={theme} verified={verified} />)}
+
       {closedAt !== undefined ? (
         <ClosedOutcome theme={theme} dispute={dispute} />
       ) : (
@@ -282,7 +295,7 @@ function DisputeBody({
                   <RespondForm
                     forVoters
                     theme={theme}
-                    txId={dispute.tx_id}
+                    payment={payment}
                     draft={draft}
                     onDraft={setDraft}
                     onActed={onActed}
@@ -294,6 +307,7 @@ function DisputeBody({
               theme={theme}
               dispute={dispute}
               verified={verified}
+              payment={payment}
               isCounterparty={isCounterparty}
               hasResponded={hasResponded}
               canRule={mayRule}
@@ -415,6 +429,7 @@ function DisputeAction({
   theme,
   dispute,
   verified,
+  payment,
   isCounterparty,
   hasResponded,
   canRule,
@@ -434,6 +449,7 @@ function DisputeAction({
   theme: Theme;
   dispute: DisputeDetailData;
   verified: UseQueryResult<VerifiedProposal>;
+  payment: VerifiedProposal | undefined;
   isCounterparty: boolean;
   hasResponded: boolean;
   canRule: boolean;
@@ -477,10 +493,10 @@ function DisputeAction({
   }
 
   async function doOpen(reason: 'appeal' | 'cannot_seat') {
-    if (busy) return;
+    if (busy || payment === undefined) return;
     setBusy(true);
     setFailed(null);
-    const result = await openEscalation(dispute.tx_id, reason);
+    const result = await openEscalation(payment, reason);
     setBusy(false);
     if (result.ok) {
       setActed('escalated');
@@ -539,6 +555,7 @@ function DisputeAction({
             size="lg"
             fullWidth
             loading={busy}
+            disabled={payment === undefined}
             onPress={() => doOpen('appeal')}>
             {copy.appealButton}
           </Button>
@@ -567,6 +584,7 @@ function DisputeAction({
             size="lg"
             fullWidth
             loading={busy}
+            disabled={payment === undefined}
             onPress={() => doOpen('cannot_seat')}>
             {copy.tooFew.button}
           </Button>
@@ -670,7 +688,7 @@ function DisputeAction({
           {banner}
           <RespondForm
             theme={theme}
-            txId={dispute.tx_id}
+            payment={payment}
             draft={draft}
             onDraft={onDraft}
             onActed={onActed}

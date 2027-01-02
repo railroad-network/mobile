@@ -816,6 +816,9 @@ export class StationClient {
    */
   async dispute(txId: string): Promise<DisputeDetail> {
     const result = await this.call('dispute', {tx_id: txId});
+    if (result.tx_id !== txId) {
+      throw new StationClientError('malformed', 'dispute reply is for another transaction');
+    }
     return result as unknown as DisputeDetail;
   }
 

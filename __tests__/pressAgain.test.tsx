@@ -30,7 +30,7 @@ import {
 } from '../src/marketplace/useMarketplace';
 import {StationClientError} from '../src/network/StationClient';
 import {noteLock} from '../src/wallet/dropped';
-import type {VerifiedGovProposal} from '../src/wallet/verifiedRecord';
+import type {VerifiedGovProposal, VerifiedProposal} from '../src/wallet/verifiedRecord';
 
 let mockSignatures = 0;
 const mockSign = () => {
@@ -505,7 +505,7 @@ describe('a write the station takes once', () => {
   ])('a dispute that is %s reads as %s', async (_whose, raiser, outcome) => {
     mockClient.submitDispute.mockRejectedValue(refused('ledger.not_confirmed'));
     mockClient.dispute.mockResolvedValue({raiser, reason: 'never came'});
-    expect(await outcomeOf(() => hooks.dispute('t1', 'never came'))).toBe(outcome);
+    expect(await outcomeOf(() => hooks.dispute({id: 't1'} as VerifiedProposal, 'never came'))).toBe(outcome);
   });
 
   test.each([

@@ -80,7 +80,8 @@ export function EquivocationCase({route, navigation}: MainStackScreenProps<'Equi
   const round = view.data?.round;
   const askedIn = useRef<number>(undefined);
   useEffect(() => {
-    if (seated && keptPrivate && askedIn.current !== round) {
+    // A refetch during a read joins it, so its reply would spend the asking.
+    if (seated && keptPrivate && !verified.isFetching && askedIn.current !== round) {
       askedIn.current = round;
       verified.refetch();
     }

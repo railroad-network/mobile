@@ -255,6 +255,9 @@ export function appSentence(problem: AppProblem, action: Action): string {
   }
 }
 
+export const UNREACHABLE_RECORD_SENTENCE =
+  'The app couldn’t reach your station to check this. It will keep trying.';
+
 export function recordSentence(
   problem: RecordUnverifiedReason | undefined,
 ): string {
