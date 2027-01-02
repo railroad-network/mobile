@@ -150,7 +150,6 @@ function DisputeBody({
   ownAddress: string | undefined;
   onActed: () => void;
 }) {
-  const [draft, setDraft] = useState('');
   const isParty = ownAddress === dispute.sender || ownAddress === dispute.receiver;
   const isRaiser = ownAddress !== undefined && ownAddress === dispute.raiser;
   const isCounterparty = isParty && !isRaiser;
@@ -296,8 +295,7 @@ function DisputeBody({
                     forVoters
                     theme={theme}
                     payment={payment}
-                    draft={draft}
-                    onDraft={setDraft}
+                    disputeId={dispute.tx_id}
                     onActed={onActed}
                   />
                 ))}
@@ -320,8 +318,6 @@ function DisputeBody({
               ruledForYou={ruledForMe && !appealOffered}
               canEscalate={canEscalate}
               terminal={terminal}
-              draft={draft}
-              onDraft={setDraft}
               onActed={onActed}
             />
           )}
@@ -442,8 +438,6 @@ function DisputeAction({
   ruledForYou,
   canEscalate,
   terminal,
-  draft,
-  onDraft,
   onActed,
 }: {
   theme: Theme;
@@ -462,8 +456,6 @@ function DisputeAction({
   ruledForYou: boolean;
   canEscalate: boolean;
   terminal: boolean;
-  draft: string;
-  onDraft: (text: string) => void;
   onActed: () => void;
 }) {
   const castVerdict = useCastVerdict();
@@ -689,8 +681,7 @@ function DisputeAction({
           <RespondForm
             theme={theme}
             payment={payment}
-            draft={draft}
-            onDraft={onDraft}
+            disputeId={dispute.tx_id}
             onActed={onActed}
           />
         </>
