@@ -78,7 +78,10 @@ class Failed(Exception):
 
 
 def adb(*args, check=False, binary=False):
-    done = subprocess.run(["adb", *args], capture_output=True, check=False)
+    try:
+        done = subprocess.run(["adb", *args], capture_output=True, check=False, timeout=120)
+    except subprocess.TimeoutExpired:
+        raise Failed(f"adb {' '.join(args)} did not return")
     if check and done.returncode != 0:
         raise Failed(f"adb {' '.join(args)} failed: {done.stderr.decode(errors='replace')}")
     return done.stdout if binary else done.stdout.decode(errors="replace")
@@ -138,7 +141,7 @@ def read_screen():
 
 def check_app():
     crashes = adb("shell", "logcat", "-d", "-b", "crash")
-    log = adb("shell", "logcat", "-d")
+    log = adb("shell", "logcat", "-d", "-s", "ActivityManager:E")
     if re.search(rf"Process: {APP}[,:]|>>> {APP}[ :]", crashes):
         raise Failed("the app crashed")
     if re.search(rf"ANR in {APP}\b", log):
@@ -231,7 +234,7 @@ class Pictures:
             return
         seen = read_screen()
         swiped = 0
-        for page in range(2, 6):
+        for page in range(2, 9):
             swipe(nodes_of(seen), forward=True)
             swiped += 1
             time.sleep(1)
@@ -271,6 +274,7 @@ class Station:
             text=True,
             env=self.env,
             check=False,
+            timeout=120,
         )
         if done.returncode != 0:
             raise Failed(f"station {' '.join(args)}: {done.stderr.strip()}")
@@ -300,7 +304,10 @@ class Station:
     def stop(self):
         if self.process is not None:
             self.process.terminate()
-            self.process.wait(timeout=30)
+            try:
+                self.process.wait(timeout=30)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
         self.log.close()
         shutil.rmtree(self.data, ignore_errors=True)
 
@@ -330,7 +337,7 @@ def open_app():
 def start_with_no_wallet():
     adb("shell", "pm", "clear", APP, check=True)
     adb("shell", "pm", "grant", APP, "android.permission.CAMERA", check=True)
-    adb("logcat", "-c")
+    adb("shell", "logcat", "-c")
     open_app()
 
 
@@ -398,9 +405,12 @@ def shows_tab_bar(nodes):
 
 def back_to_the_tabs():
     for _ in range(3):
-        if shows_tab_bar(nodes_of(read_screen())):
+        nodes = nodes_of(read_screen())
+        if shows_tab_bar(nodes):
             return
-        press_back()
+        # A dump that failed says nothing, and Back from Home locks the wallet.
+        if nodes:
+            press_back()
         time.sleep(1)
     # Back from the first screen leaves the app.
     open_app()
@@ -416,14 +426,13 @@ def visit(pictures, tab, row, shows, name):
     pictures.see(TEXT[shows], name, timeout=30)
 
 
-def tour(station, pictures):
+def tour(station, pictures, missing):
     start_with_no_wallet()
     see_recovery_screens(pictures)
     address = create_wallet(pictures)
     pair(station, address, pictures)
     see_empty_balance(pictures)
     pictures.step = "screen"
-    missing = []
     for tab, row, shows, name in TOUR:
         try:
             visit(pictures, tab, row, shows, name)
@@ -436,13 +445,14 @@ def tour(station, pictures):
     open_app()
     pictures.see(TEXT["welcomeBack"], "locked")
     check_app()
-    return missing
 
 
 def only_an_emulator():
     serial = adb("get-serialno").strip()
     if not serial.startswith("emulator-"):
         raise Failed(f"this run erases the app's data, so it only runs on an emulator, not on {serial!r}")
+    # Every later command goes to this one, whatever else is plugged in by then.
+    os.environ["ANDROID_SERIAL"] = serial
 
 
 def walk_core_path(station, out):
@@ -466,13 +476,17 @@ def photograph_screens(station, out, looks):
     status = 0
     for look in looks:
         pictures = Pictures(out / look, whole_screens=True)
+        missing = []
         try:
             look_like(look)
-            missing = tour(station, pictures)
+            tour(station, pictures, missing)
         except Exception as failure:
-            missing = [f"{pictures.step}: {failure}"]
+            missing.append(f"{pictures.step}: {failure}")
             pictures.take("failed")
-            (out / look / "logcat.txt").write_text(adb("logcat", "-d"))
+            (out / look / "logcat.txt").write_text(adb("shell", "logcat", "-d"))
+        # A screen that only says it could not load still has its Back.
+        if station.process.poll() is not None:
+            missing.append("the station stopped")
         for screen in missing:
             print(f"::error::{look}: {screen}", flush=True)
             status = 1
@@ -484,7 +498,7 @@ def photograph_screens(station, out, looks):
 def keep_evidence(out):
     (out / "screen.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
     (out / "screen.xml").write_text(read_screen())
-    (out / "logcat.txt").write_text(adb("logcat", "-d"))
+    (out / "logcat.txt").write_text(adb("shell", "logcat", "-d"))
     try:
         tap(TEXT["settingsTab"], lowest=True, timeout=10)
         tap(TEXT["diagnostics"], timeout=20)
