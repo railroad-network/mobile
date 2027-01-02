@@ -151,12 +151,25 @@ test('a conversation that has closed takes its notification with it', async () =
   expect(withdrawn).toContain('inquiry-inq');
 });
 
-test('a list from before what the thread screen saw changes nothing', async () => {
-  const {sync, alerts, store} = phone();
-  await markInquirySeen(inquiry([OTHER, OTHER], now() - 5).thread, station.address, SELF, store);
-  await sync(inquiry([OTHER], now() - 10));
-  expect(alerts()).toHaveLength(0);
+test('a thread opened while the list was being read stays seen', async () => {
+  const {sync, alerts, store, client} = phone();
+  await sync(inquiry([], now() - 500));
+  const listed = inquiry([OTHER], now() - 10);
+  jest.spyOn(client, 'myInquiries').mockImplementationOnce(async () => {
+    await markInquirySeen(inquiry([OTHER, OTHER], now() - 5).thread, station.address, SELF, store);
+    return {inquiries: [listed.row]};
+  });
+  await sync(listed);
+  expect(alerts()).toHaveLength(1);
   expect((await allInquiryMarks(store))[station.address]?.inq?.seen).toBe(true);
+});
+
+test('a reply stamped by a slower phone than one’s own is still announced', async () => {
+  const {sync, alerts} = phone();
+  // Each message carries its writer's clock, so a later one can read as earlier.
+  await sync(inquiry([SELF], now() - 60));
+  await sync(inquiry([SELF, OTHER], now() - 180));
+  expect(alerts()).toHaveLength(1);
 });
 
 test('a station that does not say who wrote last has no conversation called new', async () => {
@@ -205,7 +218,7 @@ test('an alert is taken down even after the inbox noticed a newer message', asyn
   const {sync, withdrawn, store, notifier} = phone();
   await sync(inquiry([OTHER], now() - 500));
   const newer = inquiry([OTHER, OTHER], now() - 10);
-  await readInquiryNews([newer.row], station.address, SELF, store);
+  await readInquiryNews(async () => [newer.row], station.address, SELF, store);
   await forgetInquiries(notifier, store);
   expect(withdrawn).toContain('inquiry-inq');
 });

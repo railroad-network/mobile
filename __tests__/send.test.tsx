@@ -492,6 +492,24 @@ test('a payment being checked on is not counted a second time as waiting', async
   expect(hasText(r, 'Waiting to go out')).toBe(false);
 });
 
+test('a payment being checked on that is not yet listed has no figure drawn', async () => {
+  mockBalance.data = figures(0);
+  mockSendProposal.mockResolvedValueOnce({
+    ok: false,
+    failure: appFailure('unknown', 'locked'),
+    unanswered: {stationAddress: 'rrn1station', id: 'sent'},
+  });
+  const r = await renderSend();
+  await toReview(r, {amount: '30.00'});
+  await press(button(r, 'Sign & propose'));
+  // The balance has it before the list does.
+  mockBalance.data = figures(3000);
+  await press(r.root.find(n => n.props.accessibilityLabel === 'Back' && typeof n.props.onPress === 'function'));
+
+  expect(hasText(r, 'More than you can spend')).toBe(false);
+  expect(hasText(r, 'Available after')).toBe(false);
+});
+
 test('an amount changed while a payment is on its way is judged as typed', async () => {
   mockBalance.data = figures(0);
   mockSendProposal.mockReturnValue(new Promise(() => {}));

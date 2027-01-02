@@ -1328,6 +1328,39 @@ describe('a request refused for its time (ADR-0008 Clarification 2027-01-01)', (
     expect((await refusal(store, NOW, refused(NOW + 900))).clock?.wrong).toBeUndefined();
   });
 
+  test('another genuine reply in the refusal’s place leaves a write in doubt', async () => {
+    const store = await pairedStore();
+    const moved = (async (_url: string, init: {body: Uint8Array}) =>
+      new Response('timestamp outside allowed clock skew', {
+        status: 401,
+        headers: {
+          'x-rrn-sealed-reply': bytesToHex(
+            stationReply(init.body, () => ({result: '{}', station_time: NOW})),
+          ),
+        },
+      })) as unknown as typeof fetch;
+    const err = await refusal(store, NOW, moved);
+
+    expect(err.kind).toBe('unverified');
+    expect(err.clock).toBeUndefined();
+  });
+
+  test('both years are said when the clocks are in different ones', async () => {
+    const store = await pairedStore();
+    const err = await refusal(store, NOW, refused(NOW - 365 * 86400));
+
+    expect(err.message).toContain(String(new Date(NOW * 1000).getFullYear()));
+    expect(err.message).toContain(String(new Date((NOW - 365 * 86400) * 1000).getFullYear()));
+  });
+
+  test('a time no calendar holds is not shown', async () => {
+    const store = await pairedStore();
+    const err = await refusal(store, NOW, refused(9e15));
+
+    expect(err.clock).toBeUndefined();
+    expect(err.message).toContain('One of the two clocks is wrong');
+  });
+
   test('a time that does not verify is not shown', async () => {
     const store = await pairedStore();
     const err = await refusal(store, NOW, refused(NOW + 7200, {signWrong: true}));
