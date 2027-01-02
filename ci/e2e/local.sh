@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# From a checkout to an emulator with a paired wallet and a balance of 0.00.
+# Needs ANDROID_HOME, a JDK, cargo-ndk, node and the station checkout at
+# ../station, at the commit in .station-version. Builds both, boots the named
+# emulator without a window, walks the path, and leaves phone and station up
+# until Ctrl-C. E2E_STOP=1 ends after the walk; EMULATOR_FLAGS= shows a window.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+
+avd=${1:?usage: ci/e2e/local.sh AVD [PORT]}
+port=${2:-5580}
+: "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"
+export PATH="$ANDROID_HOME/platform-tools:$PATH" ANDROID_SERIAL="emulator-$port"
+
+pin=$(cat .station-version)
+[ "$(git -C ../station rev-parse HEAD)" = "$pin" ] || {
+  echo "../station is not at the pinned commit $pin" >&2
+  exit 1
+}
+if adb get-state >/dev/null 2>&1; then
+  echo "$ANDROID_SERIAL is already running; give another port" >&2
+  exit 1
+fi
+
+case $(uname -m) in
+  arm64 | aarch64) abi=arm64-v8a ;;
+  *) abi=x86_64 ;;
+esac
+node "$(awk '/^yarnPath:/ {print $2}' .yarnrc.yml)" install --immutable
+(cd ../station && cargo build --release --locked -p rrn-station)
+bash ci/e2e/build.sh "$abi"
+
+read -ra flags <<<"${EMULATOR_FLAGS--no-window}"
+"$ANDROID_HOME/emulator/emulator" -avd "$avd" -port "$port" \
+  -no-audio -no-boot-anim -no-metrics -no-snapshot-save ${flags[@]+"${flags[@]}"} \
+  >"${TMPDIR:-/tmp}/e2e-emulator-$port.log" 2>&1 &
+emulator=$!
+stop_emulator() {
+  adb emu kill >/dev/null 2>&1 || true
+  wait "$emulator" 2>/dev/null || true
+}
+trap stop_emulator EXIT
+
+until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do
+  kill -0 "$emulator" 2>/dev/null || {
+    echo "the emulator stopped; see ${TMPDIR:-/tmp}/e2e-emulator-$port.log" >&2
+    exit 1
+  }
+  sleep 2
+done
+
+keep=(--keep)
+[ -z "${E2E_STOP:-}" ] || keep=()
+python3 -I ci/e2e/core_path.py --apk e2e.apk --station ../station/target/release/station \
+  --out e2e-evidence/path ${keep[@]+"${keep[@]}"}

@@ -51,7 +51,8 @@
     "nobody": "No, nobody else can open it",
     "fromExport": "Recover from an exported wallet",
     "fromCircle": "Recover from my recovery circle",
-    "welcomeBack": "Welcome back"
+    "welcomeBack": "Welcome back",
+    "port": "Port"
   },
   "computed": {
     "zeroBalance": "0.00 Commons"

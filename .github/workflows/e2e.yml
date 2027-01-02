@@ -15,8 +15,6 @@ jobs:
     name: core-path
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    env:
-      ORG_GRADLE_PROJECT_reactNativeArchitectures: x86_64
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -48,40 +46,19 @@ jobs:
         run: mv station-checkout ../station
       - name: Install cargo-ndk
         run: cargo install cargo-ndk --locked --version 4.1.2
-      - name: Resolve station's pinned Rust toolchain
+      - name: Add the emulator's target to station's pinned Rust toolchain
         working-directory: ../station
-        run: |
-          set -euo pipefail
-          rustup target add x86_64-linux-android
-          toolchain=$(rustup show active-toolchain | cut -d' ' -f1)
-          test -n "$toolchain" || { echo "Could not resolve station's toolchain"; exit 1; }
-          echo "STATION_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+        run: rustup target add x86_64-linux-android
       - name: Install the NDK the app pins
         run: |
           set -euo pipefail
           ndk=$(awk -F'"' '/ndkVersion *=/ {print $2; exit}' android/build.gradle)
           test -n "$ndk" || { echo "No ndkVersion in android/build.gradle"; exit 1; }
-          echo "NDK_VERSION=$ndk" >> "$GITHUB_ENV"
           sdkmanager --install "ndk;$ndk"
-      - name: Build the Rust library
-        run: |
-          set -euo pipefail
-          bash ci/lockBindingTool.sh
-          yarn uniffi-bindgen-react-native build android --release -t x86_64
+      - name: Build the release APK, signed with a key made for this run
+        run: bash ci/e2e/build.sh x86_64
         env:
-          RUSTUP_TOOLCHAIN: ${{ env.STATION_TOOLCHAIN }}
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
-          ANDROID_NDK_ROOT: ${{ env.ANDROID_HOME }}/ndk/${{ env.NDK_VERSION }}
-      - name: Assemble the release APK and sign it with a key made for this run
-        run: |
-          set -euo pipefail
-          (cd android && ./gradlew assembleRelease --no-daemon)
-          tools=$(awk -F'"' '/buildToolsVersion *=/ {print $2; exit}' android/build.gradle)
-          keytool -genkeypair -keystore "$RUNNER_TEMP/throwaway.keystore" -storepass throwaway \
-            -alias throwaway -keyalg RSA -keysize 2048 -validity 1 -dname CN=throwaway
-          "$ANDROID_HOME/build-tools/$tools/apksigner" sign --ks "$RUNNER_TEMP/throwaway.keystore" \
-            --ks-pass pass:throwaway --out e2e.apk \
-            android/app/build/outputs/apk/release/app-release-unsigned.apk
+          E2E_KEYSTORE: ${{ runner.temp }}/throwaway.keystore
       - name: Build the station
         working-directory: ../station
         run: cargo build --release --locked -p rrn-station

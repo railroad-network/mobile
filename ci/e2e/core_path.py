@@ -5,6 +5,7 @@ import os
 import pathlib
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -162,13 +163,19 @@ def tap(label, **how):
     adb("shell", "input", "tap", *map(str, centre(bring_up(label, **how))), check=True)
 
 
-def type_into(label, text):
-    tap(label)
-    adb("shell", "input", "text", text, check=True)
-
-
 def press_back():
     adb("shell", "input", "keyevent", "KEYCODE_BACK", check=True)
+
+
+def type_into(label, text, erase=0):
+    tap(label)
+    if erase:
+        adb("shell", "input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * erase, check=True)
+    adb("shell", "input", "text", text, check=True)
+    # A keyboard covers what is pressed next. Back closes it, and only it.
+    time.sleep(1)
+    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+        press_back()
 
 
 class Pictures:
@@ -209,6 +216,12 @@ class Pictures:
         return node
 
 
+def free_port():
+    with socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        return listener.getsockname()[1]
+
+
 class Station:
     def __init__(self, binary, out):
         self.binary = binary
@@ -216,6 +229,7 @@ class Station:
         self.log = (out / "station.log").open("w")
         self.env = {**os.environ, "RRN_PASSPHRASE": PASSPHRASE}
         self.process = None
+        self.port = None
 
     def run(self, *args):
         done = subprocess.run(
@@ -231,6 +245,13 @@ class Station:
 
     def start(self):
         self.run("init")
+        # Loopback, unannounced, and on ports nothing else has: other stations
+        # may be running on this machine. The emulator reaches loopback.
+        self.port = free_port()
+        (self.data / "config.toml").write_text(
+            f'[network]\nlisten = "127.0.0.1:{free_port()}"\n\n'
+            f'[mobile]\nlisten = "127.0.0.1:{self.port}"\nadvertise = false\n'
+        )
         self.process = subprocess.Popen(
             [self.binary, "--data-dir", str(self.data), "run"],
             stdout=self.log,
@@ -257,9 +278,11 @@ def install(apk):
     # The emulator's own apps crash and stall, and Android's dialog about them
     # covers ours. Hidden, no dialog is drawn.
     adb("shell", "settings", "put", "global", "hide_error_dialogs", "1", check=True)
+    for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
+        adb("shell", "settings", "put", "global", scale, "0", check=True)
+    # A build signed with another key cannot be installed over this one.
+    adb("uninstall", APP)
     adb("install", apk, check=True)
-    for keyboard in adb("shell", "ime", "list", "-s").split():
-        adb("shell", "ime", "disable", keyboard)
 
 
 def look_like(look):
@@ -301,6 +324,7 @@ def pair(station, address, pictures):
     tap(TEXT["join"])
     tap(TEXT["addByAddress"])
     type_into(TEXT["address"], HOST_FROM_EMULATOR)
+    type_into(TEXT["port"], str(station.port), erase=5)
     pictures.take("find-station")
     tap(TEXT["continue"])
     type_into(TEXT["walletPassphrase"], PASSPHRASE)
@@ -383,6 +407,12 @@ def tour(station, pictures):
     return missing
 
 
+def only_an_emulator():
+    serial = adb("get-serialno").strip()
+    if not serial.startswith("emulator-"):
+        raise Failed(f"this run erases the app's data, so it only runs on an emulator, not on {serial!r}")
+
+
 def walk_core_path(station, out):
     pictures = Pictures(out)
     try:
@@ -437,14 +467,27 @@ def main():
     parser.add_argument("--station", required=True)
     parser.add_argument("--out", required=True, type=pathlib.Path)
     parser.add_argument("--tour", action="store_true", help="photograph every screen in each look")
+    parser.add_argument("--keep", action="store_true", help="leave the station up until Ctrl-C")
     options = parser.parse_args()
     options.out.mkdir(parents=True, exist_ok=True)
     station = Station(options.station, options.out)
     try:
+        only_an_emulator()
         station.start()
         install(options.apk)
         walk = photograph_screens if options.tour else walk_core_path
-        return walk(station, options.out)
+        status = walk(station, options.out)
+        if status == 0 and options.keep:
+            print(
+                f"The phone is paired with a station on this machine's port {station.port}, "
+                f"data in {station.data}. Ctrl-C ends both.",
+                flush=True,
+            )
+            try:
+                station.process.wait()
+            except KeyboardInterrupt:
+                pass
+        return status
     except Failed as failure:
         print(f"::error::before the app ran: {failure}", flush=True)
         return 1
