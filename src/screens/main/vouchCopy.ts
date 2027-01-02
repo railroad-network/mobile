@@ -37,3 +37,15 @@ export function vouchEffectWords(
 ): EffectWords | undefined {
   return effect === undefined ? undefined : EFFECTS[effect];
 }
+
+/**
+ * What a fake costs each voucher, in centipoints of attestation accuracy
+ * (ADR-0051). The station's reply carries its own figure once a vouch is made.
+ */
+export const FAKE_VOUCH_COST_CENTI = 50;
+
+export const vouchCopy = {
+  onlyRealPeople: 'Vouch only for someone you know to be a real, separate person.',
+  fakeCost: (cost: string) =>
+    `If the operator ends their key as a fake, you lose what this vouch earned you and ${cost} of attestation accuracy besides.`,
+};

@@ -1320,13 +1320,19 @@ export function useConfirmProposal(): (v: VerifiedProposal) => Promise<WriteResu
 export function useSubmitVouch(): (
   subjectAddress: string,
   statement: string,
-  stakeCenti: number,
   nickname?: string,
-) => Promise<WriteResult<{vouchId: string; community: string; effect?: StationVouchEffect}>> {
+) => Promise<
+  WriteResult<{
+    vouchId: string;
+    community: string;
+    effect?: StationVouchEffect;
+    fakeCostCenti?: number;
+  }>
+> {
   const client = useStationClient();
   const {wallet} = useWalletSession();
   return useCallback(
-    async (subjectAddress, statement, stakeCenti, nickname) => {
+    async (subjectAddress, statement, nickname) => {
       if (client === null || wallet === null) {
         return notSent('locked');
       }
@@ -1336,7 +1342,7 @@ export function useSubmitVouch(): (
         signer,
         station: client.stationAddress,
         target: ['vouch', subjectAddress],
-        choice: [statement, stakeCenti],
+        choice: [statement],
         makesAnother: {forSecs: VOUCH_TAKEN_FOR_SECS},
         sign: async () => {
           const {community} = await client.whoami();
@@ -1350,7 +1356,7 @@ export function useSubmitVouch(): (
             subjectAddress,
             community,
             statement,
-            stakeCenti,
+            0,
             nowSecs(),
           );
         },
@@ -1370,6 +1376,7 @@ export function useSubmitVouch(): (
         vouchId: result.answer?.vouchId || result.record.vouchId,
         community: result.record.community,
         effect: result.answer?.effect,
+        fakeCostCenti: result.answer?.fakeCostCenti,
       };
     },
     [client, wallet],

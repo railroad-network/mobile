@@ -40,7 +40,6 @@ function vouchEvent(over: Partial<StationVouchRow> = {}): StationEvent {
       voucher_address: 'rrn1voucheraddressxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx',
       community: 'rrn-phase0',
       statement: 'I know them in person',
-      stake_centi: 150,
       issued_at: 1_700_000_000,
       ...over,
     },

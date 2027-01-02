@@ -324,13 +324,13 @@ export class StationClient {
   /**
    * Submits a mobile-signed vouch (T1.4.3). `canonicalPayload`/`signature` come
    * from `createSignedVouch`; the station verifies the voucher is this paired
-   * mobile, appends the vouch, and returns its content-address `vouch_id` and
-   * what the vouch does (ADR-0050).
+   * mobile, appends the vouch, and returns its content-address `vouch_id`, what
+   * the vouch does (ADR-0050) and what a fake would cost (ADR-0051).
    */
   async submitVouch(
     canonicalPayload: Uint8Array,
     signature: Uint8Array,
-  ): Promise<{vouchId: string; effect?: StationVouchEffect}> {
+  ): Promise<{vouchId: string; effect?: StationVouchEffect; fakeCostCenti?: number}> {
     const result = await this.submitSignedRecord(
       'submit_vouch',
       'signed_vouch',
@@ -340,6 +340,8 @@ export class StationClient {
     return {
       vouchId: typeof result.vouch_id === 'string' ? result.vouch_id : '',
       effect: vouchEffect(result.effect),
+      fakeCostCenti:
+        typeof result.fake_cost_centi === 'number' ? result.fake_cost_centi : undefined,
     };
   }
 
@@ -1223,8 +1225,6 @@ export interface StationVouchRow {
   community: string;
   /** The voucher's free-text statement about the subject. */
   statement: string;
-  /** Reputation staked, in centipoints. */
-  stake_centi: number;
   /** Unix seconds when the vouch was issued. */
   issued_at: number;
 }
@@ -1265,8 +1265,6 @@ export interface StationVouchListRow {
   community: string;
   /** The voucher's free-text statement about the subject. */
   statement: string;
-  /** Reputation staked, in centipoints. */
-  stake_centi: number;
   /** Unix seconds when the vouch was issued. */
   issued_at: number;
 }

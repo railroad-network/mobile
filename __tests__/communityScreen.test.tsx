@@ -140,3 +140,9 @@ test('the Disputes group opens equivocation cases', async () => {
   });
   expect(navigation.navigate).toHaveBeenCalledWith('EquivocationCases');
 });
+
+test('the vouch row speaks of no stake', async () => {
+  const r = await renderCommunity({navigate: jest.fn()});
+  expect(hasText(r, 'give your word on them')).toBe(true);
+  expect(hasText(r, 'stake')).toBe(false);
+});

@@ -358,7 +358,9 @@ describe('StationClient', () => {
       okResponse(
         stationReply(init.body, method => ({
           result: JSON.stringify(
-            method === 'submit_vouch' ? {vouch_id: 'v1', effect: 'waiting'} : {nonce: 1},
+            method === 'submit_vouch'
+              ? {vouch_id: 'v1', effect: 'waiting', fake_cost_centi: 50}
+              : {nonce: 1},
           ),
         })),
       )) as unknown as typeof fetch;
@@ -367,7 +369,7 @@ describe('StationClient', () => {
       new Uint8Array([1]),
       new Uint8Array(64),
     );
-    expect(reply).toEqual({vouchId: 'v1', effect: 'waiting'});
+    expect(reply).toEqual({vouchId: 'v1', effect: 'waiting', fakeCostCenti: 50});
   });
 
   test('an effect this app does not know reads as none', async () => {

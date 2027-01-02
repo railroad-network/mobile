@@ -1,22 +1,8 @@
 /**
- * Vouch flow (T1.4.1).
- *
- * A four-step full-screen flow (from the Community tab): identify the subject
- * (scan their address QR in person, or paste the address) → add a statement and
- * an optional reputation stake → review → sign and submit. The vouch is a real
- * voucher-signed attestation built on-device ({@link createSignedVouch} via
- * {@link useSubmitVouch}) and transmitted over the authenticated channel; the
- * community it is stamped into comes from the station's `whoami` at vouch time.
- *
  * The QR accepts both payload forms of `station/docs/spec/qr-payloads.md` §1 —
  * bare bech32 and the `rrn:address?addr=…&n=…` envelope. A carried nickname is
  * what that person calls themselves: it is offered, quoted, and saved only if
  * the voucher takes it. It never enters the signed vouch.
- *
- * Edge cases: an invalid address blocks; vouching for your own address blocks;
- * a zero stake is allowed (Phase 0 records but does not enforce stakes) but the
- * review step says what staking means. Online-only like Send: if the station is
- * unreachable nothing is queued — the user retries when connected.
  */
 import {useEffect, useRef, useState} from 'react';
 import {AccessibilityInfo, Animated, Easing, ScrollView, StyleSheet, View} from 'react-native';
@@ -40,7 +26,6 @@ import {appFailure, type Failure} from '../../errors/failure';
 import {
   formatCommons,
   parseAddressQr,
-  parseCommons,
   shortAddress,
   useConnectivity,
   useIdentity,
@@ -54,6 +39,7 @@ import {useTheme, type Theme} from '../../theme';
 import type {MainStackScreenProps} from '../../navigation/types';
 import type {StationVouchEffect} from '../../network/StationClient';
 import {VouchEffectCard} from './VouchEffectCard';
+import {FAKE_VOUCH_COST_CENTI, vouchCopy as copy} from './vouchCopy';
 
 /** Statement length cap (plain text), matching the memo cap elsewhere. */
 const STATEMENT_MAX = 200;
@@ -76,9 +62,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   const [nickname, setNickname] = useState('');
   const [offeredName, setOfferedName] = useState('');
   const [statement, setStatement] = useState('');
-  const [stake, setStake] = useState('');
   const [subjectError, setSubjectError] = useState<string | null>(null);
-  const [stakeError, setStakeError] = useState<string | null>(null);
 
   // Submit step.
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -88,10 +72,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   const [vouchId, setVouchId] = useState('');
   const [community, setCommunity] = useState('');
   const [effect, setEffect] = useState<StationVouchEffect>();
-
-  // The stake field is optional: empty means 0 (recorded, not enforced in Phase 0).
-  const parsedStake = stake.trim().length === 0 ? {centi: 0} : parseCommons(stake);
-  const stakeCenti = 'centi' in parsedStake ? parsedStake.centi : 0;
+  const [fakeCostCenti, setFakeCostCenti] = useState<number>();
   const typedName = cleanMemberText(nickname) === '' ? undefined : isolateMemberText(nickname);
 
   // --- Step transitions -----------------------------------------------------
@@ -116,15 +97,6 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
     setStep('details');
   }
 
-  function confirmDetails() {
-    if ('error' in parsedStake) {
-      setStakeError(parsedStake.error);
-      return;
-    }
-    setStakeError(null);
-    setStep('review');
-  }
-
   async function submit() {
     if (busy) {
       return;
@@ -137,12 +109,13 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
     }
     setBusy(true);
     setFailure(null);
-    const result = await submitVouch(subject, statement.trim(), stakeCenti, nickname.trim());
+    const result = await submitVouch(subject, statement.trim(), nickname.trim());
     setBusy(false);
     if (result.ok) {
       setVouchId(result.vouchId);
       setCommunity(result.community);
       setEffect(result.effect);
+      setFakeCostCenti(result.fakeCostCenti);
       setStep('success');
       return;
     }
@@ -165,7 +138,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
         <ScreenHeader
           title="Vouch for someone"
           subtitle={
-            'In person: they show their address QR, you scan it and stake your ' +
+            'In person: they show their address QR, you scan it and give your ' +
             'word that they’re real.'
           }
           onBack={() => navigation.goBack()}
@@ -217,7 +190,6 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
     );
   }
 
-  // Step: statement + stake --------------------------------------------------
   if (step === 'details') {
     return (
       <ScrollView
@@ -262,20 +234,7 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
           maxLength={STATEMENT_MAX}
           hint="Optional — recorded with the vouch for the community to see"
         />
-        <Field
-          label="Reputation to stake"
-          value={stake}
-          onChangeText={t => {
-            setStake(t);
-            if (stakeError !== null) setStakeError(null);
-          }}
-          error={stakeError ?? undefined}
-          placeholder="0.00"
-          keyboardType="decimal-pad"
-          autoCorrect={false}
-          hint="Optional — points you put behind your word"
-        />
-        <Button variant="primary" size="lg" fullWidth onPress={confirmDetails}>
+        <Button variant="primary" size="lg" fullWidth onPress={() => setStep('review')}>
           Review vouch
         </Button>
       </ScrollView>
@@ -306,16 +265,14 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
               {statement.trim().length > 0 ? statement.trim() : '—'}
             </Text>
           </Row>
-          <Row theme={theme} label="Stake">
-            <Text variant="body" color={theme.colors.text}>
-              {formatCommons(stakeCenti)} points
-            </Text>
-          </Row>
         </Card>
         <Banner variant="warning" title="This is your word">
           A vouch tells the community this person is real and known to you. It’s recorded
-          permanently under your name{stakeCenti > 0 ? ', with your stake behind it' : ''}.
+          permanently under your name.
         </Banner>
+        <Text variant="body" color={theme.colors.text}>
+          {`${copy.onlyRealPeople} ${copy.fakeCost(formatCommons(FAKE_VOUCH_COST_CENTI))}`}
+        </Text>
         {isOffline && (
           <Banner variant="warning" title="You’re offline">
             Connect to your station to submit this vouch.
@@ -342,22 +299,15 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
       subjectSeed={subject}
       typedName={typedName}
       statement={statement.trim()}
-      stakeCenti={stakeCenti}
       community={community}
       vouchId={vouchId}
       effect={effect}
+      fakeCostCenti={fakeCostCenti}
       onDone={() => navigation.goBack()}
     />
   );
 }
 
-/**
- * The vouch success screen (T1.4.4): a subtle one-shot reveal of the brand mark,
- * the voucher→subject pair, the statement and stake, and the member's truthful
- * "vouching chain" counts. The counts come from {@link useVouchCounts}, fetched
- * fresh now that the vouch is recorded; if that read fails the chain line is
- * hidden rather than showing a fabricated number.
- */
 function VouchSuccess({
   theme,
   contentPad,
@@ -365,10 +315,10 @@ function VouchSuccess({
   subjectSeed,
   typedName,
   statement,
-  stakeCenti,
   community,
   vouchId,
   effect,
+  fakeCostCenti,
   onDone,
 }: {
   theme: Theme;
@@ -377,10 +327,10 @@ function VouchSuccess({
   subjectSeed: string;
   typedName: string | undefined;
   statement: string;
-  stakeCenti: number;
   community: string;
   vouchId: string;
   effect: StationVouchEffect | undefined;
+  fakeCostCenti: number | undefined;
   onDone: () => void;
 }) {
   const counts = useVouchCounts(true);
@@ -465,6 +415,13 @@ function VouchSuccess({
 
         <VouchEffectCard effect={effect} />
 
+        {/* Nothing for a vouch that earned no credit, or a station that says no figure. */}
+        {fakeCostCenti !== undefined && fakeCostCenti > 0 && (
+          <Text variant="body" color={theme.colors.textSecondary} style={styles.centered}>
+            {copy.fakeCost(formatCommons(fakeCostCenti))}
+          </Text>
+        )}
+
         {!counts.isError && (
           <Card style={{gap: theme.spacing.sm}}>
             <Text variant="label" color={theme.colors.textSecondary}>
@@ -495,11 +452,6 @@ function VouchSuccess({
           <Text variant="caption" color={theme.colors.textMuted} style={styles.centered}>
             On the {isolateMemberText(community)} record
           </Text>
-          {stakeCenti > 0 && (
-            <Text variant="caption" color={theme.colors.textMuted} style={styles.centered}>
-              {formatCommons(stakeCenti)} staked
-            </Text>
-          )}
           {vouchId.length > 0 && (
             <Text variant="caption" color={theme.colors.textMuted} style={styles.centered}>
               Vouch {shortId(vouchId)}

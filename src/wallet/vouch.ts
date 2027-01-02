@@ -1,9 +1,7 @@
 /**
  * Building and signing a vouch attestation on-device (T1.4.3).
  *
- * A vouch is the social primitive of the web of trust: the voucher signs a
- * statement that a subject key belongs to a real person they know, staking some
- * reputation on it. As with {@link createSendProposal} the canonical CBOR is
+ * As with {@link createSendProposal} the canonical CBOR is
  * built here and shipped to Rust for canonicalization + signing, byte-identical
  * to the station's `SignedVouch` (a `SignedPayload<Attestation<VouchKind,
  * VouchBody>>` — see `rrn-identity` `attestation.rs` + `vouch.rs`), so a vouch
@@ -19,9 +17,6 @@
  * The `vouchId` is the vouch's content address — the Blake3 hash of the same
  * canonical bytes that are signed (what the station's `submit_vouch` returns).
  * It is not part of the signed content; it is a function of it.
- *
- * Transmitting the signed vouch to the station is `StationClient.submitVouch`;
- * the vouch UI (scan, stake, confirm) is T1.4.1.
  */
 import {bytes, canonicalBytes, int, map, nul, text, type CborValue} from '../crypto/cbor';
 import {parseAddress} from '../crypto/address';
@@ -40,8 +35,6 @@ export interface SignedVouch {
   community: string;
   /** The voucher's free-text statement about the subject. */
   statement: string;
-  /** Reputation staked, in centipoints (1 point = 100 centipoints). */
-  stakeCenti: number | bigint;
   /** Unix seconds when the vouch was issued. */
   issuedAt: number;
   /**
@@ -58,8 +51,8 @@ export interface SignedVouch {
  * Rejects if the subject is not a valid bech32m `rrn1…` address. The wallet's
  * secret never leaves Rust — signing goes through {@link Wallet.sign}.
  *
- * `stakeCenti` accepts a `bigint` for the full u64 range; the vouch UI passes a
- * small `number` (defaulting to the community minimum).
+ * The app passes 0 for `stakeCenti`: nothing reads it (ADR-0051), and it stays
+ * in the record so that signed records keep verifying.
  */
 export async function createSignedVouch(
   wallet: Wallet,
@@ -103,7 +96,6 @@ export async function createSignedVouch(
     subjectAddress,
     community,
     statement,
-    stakeCenti,
     issuedAt,
     payloadBytes: canonical,
     signature: signature.toBytes(),

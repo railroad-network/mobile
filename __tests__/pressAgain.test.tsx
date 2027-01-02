@@ -37,8 +37,10 @@ const mockSign = () => {
   const id = `record-${++mockSignatures}`;
   return {id, payloadBytes: Uint8Array.from(id, c => c.charCodeAt(0)), signature: new Uint8Array()};
 };
+let mockStakes: unknown[] = [];
 jest.mock('../src/wallet/vouch', () => ({
-  createSignedVouch: async () => {
+  createSignedVouch: async (..._args: unknown[]) => {
+    mockStakes.push(_args[4]);
     const signed = mockSign();
     return {...signed, vouchId: signed.id, community: 'rrn-phase0'};
   },
@@ -186,7 +188,7 @@ async function outcomeOf(write: () => Promise<any>): Promise<string> {
 const sent = (submit: jest.Mock) =>
   submit.mock.calls.map(call => String.fromCharCode(...(call[0] as Uint8Array)));
 
-const vouch = (statement: string) => () => hooks.vouch('rrn1friend', statement, 0);
+const vouch = (statement: string) => () => hooks.vouch('rrn1friend', statement);
 const message = (body: string) => () =>
   hooks.message({inquiryId: 'i1', body, counterOfferCenti: null});
 
@@ -390,6 +392,13 @@ test('a refused inquiry that cannot be looked up is not called refused', async (
   mockClient.myInquiries.mockRejectedValue(new StationClientError('unreachable', 'Aborted'));
   const inquire = () => hooks.inquire({listingId: 'l1', message: 'hi', offerCenti: null});
   expect(await outcomeOf(inquire)).toBe('unknown');
+});
+
+test('a vouch signs no stake and reports what a fake would cost', async () => {
+  mockStakes = [];
+  mockClient.submitVouch.mockResolvedValue({vouchId: 'v', fakeCostCenti: 50});
+  expect(await run(vouch('known'))).toMatchObject({ok: true, fakeCostCenti: 50});
+  expect(mockStakes).toEqual([0]);
 });
 
 test('a vouch reports the effect the station gave it', async () => {

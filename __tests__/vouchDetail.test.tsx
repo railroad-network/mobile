@@ -36,7 +36,6 @@ const vouch = {
   voucher_address: 'rrn1voucher',
   subject_address: SUBJECT,
   statement: 'I know them',
-  stake_centi: 0,
   community: 'rrn-phase0',
   issued_at: 1_700_000_000,
 };
@@ -184,4 +183,9 @@ test('a vouch the member made says why it does not count yet, and what to do', a
 test('a vouch received says nothing of its effect', async () => {
   const r = await render('received', 'waiting');
   expect(hasText(r, 'This vouch doesn’t count yet')).toBe(false);
+});
+
+test('the detail has no stake line', async () => {
+  const r = await render('given');
+  expect(hasText(r, 'Reputation staked')).toBe(false);
 });

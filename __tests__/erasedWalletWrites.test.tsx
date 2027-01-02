@@ -120,7 +120,7 @@ describe('erased while the station had not answered the read before signing', ()
   test.each([
     ['a vouch', () => {
       const vouch = hook(useSubmitVouch);
-      return () => vouch('rrn1friend', 'a good neighbour', 100);
+      return () => vouch('rrn1friend', 'a good neighbour');
     }],
     ['a listing', () => {
       const publish = hook(useCreateListing);
