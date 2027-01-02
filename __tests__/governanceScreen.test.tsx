@@ -285,3 +285,47 @@ test('an unpaired member gets an explanation, not an empty screen', async () => 
   const r = await renderHub();
   expect(hasText(r, 'No governance yet')).toBe(true);
 });
+
+test('a charter amendment is not flagged as needing the member', async () => {
+  mockProposals.data = [proposal({kind: 'charter_amendment'})];
+  const r = await renderHub();
+  expect(hasText(r, 'Voting open')).toBe(true);
+  expect(hasText(r, 'Needs you')).toBe(false);
+});
+
+test('one that never got its co-signers is not shown as voted down', async () => {
+  mockProposals.data = [
+    proposal({
+      phase: 'concluded',
+      published: false,
+      cosigner_count: 1,
+      tally: {...proposal().tally, outcome: 'failed'},
+    }),
+  ];
+  const r = await renderHub();
+  expect(hasText(r, 'Not enough co-signers')).toBe(true);
+  expect(hasText(r, 'Failed')).toBe(false);
+});
+
+test('the charter card does not ask for more co-signers than there can be', async () => {
+  mockIdentity = {
+    isLoading: false,
+    isError: false,
+    data: {address: 'rrn1a', bootstrap: {inGrace: true, established: 0, threshold: 3}},
+  };
+  mockCharter.data = charter({founders: ['rrn1a', 'rrn1b', 'rrn1c']});
+  const r = await renderHub();
+  expect(hasText(r, 'need 2 co-signers to open')).toBe(true);
+});
+
+test('an author’s own proposal asks for them only once it can be voted on', async () => {
+  mockProposals.data = [
+    proposal({author: 'rrn1self', phase: 'deliberation', published: false}),
+  ];
+  const r = await renderHub();
+  expect(hasText(r, 'Needs you')).toBe(false);
+  act(() => r.unmount());
+
+  mockProposals.data = [proposal({author: 'rrn1self'})];
+  expect(hasText(await renderHub(), 'Needs you')).toBe(true);
+});

@@ -1,8 +1,7 @@
 /**
  * Governance (T1.9.8) — the community's constitutional layer on the phone,
  * reached from a row on Community. It reads three things from the station and
- * renders them; the two write actions (co-sign, vote) live on the proposal
- * detail screen this hub pushes into.
+ * renders them.
  *
  * The three sections mirror the station's read surface:
  *
@@ -17,9 +16,6 @@
  *    act on: what it would do (the kind), where it is in its lifecycle (the
  *    phase), the live count, and a countdown to the window closing.
  * 3. **In force.** The statutes that passed and were enacted.
- *
- * Composing a new proposal is deliberately not here in Phase 1 — that stays on
- * the CLI. The phone reads, co-signs, and votes.
  */
 import {useState} from 'react';
 import {Pressable, ScrollView, StyleSheet, View} from 'react-native';
@@ -37,6 +33,7 @@ import {
   useStatutes,
 } from '../../ledger';
 import {
+  cosignersNeeded,
   kindLabel,
   memberIsEligibleVoter,
   phaseBadge,
@@ -76,12 +73,30 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
   // Whether *this* member may co-sign / vote at all, so the "needs you" hint
   // never fires for someone the electorate excludes (ADR-0015): New non-founders
   // during grace, or any non-established member once grace ends.
+  const established = reputation.data !== undefined && reputation.data.band !== 'New';
   const eligible = memberIsEligibleVoter({
-    ownAddress: identity.data?.address,
-    established: reputation.data !== undefined && reputation.data.band !== 'New',
+    ownAddress,
+    established,
     inGrace: bootstrap?.inGrace === true,
     founders: charter.data?.founders ?? [],
   });
+  const published = charter.data?.published;
+  const awaitingCharter =
+    published === false &&
+    ownAddress !== undefined &&
+    pendingCharter.data?.founders.includes(ownAddress) === true;
+  const standingRead = bootstrap !== undefined && reputation.data !== undefined;
+  const cosignersPhrase =
+    charter.data !== undefined && bootstrap !== undefined
+      ? cosignersNeeded({
+          charterThreshold: charter.data.cosign_threshold,
+          founders: charter.data.founders,
+          ownAddress,
+          ownEstablished: reputation.data && established,
+          inGrace: bootstrap.inGrace,
+          established: bootstrap.established,
+        })
+      : `up to ${charter.data?.cosign_threshold} co-signers`;
 
   const isLoading = charter.isLoading || proposals.isLoading;
   const isError = charter.isError || proposals.isError;
@@ -152,7 +167,7 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
       )}
 
       {charter.data !== undefined && (
-        <CharterCard theme={theme} charter={charter.data} />
+        <CharterCard theme={theme} charter={charter.data} cosignersPhrase={cosignersPhrase} />
       )}
 
       {/* While the community is bootstrapping, its founders stand in as the
@@ -171,11 +186,30 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
           <Text variant="label" color={theme.colors.textSecondary}>
             Proposals
           </Text>
+          {awaitingCharter && (
+            <Text variant="body" color={theme.colors.textSecondary}>
+              The charter isn’t finished yet.
+            </Text>
+          )}
+          {published === true && bootstrap !== undefined && eligible && (
+            <Button
+              variant="primary"
+              size="lg"
+              fullWidth
+              onPress={() => navigation.navigate('StartProposal')}>
+              Start a proposal
+            </Button>
+          )}
+          {published === true && standingRead && !eligible && (
+            <Text variant="body" color={theme.colors.textSecondary}>
+              Only members who can vote here can start a proposal.
+              {bootstrap.inGrace ? ' For now the founders decide.' : ''}
+            </Text>
+          )}
           {proposals.data.length === 0 ? (
             <Card>
               <Text variant="body" color={theme.colors.textSecondary}>
-                No proposals yet. New proposals are authored from the station
-                command line for now.
+                No proposals yet.
               </Text>
             </Card>
           ) : (
@@ -186,6 +220,7 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
                   theme={theme}
                   proposal={p}
                   eligible={eligible}
+                  ownAddress={ownAddress}
                   first={i === 0}
                   onPress={() =>
                     navigation.navigate('GovProposalDetail', {
@@ -216,7 +251,15 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
 }
 
 /** The Charter card, or the bootstrapping empty state when none is published. */
-function CharterCard({theme, charter}: {theme: Theme; charter: StationCharter}) {
+function CharterCard({
+  theme,
+  charter,
+  cosignersPhrase,
+}: {
+  theme: Theme;
+  charter: StationCharter;
+  cosignersPhrase: string;
+}) {
   if (!charter.published) {
     return (
       <Card style={{gap: theme.spacing.xs}}>
@@ -274,7 +317,7 @@ function CharterCard({theme, charter}: {theme: Theme; charter: StationCharter}) 
           <Text variant="caption" color={theme.colors.textMuted}>
             Proposals deliberate and vote for {charter.deliberation_window_days}{' '}
             {charter.deliberation_window_days === 1 ? 'day' : 'days'}, and need{' '}
-            {charter.cosign_threshold} co-signers to open. Founded by{' '}
+            {cosignersPhrase} to open. Founded by{' '}
             {charter.founders.length}{' '}
             {charter.founders.length === 1 ? 'member' : 'members'}.
           </Text>
@@ -318,18 +361,20 @@ function ProposalRow({
   theme,
   proposal,
   eligible,
+  ownAddress,
   first,
   onPress,
 }: {
   theme: Theme;
   proposal: StationProposalSummary;
   eligible: boolean;
+  ownAddress: string | undefined;
   first: boolean;
   onPress: () => void;
 }) {
   const [pressed, setPressed] = useState(false);
   const phase = phaseBadge(proposal);
-  const actionable = proposalIsActionable(proposal, eligible);
+  const actionable = proposalIsActionable(proposal, eligible, ownAddress);
   return (
     <Pressable
       onPress={onPress}

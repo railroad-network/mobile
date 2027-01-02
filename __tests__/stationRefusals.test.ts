@@ -4,6 +4,7 @@
 import {describeFailure, failureDetails} from '../src/errors/describe';
 import type {Action} from '../src/errors/copy';
 import {failureFrom, revealDiagnostic} from '../src/errors/failure';
+import {explainProposalRefusal} from '../src/errors/proposalRefusals';
 import {deadlineLabel} from '../src/ledger/format';
 import {STATION_REASONS} from '../src/errors/stationReasons';
 import {StationClientError} from '../src/network/StationClient';
@@ -25,6 +26,7 @@ const REFUSED: Partial<Record<Action, string>> = {
   cosign: 'Couldn’t co-sign. Your station refused it.',
   vote: 'Couldn’t vote. Your station refused it.',
   'sign-charter': 'Couldn’t sign the charter. Your station refused it.',
+  propose: 'Couldn’t send your proposal. Your station refused it.',
 };
 
 const BY_REASON: Record<string, string> = {
@@ -76,7 +78,7 @@ const failureOf = (code: number, message: string, reason?: string) =>
 const cases = refusals.map(c => [c.action as Action, c.refusal, c] as const);
 
 test('the list holds every refusal that was collected', () => {
-  expect(cases).toHaveLength(62);
+  expect(cases).toHaveLength(80);
 });
 
 describe('from a station that sends no reason', () => {
@@ -219,5 +221,81 @@ describe('a member who has used up their daily allowance', () => {
     expect(describeFailure(spent({retry_after_secs}), 'message')).toBe(
       `You have sent your station as much as it takes from one member for now. Try again later.${ALWAYS}`,
     );
+  });
+});
+
+const CANNOT_CHANGE = 'Your station won’t take this change to the charter.';
+const UNREADABLE =
+  'Your station couldn’t read this proposal. Ask whoever runs it to check that the app and the station are up to date.';
+const NOT_THE_AUTHOR =
+  'Your station doesn’t see this phone’s wallet as the author. Pair this phone with it again.';
+
+const SENTENCE_FOR_REFUSAL: Record<string, string> = {
+  EmptyTitle: 'Add a title.',
+  TitleTooLong: 'The title is too long. Shorten it.',
+  EmptyBody: 'Add the text of your proposal.',
+  BodyTooLong: 'The text is too long. Shorten it.',
+  ScopeTooLong: '“Applies to” is too long. Shorten it.',
+  AuthorNotEstablished: 'Only members who can vote here can start a proposal.',
+  AlreadyProposed: 'This has already been proposed.',
+  TooManyOpenProposals: 'You already have 5 proposals open. Wait for one to close.',
+  SignerNotAuthor: NOT_THE_AUTHOR,
+  CharterFrozenByEmergency: 'The charter can’t be changed during an emergency.',
+  AmendmentDoesNotChain:
+    'The charter has changed since this was written. Start again from the new one.',
+  AmendmentChangesFounders: CANNOT_CHANGE,
+  AmendmentChangesCommunity: CANNOT_CHANGE,
+  CharterTooLarge: 'The new charter is too long. Shorten it.',
+  NonDirectVotingMechanism: CANNOT_CHANGE,
+  InvalidReplacementCharter: CANNOT_CHANGE,
+  EmergencyMeasureTooLong: 'This measure lasts too long. Choose an earlier end.',
+  'read-only station': READ_ONLY,
+};
+
+const proposalSays = (message: string, code = -32602) =>
+  describeFailure(explainProposalRefusal(failureOf(code, message)), 'propose');
+
+describe('a refused proposal from a station that sends no reason', () => {
+  test.each(refusals.filter(c => c.action === 'propose'))('$refusal', c => {
+    expect(proposalSays(c.message, c.code)).toBe(SENTENCE_FOR_REFUSAL[c.refusal]);
+  });
+
+  // Words that are not one refusal's own: the station's request handling, and a
+  // storage error passed on.
+  test.each([
+    [
+      'storage: log payload signature failed verification',
+      'Your station couldn’t check this phone’s signature. Try again.',
+    ],
+    ['no Charter has been published', 'The charter isn’t finished yet.'],
+    ['proposal author is not the authenticated mobile', NOT_THE_AUTHOR],
+    ['malformed signed proposal', UNREADABLE],
+    ['signed_proposal is not hex', UNREADABLE],
+    ['missing string field: signed_proposal', UNREADABLE],
+    ['params not valid JSON: expected value at line 1 column 1', UNREADABLE],
+    [
+      'the signed proposal is 131073 bytes; the limit is 131072',
+      'The proposal is too large. Shorten the text.',
+    ],
+  ])('%s', (message, sentence) => {
+    expect(proposalSays(message)).toBe(sentence);
+  });
+
+  test('words it has never heard get the general sentence, with details', () => {
+    const failure = explainProposalRefusal(failureOf(-32602, 'something else'));
+    expect(describeFailure(failure, 'propose')).toBe(REFUSED.propose);
+    expect(failureDetails(failure)?.text).toBe('something else');
+  });
+
+  test('a sentence of the app’s leaves no details to show', () => {
+    const failure = explainProposalRefusal(failureOf(-32602, 'proposal body is empty'));
+    expect(failureDetails(failure)).toBeUndefined();
+  });
+
+  test('a reason, once the station sends one, is what counts', () => {
+    const failure = explainProposalRefusal(
+      failureOf(-32602, 'proposal body is empty', 'station.write_allowance_exhausted'),
+    );
+    expect(describeFailure(failure, 'propose')).toContain('Try again later');
   });
 });

@@ -18,6 +18,7 @@ import {useQuery, useQueryClient, type UseQueryResult} from '@tanstack/react-que
 import type {ConnectivityLevel} from '../components';
 import type {AppProblem} from '../errors/copy';
 import {NotSentError, appFailure, failureFrom, type Failure} from '../errors/failure';
+import {explainProposalRefusal} from '../errors/proposalRefusals';
 import {watchForDrop} from '../wallet/dropped';
 import {loadProfile} from '../wallet/profile';
 import {useWalletSession} from '../wallet/WalletSession';
@@ -62,7 +63,10 @@ import {
 import {
   createSignedCharterSignature,
   createSignedCosign,
+  createSignedProposal,
   createSignedVote,
+  trimmedDraft,
+  type ProposalDraft,
   type VoteChoice,
 } from '../wallet/governance';
 import {
@@ -87,6 +91,7 @@ import {
   type PayResult,
 } from './attempts';
 import {applyDecisions, recordDecision, type Decision} from './decisions';
+import {dropDraft, PROPOSAL_DRAFT} from './drafts';
 import {shortAddress} from './format';
 import {addToOutbox, getOutbox} from './outbox';
 import type {Balance, Identity, Transaction} from './types';
@@ -510,6 +515,41 @@ export function useStatutes(): UseQueryResult<StationStatuteSummary[]> {
       (await client!.governanceStatutes()).statutes,
     staleTime: 0,
   });
+}
+
+export function useSubmitProposal(): (
+  draft: ProposalDraft,
+) => Promise<WriteResult<{proposalId: string}>> {
+  const client = useStationClient();
+  const {wallet} = useWalletSession();
+  const queryClient = useQueryClient();
+  return useCallback(
+    async draft => {
+      if (client === null || wallet === null) {
+        return notSent('locked');
+      }
+      const signer = wallet.address;
+      const {title, body, appliesTo} = trimmedDraft(draft);
+      const result = await writeOnce({
+        signer,
+        station: client.stationAddress,
+        target: ['proposal'],
+        choice: [title, body, appliesTo],
+        makesAnother: {},
+        sign: () => createSignedProposal(wallet, draft, nowSecs()),
+        submit: p => client.submitGovProposal(p.payloadBytes, p.signature),
+        heldDespiteRefusal: async p =>
+          (await client.governanceProposal(p.proposalId)).proposal_id === p.proposalId,
+      });
+      if (!result.ok) {
+        return {ok: false, failure: explainProposalRefusal(result.failure)};
+      }
+      dropDraft(signer, PROPOSAL_DRAFT);
+      await queryClient.invalidateQueries({queryKey: ledgerKeys.proposals(client.stationAddress)});
+      return {ok: true, proposalId: result.record.proposalId};
+    },
+    [client, wallet, queryClient],
+  );
 }
 
 /**

@@ -271,6 +271,7 @@ export class StationClient {
       | 'submit_inquiry_close'
       | 'submit_contract'
       | 'submit_contract_termination'
+      | 'governance_submit_proposal'
       | 'governance_submit_cosign'
       | 'governance_submit_vote'
       | 'submit_dispute'
@@ -735,6 +736,22 @@ export class StationClient {
       {write: true},
     );
     return normalizePendingCharter(result);
+  }
+
+  /**
+   * `governance_submit_proposal` — start a proposal. The station checks that
+   * the author is this paired mobile and may propose.
+   */
+  async submitGovProposal(
+    canonicalPayload: Uint8Array,
+    signature: Uint8Array,
+  ): Promise<void> {
+    await this.readThenSubmit(
+      'governance_submit_proposal',
+      'signed_proposal',
+      canonicalPayload,
+      signature,
+    );
   }
 
   /**

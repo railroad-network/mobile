@@ -24,6 +24,7 @@ export const COULD_NOT = {
   cosign: 'Couldn’t co-sign.',
   vote: 'Couldn’t vote.',
   'sign-charter': 'Couldn’t sign the charter.',
+  propose: 'Couldn’t send your proposal.',
   'publish-listing': 'Couldn’t publish the listing.',
   'edit-listing': 'Couldn’t save your changes.',
   'close-listing': 'Couldn’t close the listing.',

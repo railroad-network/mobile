@@ -1,5 +1,6 @@
 import {clearAttempts, forgetArrived} from './attempts';
 import {clearConfirmedDecisions, clearDecisions} from './decisions';
+import {clearDrafts} from './drafts';
 import {clearOutbox} from './outbox';
 
 /**
@@ -15,6 +16,7 @@ import {clearOutbox} from './outbox';
 export function forgetWalletMemory(staying?: string): void {
   clearOutbox();
   clearDecisions();
+  clearDrafts(staying);
   clearAttempts(staying);
 }
 

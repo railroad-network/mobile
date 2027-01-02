@@ -49,6 +49,9 @@ export function phaseBadge(proposal: StationProposalSummary): {
     case 'voting':
       return {label: 'Voting open', variant: 'accent'};
     case 'concluded':
+      if (!proposal.published) {
+        return {label: 'Not enough co-signers', variant: 'neutral'};
+      }
       if (proposal.tally.outcome === 'passed') {
         return {label: 'Passed', variant: 'success'};
       }
@@ -96,8 +99,20 @@ export function memberIsEligibleVoter(args: {
 export function proposalIsActionable(
   proposal: StationProposalSummary,
   eligible: boolean,
+  ownAddress: string | undefined,
 ): boolean {
-  return eligible && proposalAction(proposal) !== 'none';
+  const action = proposalAction(proposal);
+  return (
+    eligible &&
+    canSignHere(proposal.kind) &&
+    action !== 'none' &&
+    !(action === 'cosign' && proposal.author === ownAddress)
+  );
+}
+
+/** The app cannot yet show what an amendment changes. */
+export function canSignHere(kind: StationProposalKind): boolean {
+  return kind !== 'charter_amendment';
 }
 
 /** What action, if any, the proposal's phase currently allows. */
@@ -114,6 +129,51 @@ export function proposalAction(
     return 'vote';
   }
   return 'none';
+}
+
+/**
+ * Co-signers a proposal needs: the charter's number, or every voter but its
+ * author where there are fewer (ADR-0039).
+ */
+export function cosignersFor(charterThreshold: number, voters: number): number {
+  return Math.min(charterThreshold, Math.max(voters - 1, 0));
+}
+
+/**
+ * During grace the voters are the founders and the established members
+ * together, and the phone is not told who is both, so it may only be able to
+ * bound the number.
+ */
+export function cosignersNeeded(args: {
+  charterThreshold: number;
+  founders: string[];
+  ownAddress: string | undefined;
+  /** Undefined until this member's standing has been read. */
+  ownEstablished: boolean | undefined;
+  inGrace: boolean;
+  established: number;
+}): string {
+  const {charterThreshold, founders, ownAddress, ownEstablished, inGrace, established} = args;
+  const ownFounder = ownAddress !== undefined && founders.includes(ownAddress);
+  let fewest = established;
+  let most = established;
+  if (inGrace) {
+    // Who is both a founder and established, as far as this member's own case shows.
+    const known = ownEstablished !== undefined && established > 0;
+    const leastBoth = known && ownFounder && ownEstablished ? 1 : 0;
+    const mostBoth = Math.min(
+      founders.length - (known && ownFounder && !ownEstablished ? 1 : 0),
+      established - (known && !ownFounder && ownEstablished ? 1 : 0),
+    );
+    fewest = founders.length + established - Math.max(mostBoth, leastBoth);
+    most = founders.length + established - leastBoth;
+  }
+  const low = cosignersFor(charterThreshold, fewest);
+  const high = cosignersFor(charterThreshold, most);
+  if (low !== high) {
+    return `${low} ${high - low === 1 ? 'or' : 'to'} ${high} co-signers`;
+  }
+  return high === 1 ? '1 co-signer' : `${high} co-signers`;
 }
 
 /**

@@ -28,7 +28,10 @@ import {revealDiagnostic, type Cause, type Failure} from './failure';
 type StationCause = Extract<Cause, {from: 'station'}>;
 type ChannelCause = Extract<Cause, {from: 'channel'}>;
 
-function reasonSentence({reason, params, retryAt}: StationCause): string | undefined {
+function reasonSentence({reason, params, retryAt, appWords}: StationCause): string | undefined {
+  if (appWords !== undefined) {
+    return appWords;
+  }
   if (
     reason === undefined ||
     !Object.prototype.hasOwnProperty.call(STATION_SENTENCES, reason)

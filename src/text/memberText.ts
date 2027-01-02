@@ -47,6 +47,18 @@ export function cleanMemberText(raw: string): string {
   return DRAWS_SOMETHING.test(oneLine) ? capMarks(oneLine) : '';
 }
 
+export function cleanMemberLines(raw: string): string {
+  return raw
+    .split('\n')
+    .map(line => {
+      const cleaned = cleanMemberText(line);
+      // Indentation is what makes a list or a code block.
+      return cleaned === '' ? '' : /^[ \t]*/.exec(line)![0] + cleaned;
+    })
+    .join('\n')
+    .trim();
+}
+
 /**
  * {@link cleanMemberText}, isolated so its direction does not leak into the
  * words around it. Use it wherever member text sits inside the app's sentence.

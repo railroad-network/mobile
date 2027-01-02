@@ -380,3 +380,121 @@ test('while the proposal is being checked, co-sign is disabled', async () => {
   expect(hasText(r, 'Checking the signed proposal')).toBe(true);
   expect(pressableByLabel(r, 'Co-sign this proposal').onPress).toBeUndefined();
 });
+
+const concluded = (outcome: 'passed' | 'failed') => ({
+  yes: 0,
+  no: 0,
+  abstain: 0,
+  eligible_voters: 5,
+  quorum_met: false,
+  approval_met: false,
+  outcome,
+});
+const DAY = 86400;
+const now = () => Math.floor(Date.now() / 1000);
+
+test('one that never got its co-signers says it never went to a vote', async () => {
+  mockProposal.data = detail({
+    phase: 'concluded',
+    published: false,
+    cosigner_count: 1,
+    tally: concluded('failed'),
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'It never went to a vote.')).toBe(true);
+  expect(hasText(r, 'Did not pass')).toBe(false);
+  expect(hasText(r, 'Quorum')).toBe(false);
+});
+
+test('a measure that has ended does not say it takes effect in the past', async () => {
+  mockProposal.data = detail({
+    phase: 'concluded',
+    kind: 'emergency',
+    implementation_at: now() - 3 * DAY,
+    tally: concluded('passed'),
+  });
+  mockVerified = {
+    data: verifiedGov({kind: 'emergency', emergencyExpiresAt: now() - DAY}),
+    isError: false,
+    error: null,
+  };
+  const r = await renderDetail();
+  expect(hasText(r, 'Passed. This measure has ended.')).toBe(true);
+  expect(hasText(r, 'Takes effect')).toBe(false);
+});
+
+test('a passed rule the station has not put in force yet is not dated in the past', async () => {
+  mockProposal.data = detail({
+    phase: 'concluded',
+    implementation_at: now() - DAY,
+    tally: concluded('passed'),
+  });
+  const r = await renderDetail();
+  expect(hasText(r, 'Passed. It isn’t in force yet.')).toBe(true);
+  expect(hasText(r, 'Takes effect')).toBe(false);
+});
+
+test('with three voters a proposal needs two co-signers', async () => {
+  mockProposal.data = detail({
+    phase: 'deliberation',
+    published: false,
+    cosigner_count: 1,
+    tally: {...detail().tally, eligible_voters: 3},
+  });
+  mockCosignFn.mockResolvedValue({ok: true});
+  const r = await renderDetail();
+  expect(hasText(r, '1 of 2')).toBe(true);
+  await press(pressableByLabel(r, 'Co-sign this proposal').onPress);
+  expect(hasText(r, 'Once 2 members co-sign')).toBe(true);
+});
+
+test.each([
+  ['gathering co-signers', {phase: 'deliberation', published: false}],
+  ['being voted on', {phase: 'voting', published: true}],
+] as const)('a charter amendment %s cannot be signed here', async (_name, where) => {
+  mockProposal.data = detail({...where, kind: 'charter_amendment'});
+  mockVerified = {data: verifiedGov({kind: 'charter_amendment'}), isError: false, error: null};
+  const r = await renderDetail();
+  expect(
+    hasText(r, 'This app can’t show what this changes yet, so you can’t sign it here.'),
+  ).toBe(true);
+  expect(hasText(r, 'Co-sign this proposal')).toBe(false);
+  expect(hasText(r, 'Cast your vote')).toBe(false);
+});
+
+test('the signed record says it is an amendment, whatever the station calls it', async () => {
+  mockProposal.data = detail({kind: 'statute'});
+  mockVerified = {data: verifiedGov({kind: 'charter_amendment'}), isError: false, error: null};
+  const r = await renderDetail();
+  expect(hasText(r, 'Cast your vote')).toBe(false);
+});
+
+const SELF = 'rrn1self';
+
+test('an author is not asked to co-sign their own proposal', async () => {
+  mockProposal.data = detail({phase: 'deliberation', published: false, author: SELF});
+  mockVerified = {data: verifiedGov({author: SELF}), isError: false, error: null};
+  const r = await renderDetail();
+  expect(hasText(r, 'Others must co-sign it.')).toBe(true);
+  expect(hasText(r, 'Co-sign this proposal')).toBe(false);
+});
+
+test('an author still votes on their own proposal', async () => {
+  mockProposal.data = detail({author: SELF});
+  mockVerified = {data: verifiedGov({author: SELF}), isError: false, error: null};
+  const r = await renderDetail();
+  expect(hasText(r, 'Cast your vote')).toBe(true);
+});
+
+test('with two voters one member co-signs', async () => {
+  mockProposal.data = detail({
+    phase: 'deliberation',
+    published: false,
+    cosigner_count: 0,
+    tally: {...detail().tally, eligible_voters: 2},
+  });
+  mockCosignFn.mockResolvedValue({ok: true});
+  const r = await renderDetail();
+  await press(pressableByLabel(r, 'Co-sign this proposal').onPress);
+  expect(hasText(r, 'Once 1 member co-signs, voting opens.')).toBe(true);
+});

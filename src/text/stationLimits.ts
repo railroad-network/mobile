@@ -7,6 +7,9 @@ import {utf8ToBytes} from '../crypto/utf8';
 
 export const MAX_INQUIRY_MESSAGE_BYTES = 4 * 1024;
 export const MAX_DISPUTE_TEXT_BYTES = 2048;
+export const MAX_PROPOSAL_TITLE_BYTES = 200;
+export const MAX_PROPOSAL_BODY_BYTES = 16 * 1024;
+export const MAX_PROPOSAL_SCOPE_BYTES = 200;
 
 const MAX_SEARCH_BYTES = 256;
 const MAX_SEARCH_WORDS = 32;
