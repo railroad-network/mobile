@@ -48,7 +48,7 @@ jest.mock('../src/wallet/WalletSession', () => ({
 }));
 
 const mockIdentity: {data?: {address: string}} = {};
-const mockBalance: {data?: {centi: number}} = {};
+const mockBalance: {data?: {centi: number; committedCenti?: number; floorCenti?: number}} = {};
 let mockOffline = false;
 // The send hook is the seam under test at the screen level: assert the screen
 // calls it with the right args and reacts to its typed result.
@@ -382,12 +382,21 @@ const sentAlready = {
   expiresAt: Number.MAX_SAFE_INTEGER,
 } as Transaction;
 
-test('what is already waiting to go out comes off before a payment is judged', async () => {
-  mockActivity.data = [sentAlready];
-  const r = await renderSend();
+const figures = (committedCenti: number) => ({centi: 2400, committedCenti, floorCenti: -2000});
+
+async function toAmount(r: Renderer, amount: string): Promise<void> {
   await type(field(r, 'Pay to'), 'rrn1receiver');
   await press(button(r, 'Continue'));
-  await type(field(r, 'Amount'), '20.00');
+  await type(field(r, 'Amount'), amount);
+}
+
+const CAN = 'You can spend up to 34.00. One payment can be at most 49.99.';
+const TOO_MUCH = 'More than you can spend';
+
+test('what the station says is committed comes off before a payment is judged', async () => {
+  mockBalance.data = figures(1000);
+  const r = await renderSend();
+  await toAmount(r, '20.00');
 
   expect(hasText(r, 'Available after: −6.00')).toBe(true);
   expect(hasText(r, 'This puts you in debt')).toBe(true);
@@ -397,16 +406,62 @@ test('what is already waiting to go out comes off before a payment is judged', a
   expect(hasText(r, 'Balance after this and what’s waiting: −6.00')).toBe(true);
 });
 
-test('nothing is said about what is left until the waiting payments are known', async () => {
-  mockActivity.data = undefined;
+test('what can be spent, and the most one payment may be, are said while typing', async () => {
+  mockBalance.data = figures(1000);
   const r = await renderSend();
-  await toReview(r);
+  await toAmount(r, '34.00');
+
+  expect(hasText(r, CAN)).toBe(true);
+  expect(hasText(r, TOO_MUCH)).toBe(false);
+});
+
+test('more than one can spend is said as soon as it is typed', async () => {
+  mockBalance.data = figures(1000);
+  const r = await renderSend();
+  await toAmount(r, '34.01');
+
+  expect(hasText(r, TOO_MUCH)).toBe(true);
+  expect(hasText(r, 'Your station will refuse it. You can spend up to 34.00.')).toBe(true);
+  expect(hasText(r, 'This puts you in debt')).toBe(false);
+});
+
+test('with nothing left to spend the screen says so', async () => {
+  mockBalance.data = {centi: 0, committedCenti: 2000, floorCenti: -2000};
+  const r = await renderSend();
+  await toAmount(r, '1.00');
+
+  expect(hasText(r, 'You can’t spend anything right now.')).toBe(true);
+});
+
+test('more than one payment may be is said while typed, and not reviewed', async () => {
+  mockBalance.data = {centi: 100000, committedCenti: 0, floorCenti: -2000};
+  const r = await renderSend();
+  await toAmount(r, '50.00');
+  expect(hasText(r, 'One payment can be at most 49.99. Send it in parts.')).toBe(true);
+
+  await press(button(r, 'Review payment'));
+  expect(hasText(r, 'Sign & propose')).toBe(false);
+
+  await type(field(r, 'Amount'), '49.99');
+  await press(button(r, 'Review payment'));
+  expect(hasText(r, 'Sign & propose')).toBe(true);
+});
+
+test('a station that does not say what is committed has no figure drawn for it', async () => {
+  const r = await renderSend();
+  await toAmount(r, '3.00');
+  expect(hasText(r, 'You can spend')).toBe(false);
+  expect(hasText(r, 'Available after')).toBe(false);
+  expect(hasText(r, 'One payment can be at most 49.99.')).toBe(true);
+
+  await press(button(r, 'Review payment'));
   expect(hasText(r, 'Balance after')).toBe(false);
 });
 
 test('a payment that is being sent is not counted a second time as waiting', async () => {
+  mockBalance.data = figures(0);
   mockSendProposal.mockImplementation(() => {
-    mockActivity.data = [sentAlready];
+    mockBalance.data = figures(1000);
     return new Promise(() => {});
   });
   const r = await renderSend();
@@ -418,6 +473,7 @@ test('a payment that is being sent is not counted a second time as waiting', asy
 });
 
 test('a payment being checked on is not counted a second time as waiting', async () => {
+  mockBalance.data = figures(0);
   mockSendProposal.mockResolvedValueOnce({
     ok: false,
     failure: appFailure('unknown', 'locked'),
@@ -426,7 +482,9 @@ test('a payment being checked on is not counted a second time as waiting', async
   const r = await renderSend();
   await toReview(r, {amount: '10.00'});
   await press(button(r, 'Sign & propose'));
+  // The station has it, and counts it.
   mockActivity.data = [sentAlready];
+  mockBalance.data = figures(1000);
   mockSendProposal.mockReturnValue(new Promise(() => {}));
   await press(button(r, 'Check again'));
 
@@ -435,28 +493,16 @@ test('a payment being checked on is not counted a second time as waiting', async
 });
 
 test('an amount changed while a payment is on its way is judged as typed', async () => {
+  mockBalance.data = figures(0);
   mockSendProposal.mockReturnValue(new Promise(() => {}));
   const r = await renderSend();
   await toReview(r, {amount: '5.00'});
   await press(button(r, 'Sign & propose'));
   await press(r.root.find(n => n.props.accessibilityLabel === 'Back' && typeof n.props.onPress === 'function'));
-  await type(field(r, 'Amount'), '100');
+  await type(field(r, 'Amount'), '30.00');
 
-  expect(hasText(r, 'Available after: −76.00')).toBe(true);
+  expect(hasText(r, 'Available after: −6.00')).toBe(true);
   expect(hasText(r, 'This puts you in debt')).toBe(true);
-});
-
-test('no figure is drawn from a list that had not arrived when a payment was pressed', async () => {
-  mockActivity.data = undefined;
-  mockSendProposal.mockImplementation(() => {
-    mockActivity.data = [sentAlready];
-    return new Promise(() => {});
-  });
-  const r = await renderSend();
-  await toReview(r, {amount: '20.00'});
-  await press(button(r, 'Sign & propose'));
-
-  expect(hasText(r, 'Balance after')).toBe(false);
 });
 
 test('a half-written payment is there when the screen is opened again', async () => {

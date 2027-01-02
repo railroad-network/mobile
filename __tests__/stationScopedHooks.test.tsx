@@ -49,6 +49,8 @@ function mockAnswer(station: string) {
     from: station,
     community: station,
     balance_centi: CENTI[station],
+    committed_centi: 7,
+    floor_centi: -2000,
     transactions: [
       {
         id: `row-${station}`,
@@ -311,4 +313,23 @@ test('a refetch through the previous render, fired as the new choice lands, neve
   expect(started.some(read => read.station === A.address)).toBe(true);
   expect(framesShowingAnotherStation()).toEqual([]);
   expect(lastFrames()).toEqual(everyHookShows(B.address));
+});
+
+test('the balance carries what the station says is committed, and the floor', async () => {
+  let seen: unknown;
+  function Probe() {
+    seen = ledger.useBalance().data;
+    return null;
+  }
+  const client = new QueryClient({defaultOptions: {queries: {retry: false}}});
+  await act(async () => {
+    ReactTestRenderer.create(
+      <QueryClientProvider client={client}>
+        <Probe />
+      </QueryClientProvider>,
+    );
+  });
+  await flush();
+
+  expect(seen).toEqual({centi: 100, committedCenti: 7, floorCenti: -2000});
 });

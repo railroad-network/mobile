@@ -31,7 +31,7 @@ interface Query<T> {
 }
 
 const mockIdentity: Query<{address: string; nickname?: string; community?: string}> = {} as any;
-const mockBalance: Query<{centi: number}> = {} as any;
+const mockBalance: Query<{centi: number; committedCenti?: number; floorCenti?: number}> = {} as any;
 const mockActivity: Query<Transaction[]> = {} as any;
 const mockInbox: Query<Transaction[]> = {} as any;
 let mockConnectivity: {level: string; isOffline: boolean; isConnecting: boolean};
@@ -530,12 +530,11 @@ const row = (id: string, over: Partial<Transaction>): Transaction => ({
   ...over,
 });
 
-test('what is waiting to go out and come in is shown beside the balance', async () => {
+test('what is waiting to go out is the station’s figure, shown beside the balance', async () => {
+  mockBalance.data = {centi: 2400, committedCenti: 1300, floorCenti: -2000};
   mockActivity.data = [
+    // The station's figure covers what this list cannot show.
     row('sent', {direction: 'out', amountCenti: -1000}),
-    row('owed', {direction: 'in', amountCenti: -300, state: 'confirmed'}),
-    row('asked', {direction: 'in', amountCenti: -5000}),
-    row('lapsed', {direction: 'out', amountCenti: -7000, expiresAt: 1}),
     row('coming', {direction: 'in', amountCenti: 500}),
     row('done', {direction: 'out', amountCenti: -9000, state: 'settled'}),
   ];
@@ -546,6 +545,7 @@ test('what is waiting to go out and come in is shown beside the balance', async 
 });
 
 test('with nothing waiting, only the balance is shown', async () => {
+  mockBalance.data = {centi: 2400, committedCenti: 0, floorCenti: -2000};
   mockActivity.data = [row('done', {state: 'settled'})];
   const r = await renderHome();
   expect(hasText(r, 'Waiting to')).toBe(false);
