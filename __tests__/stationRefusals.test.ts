@@ -78,7 +78,7 @@ const failureOf = (code: number, message: string, reason?: string) =>
 const cases = refusals.map(c => [c.action as Action, c.refusal, c] as const);
 
 test('the list holds every refusal that was collected', () => {
-  expect(cases).toHaveLength(81);
+  expect(cases).toHaveLength(80);
 });
 
 describe('from a station that sends no reason', () => {
@@ -249,7 +249,6 @@ const SENTENCE_FOR_REFUSAL: Record<string, string> = {
   NonDirectVotingMechanism: CANNOT_CHANGE,
   InvalidReplacementCharter: CANNOT_CHANGE,
   EmergencyMeasureTooLong: 'This measure lasts too long. Choose an earlier end.',
-  InvalidSignature: 'Your station couldn’t check this phone’s signature. Try again.',
   'read-only station': READ_ONLY,
 };
 
@@ -261,8 +260,13 @@ describe('a refused proposal from a station that sends no reason', () => {
     expect(proposalSays(c.message, c.code)).toBe(SENTENCE_FOR_REFUSAL[c.refusal]);
   });
 
-  // The words of the station's own request handling, which names no refusal.
+  // Words that are not one refusal's own: the station's request handling, and a
+  // storage error passed on.
   test.each([
+    [
+      'storage: log payload signature failed verification',
+      'Your station couldn’t check this phone’s signature. Try again.',
+    ],
     ['no Charter has been published', 'The charter isn’t finished yet.'],
     ['proposal author is not the authenticated mobile', NOT_THE_AUTHOR],
     ['malformed signed proposal', UNREADABLE],

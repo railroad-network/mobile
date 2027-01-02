@@ -468,3 +468,33 @@ test('the signed record says it is an amendment, whatever the station calls it',
   const r = await renderDetail();
   expect(hasText(r, 'Cast your vote')).toBe(false);
 });
+
+const SELF = 'rrn1self';
+
+test('an author is not asked to co-sign their own proposal', async () => {
+  mockProposal.data = detail({phase: 'deliberation', published: false, author: SELF});
+  mockVerified = {data: verifiedGov({author: SELF}), isError: false, error: null};
+  const r = await renderDetail();
+  expect(hasText(r, 'Others must co-sign it.')).toBe(true);
+  expect(hasText(r, 'Co-sign this proposal')).toBe(false);
+});
+
+test('an author still votes on their own proposal', async () => {
+  mockProposal.data = detail({author: SELF});
+  mockVerified = {data: verifiedGov({author: SELF}), isError: false, error: null};
+  const r = await renderDetail();
+  expect(hasText(r, 'Cast your vote')).toBe(true);
+});
+
+test('with two voters one member co-signs', async () => {
+  mockProposal.data = detail({
+    phase: 'deliberation',
+    published: false,
+    cosigner_count: 0,
+    tally: {...detail().tally, eligible_voters: 2},
+  });
+  mockCosignFn.mockResolvedValue({ok: true});
+  const r = await renderDetail();
+  await press(pressableByLabel(r, 'Co-sign this proposal').onPress);
+  expect(hasText(r, 'Once 1 member co-signs, voting opens.')).toBe(true);
+});

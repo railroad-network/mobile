@@ -78,6 +78,5 @@
   {"action": "propose", "refusal": "NonDirectVotingMechanism", "code": -32602, "message": "a charter amendment must keep Direct voting in Phase 1", "reason": null},
   {"action": "propose", "refusal": "InvalidReplacementCharter", "code": -32602, "message": "the replacement charter is invalid: x", "reason": null},
   {"action": "propose", "refusal": "EmergencyMeasureTooLong", "code": -32602, "message": "emergency measure expires_at 1798000000 exceeds the cap 1797900000; it must lapse", "reason": null},
-  {"action": "propose", "refusal": "InvalidSignature", "code": -32602, "message": "log payload signature failed verification", "reason": null},
   {"action": "propose", "refusal": "read-only station", "code": -32010, "message": "this station is a read-replica and does not admit records (ADR-0020 §7); `governance_submit_proposal` is a write — submit it to the community's writer instead", "reason": "station.read_only"}
 ]

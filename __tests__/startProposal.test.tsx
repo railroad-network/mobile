@@ -302,6 +302,13 @@ describe('before signing', () => {
     expect(mockStation.presented).toEqual([]);
   });
 
+  test('the indentation of a list is shown as it will be signed', async () => {
+    await form();
+    await write('Quiet hours', '1. Machines\n   - saws\n   - drills');
+    await press('Review');
+    expect(shows('1. Machines\n   - saws\n   - drills')).toBe(true);
+  });
+
   test.each([
     ['five founders', {founders: [ME, 'b', 'c', 'd', 'e']}, '3 co-signers'],
     ['two founders', {founders: [ME, 'b']}, '1 co-signer '],
@@ -328,6 +335,7 @@ describe('before signing', () => {
     ['Applies to (optional)', 'é'.repeat(101), '“Applies to” is too long. Shorten it.'],
     ['Title', '\u200B', 'Add a title.'],
     ['Text', '  ', 'Add the text of your proposal.'],
+    ['Applies to (optional)', '\u200B', 'Clear “Applies to”, or write what the rule is for.'],
   ])('a %s that the station would not take stays on the form', async (field, value, sentence) => {
     await form();
     await write();

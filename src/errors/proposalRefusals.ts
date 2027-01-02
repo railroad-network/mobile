@@ -35,7 +35,7 @@ const REFUSALS: readonly [RegExp, Sentence][] = [
     'Your station doesn’t see this phone’s wallet as the author. Pair this phone with it again.',
   ],
   [
-    /^log payload signature failed/,
+    /log payload signature failed/,
     'Your station couldn’t check this phone’s signature. Try again.',
   ],
   [

@@ -122,6 +122,7 @@ export function GovProposalDetail({
         <ProposalBody
           theme={theme}
           proposal={data}
+          ownAddress={identity.data?.address}
           cosignThreshold={charter.data?.cosign_threshold}
           eligible={eligible}
           inGrace={identity.data?.bootstrap?.inGrace === true}
@@ -136,6 +137,7 @@ export function GovProposalDetail({
 function ProposalBody({
   theme,
   proposal,
+  ownAddress,
   cosignThreshold,
   eligible,
   inGrace,
@@ -144,6 +146,7 @@ function ProposalBody({
 }: {
   theme: Theme;
   proposal: StationProposalDetail;
+  ownAddress: string | undefined;
   cosignThreshold: number | undefined;
   eligible: boolean;
   inGrace: boolean;
@@ -167,7 +170,8 @@ function ProposalBody({
   // member (a New non-founder under grace) is offered no ballot (ADR-0015).
   const phaseAction = proposalAction(proposal);
   const signedUnsignable = v !== undefined && !canSignHere(v.kind);
-  const action = eligible && !signedUnsignable ? phaseAction : 'none';
+  const awaitingOthers = phaseAction === 'cosign' && (v ?? proposal).author === ownAddress;
+  const action = eligible && !signedUnsignable && !awaitingOthers ? phaseAction : 'none';
   const needed =
     cosignThreshold !== undefined && proposal.tally.eligible_voters > 0
       ? cosignersFor(cosignThreshold, proposal.tally.eligible_voters)
@@ -347,8 +351,8 @@ function ProposalBody({
       return (
         <Banner variant="success" title="Co-signed">
           Your endorsement is recorded. Once{' '}
-          {needed !== undefined ? needed : 'enough'} members
-          co-sign, voting opens.
+          {needed === 1 ? '1 member co-signs' : `${needed ?? 'enough'} members co-sign`}, voting
+          opens.
         </Banner>
       );
     }
@@ -361,6 +365,14 @@ function ProposalBody({
       return (
         <Banner variant="info" title="Not on this phone yet">
           This app can’t show what this changes yet, so you can’t sign it here.
+        </Banner>
+      );
+    }
+
+    if (awaitingOthers) {
+      return (
+        <Banner variant="info" title="This proposal needs co-signers">
+          Others must co-sign it.
         </Banner>
       );
     }

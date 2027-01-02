@@ -42,7 +42,9 @@ function problemsWith({title, body, appliesTo}: ProposalDraft): Problems {
   } else if (!trimmedFitsBytes(body, MAX_PROPOSAL_BODY_BYTES)) {
     problems.body = 'The text is too long. Shorten it.';
   }
-  if (!trimmedFitsBytes(appliesTo, MAX_PROPOSAL_SCOPE_BYTES)) {
+  if (appliesTo.trim() !== '' && cleanMemberText(appliesTo) === '') {
+    problems.appliesTo = 'Clear “Applies to”, or write what the rule is for.';
+  } else if (!trimmedFitsBytes(appliesTo, MAX_PROPOSAL_SCOPE_BYTES)) {
     problems.appliesTo = '“Applies to” is too long. Shorten it.';
   }
   return problems;

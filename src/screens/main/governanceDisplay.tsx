@@ -99,8 +99,15 @@ export function memberIsEligibleVoter(args: {
 export function proposalIsActionable(
   proposal: StationProposalSummary,
   eligible: boolean,
+  ownAddress: string | undefined,
 ): boolean {
-  return eligible && canSignHere(proposal.kind) && proposalAction(proposal) !== 'none';
+  const action = proposalAction(proposal);
+  return (
+    eligible &&
+    canSignHere(proposal.kind) &&
+    action !== 'none' &&
+    !(action === 'cosign' && proposal.author === ownAddress)
+  );
 }
 
 /** The app cannot yet show what an amendment changes. */

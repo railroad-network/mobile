@@ -220,6 +220,7 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
                   theme={theme}
                   proposal={p}
                   eligible={eligible}
+                  ownAddress={ownAddress}
                   first={i === 0}
                   onPress={() =>
                     navigation.navigate('GovProposalDetail', {
@@ -360,18 +361,20 @@ function ProposalRow({
   theme,
   proposal,
   eligible,
+  ownAddress,
   first,
   onPress,
 }: {
   theme: Theme;
   proposal: StationProposalSummary;
   eligible: boolean;
+  ownAddress: string | undefined;
   first: boolean;
   onPress: () => void;
 }) {
   const [pressed, setPressed] = useState(false);
   const phase = phaseBadge(proposal);
-  const actionable = proposalIsActionable(proposal, eligible);
+  const actionable = proposalIsActionable(proposal, eligible, ownAddress);
   return (
     <Pressable
       onPress={onPress}

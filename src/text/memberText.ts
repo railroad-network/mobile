@@ -48,7 +48,15 @@ export function cleanMemberText(raw: string): string {
 }
 
 export function cleanMemberLines(raw: string): string {
-  return raw.split('\n').map(cleanMemberText).join('\n').trim();
+  return raw
+    .split('\n')
+    .map(line => {
+      const cleaned = cleanMemberText(line);
+      // Indentation is what makes a list or a code block.
+      return cleaned === '' ? '' : /^[ \t]*/.exec(line)![0] + cleaned;
+    })
+    .join('\n')
+    .trim();
 }
 
 /**

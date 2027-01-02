@@ -317,3 +317,15 @@ test('the charter card does not ask for more co-signers than there can be', asyn
   const r = await renderHub();
   expect(hasText(r, 'need 2 co-signers to open')).toBe(true);
 });
+
+test('an author’s own proposal asks for them only once it can be voted on', async () => {
+  mockProposals.data = [
+    proposal({author: 'rrn1self', phase: 'deliberation', published: false}),
+  ];
+  const r = await renderHub();
+  expect(hasText(r, 'Needs you')).toBe(false);
+  act(() => r.unmount());
+
+  mockProposals.data = [proposal({author: 'rrn1self'})];
+  expect(hasText(await renderHub(), 'Needs you')).toBe(true);
+});
