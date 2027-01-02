@@ -5,7 +5,7 @@
  * lock screen. Drives the whole app over a model of the Android keychain.
  */
 import React from 'react';
-import {Alert, AppState, Platform, type AppStateStatus} from 'react-native';
+import {Alert, AppState, Platform, ScrollView, type AppStateStatus} from 'react-native';
 import {QueryClient} from '@tanstack/react-query';
 import * as Keychain from 'react-native-keychain';
 import ReactTestRenderer, {act} from 'react-test-renderer';
@@ -193,6 +193,9 @@ async function type(label: string, value: string) {
 }
 
 const shown = () => JSON.stringify(app.toJSON());
+
+/** The native scroll view on top: a new one starts at its top. */
+const scroller = () => app.root.findAllByType(ScrollView).at(-1)!.instance;
 
 const leaveAndReturn = () =>
   act(async () => {
@@ -397,11 +400,14 @@ test('replacing with another identity asks who can open its old phone first', as
   const before = phone.services();
   await restoreUpToSave(await exportOfAnotherIdentity());
 
+  const before2 = scroller();
   await press('Replace it anyway');
   await settle(5000);
   expect(shown()).toContain(recoveryAdviceCopy.question);
-  // "No" goes straight on, so this is the only place it can be said.
+  // "No" goes straight on, so this is the only place it can be said, and it
+  // must not open scrolled past it.
   expect(shown()).toContain(recoveryAdviceCopy.stolen);
+  expect(scroller()).not.toBe(before2);
   expect(phone.services()).toEqual(before);
 
   expect(offered(recoveryAdviceCopy.notSure)).toBe(true);
