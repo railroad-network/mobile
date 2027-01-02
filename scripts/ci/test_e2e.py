@@ -28,6 +28,23 @@ class Screens(unittest.TestCase):
         node = core_path.find(self.nodes, "Confirmation code ", prefix=True)
         self.assertEqual(core_path.said_after(node, "Confirmation code ").replace(" ", ""), "ABCDE12345")
 
+    def test_the_lowest_of_two_is_the_tab(self):
+        node = core_path.find(self.nodes, "Continue", lowest=True)
+        self.assertEqual(core_path.centre(node), (50, 100))
+        screen = '<hierarchy><node text="Send" bounds="[0,0][10,10]" /><node text="Send" bounds="[0,90][10,100]" /></hierarchy>'
+        node = core_path.find(core_path.nodes_of(screen), "Send", lowest=True)
+        self.assertEqual(core_path.centre(node), (5, 95))
+
+    def test_the_standing_row_is_found_before_and_after_its_score(self):
+        for title in ("Your reputation", "newcomer · 0.00"):
+            self.assertTrue(core_path.matches(title, core_path.STANDING, prefix=False), title)
+        self.assertFalse(core_path.matches("Your standing", core_path.STANDING, prefix=False))
+
+    def test_every_screen_on_the_tour_is_named_in_the_table(self):
+        for tab, row, shows, name in core_path.TOUR:
+            keys = [tab, shows] + ([row] if isinstance(row, str) else [])
+            self.assertEqual([key for key in keys if key not in core_path.TEXT], [], name)
+
     def test_a_dump_that_is_not_xml_holds_nothing(self):
         self.assertEqual(core_path.nodes_of("ERROR: could not get idle state."), [])
 

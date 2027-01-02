@@ -18,6 +18,53 @@ HOST_FROM_EMULATOR = "10.0.2.2"
 TABLE = json.loads((pathlib.Path(__file__).with_name("strings.json")).read_text())
 TEXT = {**TABLE["shown"], **TABLE["computed"]}
 
+PLAIN = (
+    ("cmd", "uimode", "night", "no"),
+    ("settings", "put", "system", "font_scale", "1.0"),
+    ("wm", "size", "reset"),
+    ("wm", "density", "reset"),
+)
+LOOKS = {
+    "light": (),
+    "dark": (("cmd", "uimode", "night", "yes"),),
+    "largest-font": (("settings", "put", "system", "font_scale", "2.0"),),
+    # 360 by 640 dp
+    "small-screen": (("wm", "size", "720x1280"), ("wm", "density", "320")),
+}
+
+# The Community row for the member's standing is titled with the score itself.
+STANDING = re.compile(rf"{re.escape(TEXT['standingUnknown'])}|.+ · \d+\.\d\d")
+
+# Tab, the row to press on it, what shows the screen is up, the picture's name.
+TOUR = (
+    ("homeTab", None, "balanceHeading", "home"),
+    ("homeTab", "request", "back", "request"),
+    ("sendTab", None, "sendTitle", "send"),
+    ("historyTab", None, "historyTitle", "history"),
+    ("communityTab", None, "browseMarketplace", "community"),
+    ("communityTab", STANDING, "back", "standing"),
+    ("communityTab", "browseMarketplace", "back", "marketplace"),
+    ("communityTab", "sell", "newListing", "new-listing"),
+    ("communityTab", "myListings", "back", "my-listings"),
+    ("communityTab", "inquiries", "back", "inquiries"),
+    ("communityTab", "contracts", "back", "contracts"),
+    ("communityTab", "governance", "back", "governance"),
+    ("communityTab", "equivocationCases", "back", "equivocation-cases"),
+    ("communityTab", "vouch", "back", "vouch"),
+    ("communityTab", "vouchesMade", "back", "vouches-made"),
+    ("communityTab", "vouchesReceived", "back", "vouches-received"),
+    ("settingsTab", None, "changePassphrase", "settings"),
+    ("settingsTab", "yourAddressRow", "back", "your-address"),
+    ("settingsTab", "changePassphrase", "back", "change-passphrase"),
+    ("settingsTab", "socialRecovery", "back", "social-recovery"),
+    ("settingsTab", "shardsYouHold", "back", "shards-you-hold"),
+    ("settingsTab", "stationPairing", "back", "paired-stations"),
+    ("settingsTab", "notifications", "back", "notifications"),
+    ("settingsTab", "exportWallet", "back", "export-wallet"),
+    ("settingsTab", "diagnostics", "back", "diagnostics"),
+    ("settingsTab", "factoryReset", "back", "factory-reset"),
+)
+
 
 class Failed(Exception):
     pass
@@ -37,12 +84,18 @@ def nodes_of(xml):
         return []
 
 
-def find(nodes, label, prefix=False):
+def matches(value, label, prefix):
+    if isinstance(label, re.Pattern):
+        return label.fullmatch(value) is not None
+    return value == label or (prefix and value.startswith(label))
+
+
+def find(nodes, label, prefix=False, lowest=False):
     for attribute in ("content-desc", "text", "resource-id"):
-        for node in nodes:
-            value = node.get(attribute) or ""
-            if value == label or (prefix and value.startswith(label)):
-                return node
+        found = [node for node in nodes if matches(node.get(attribute) or "", label, prefix)]
+        if found:
+            # A tab's name is often also a button or a heading higher up.
+            return max(found, key=lambda node: centre(node)[1]) if lowest else found[0]
     return None
 
 
@@ -71,23 +124,38 @@ def check_app():
         raise Failed("the app froze: Android reported that it was not responding")
 
 
-def bring_up(label, prefix=False, timeout=120):
+def swipe(nodes, forward):
+    if not nodes:
+        return
+    right, bottom = map(int, re.findall(r"\d+", nodes[0].get("bounds"))[2:])
+    low, high = bottom * 7 // 10, bottom * 7 // 20
+    start, end = (low, high) if forward else (high, low)
+    x = str(right // 2)
+    adb("shell", "input", "swipe", x, str(start), x, str(end), "500")
+
+
+def bring_up(label, prefix=False, lowest=False, timeout=120):
     deadline = time.monotonic() + timeout
-    looks = 0
+    looks, forward, swiped_from = 0, True, None
     while time.monotonic() < deadline:
         nodes = nodes_of(read_screen())
         check_app()
-        node = find(nodes, label, prefix)
+        node = find(nodes, label, prefix, lowest)
         if node is not None:
             return node
         dialog = find(nodes, "android:id/aerr_close")
         if dialog is not None:
             adb("shell", "input", "tap", *map(str, centre(dialog)))
         looks += 1
-        if looks % 4 == 0:
-            adb("shell", "input", "swipe", "500", "1600", "500", "700", "300")
+        if looks % 3 == 0:
+            # The last swipe moved nothing: that end is reached, so turn back.
+            here = [node.get("bounds") for node in nodes]
+            if here == swiped_from:
+                forward = not forward
+            swiped_from = here
+            swipe(nodes, forward)
         time.sleep(2)
-    raise Failed(f"'{label}' never came")
+    raise Failed(f"'{getattr(label, 'pattern', label)}' never came")
 
 
 def tap(label, **how):
@@ -97,6 +165,48 @@ def tap(label, **how):
 def type_into(label, text):
     tap(label)
     adb("shell", "input", "text", text, check=True)
+
+
+def press_back():
+    adb("shell", "input", "keyevent", "KEYCODE_BACK", check=True)
+
+
+class Pictures:
+    def __init__(self, folder, whole_screens=False):
+        folder.mkdir(parents=True, exist_ok=True)
+        self.folder = folder
+        self.whole_screens = whole_screens
+        self.count = 0
+        self.step = "start"
+
+    def save(self, name):
+        (self.folder / f"{name}.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
+
+    def take(self, screen):
+        time.sleep(1)
+        self.count += 1
+        name = f"{self.count:02}-{self.step}-{screen}"
+        self.save(name)
+        if not self.whole_screens:
+            return
+        seen = read_screen()
+        swiped = 0
+        for page in range(2, 6):
+            swipe(nodes_of(seen), forward=True)
+            swiped += 1
+            time.sleep(1)
+            now = read_screen()
+            if now == seen:
+                break
+            seen = now
+            self.save(f"{name}-page{page}")
+        for _ in range(swiped):
+            swipe(nodes_of(seen), forward=False)
+
+    def see(self, label, screen, **how):
+        node = bring_up(label, **how)
+        self.take(screen)
+        return node
 
 
 class Station:
@@ -150,18 +260,35 @@ def install(apk):
     adb("install", apk, check=True)
     for keyboard in adb("shell", "ime", "list", "-s").split():
         adb("shell", "ime", "disable", keyboard)
-    adb("logcat", "-c")
+
+
+def look_like(look):
+    for command in PLAIN + LOOKS[look]:
+        adb("shell", *command, check=True)
+
+
+def open_app():
     adb("shell", "am", "start", "-W", "-n", f"{APP}/.MainActivity", check=True)
 
 
-def create_wallet():
+def start_with_no_wallet():
+    adb("shell", "pm", "clear", APP, check=True)
+    adb("shell", "pm", "grant", APP, "android.permission.CAMERA", check=True)
+    adb("logcat", "-c")
+    open_app()
+
+
+def create_wallet(pictures):
+    pictures.step = "create-wallet"
+    pictures.see(TEXT["createWallet"], "welcome")
     tap(TEXT["createWallet"])
     type_into(TEXT["passphrase"], PASSPHRASE)
     type_into(TEXT["confirmPassphrase"], PASSPHRASE)
+    pictures.take("passphrase")
     tap(TEXT["continue"])
-    bring_up(TEXT["noFingerprint"])
+    pictures.see(TEXT["noFingerprint"], "unlock-method")
     tap(TEXT["continue"])
-    bring_up(TEXT["yourAddress"])
+    pictures.see(TEXT["yourAddress"], "your-address")
     shown = bring_up(TEXT["addressPrefix"], prefix=True)
     address = said_after(shown, TEXT["addressPrefix"])
     if not re.fullmatch(r"rrn1[a-z0-9]{20,}", address):
@@ -169,25 +296,126 @@ def create_wallet():
     return address
 
 
-def pair(station, address):
+def pair(station, address, pictures):
+    pictures.step = "pair"
     tap(TEXT["join"])
     tap(TEXT["addByAddress"])
     type_into(TEXT["address"], HOST_FROM_EMULATOR)
+    pictures.take("find-station")
     tap(TEXT["continue"])
     type_into(TEXT["walletPassphrase"], PASSPHRASE)
+    pictures.take("unlock-to-pair")
     tap(TEXT["contactStation"])
-    bring_up(TEXT["checkCode"])
+    pictures.see(TEXT["checkCode"], "check-code")
     shown = bring_up(TEXT["codePrefix"], prefix=True)
     code = said_after(shown, TEXT["codePrefix"]).replace(" ", "")
     # The station refuses a code that is not the one it worked out.
     station.run("pair-mobile", address, "--code", code)
     tap(TEXT["codesMatch"])
+    pictures.see(TEXT["enter"], "paired")
     tap(TEXT["enter"])
 
 
-def see_empty_balance():
+def see_empty_balance(pictures):
+    pictures.step = "see-empty-balance"
     bring_up(TEXT["balanceHeading"])
-    bring_up(TEXT["zeroBalance"])
+    pictures.see(TEXT["zeroBalance"], "home")
+
+
+def see_recovery_screens(pictures):
+    pictures.step = "recover"
+    tap(TEXT["recover"])
+    pictures.see(TEXT["nobody"], "question")
+    tap(TEXT["nobody"])
+    pictures.see(TEXT["fromExport"], "ways")
+    for way, name in (("fromExport", "from-export"), ("fromCircle", "from-circle")):
+        tap(TEXT[way])
+        pictures.see(TEXT["back"], name)
+        press_back()
+    bring_up(TEXT["fromExport"])
+    press_back()
+
+
+def shows_tab_bar(nodes):
+    return all(find(nodes, TEXT[tab]) is not None for tab in ("historyTab", "communityTab", "settingsTab"))
+
+
+def back_to_the_tabs():
+    for _ in range(3):
+        if shows_tab_bar(nodes_of(read_screen())):
+            return
+        press_back()
+        time.sleep(1)
+    # Back from the first screen leaves the app.
+    open_app()
+
+
+def visit(pictures, tab, row, shows, name):
+    tap(TEXT[tab], lowest=True, timeout=30)
+    nodes = nodes_of(read_screen())
+    for _ in range(4):
+        swipe(nodes, forward=False)
+    if row is not None:
+        tap(row if isinstance(row, re.Pattern) else TEXT[row], timeout=60)
+    pictures.see(TEXT[shows], name, timeout=30)
+
+
+def tour(station, pictures):
+    start_with_no_wallet()
+    see_recovery_screens(pictures)
+    address = create_wallet(pictures)
+    pair(station, address, pictures)
+    see_empty_balance(pictures)
+    pictures.step = "screen"
+    missing = []
+    for tab, row, shows, name in TOUR:
+        try:
+            visit(pictures, tab, row, shows, name)
+        except Failed as failure:
+            missing.append(f"{name}: {failure}")
+            pictures.take(f"{name}-missing")
+            # A crash or a freeze ends this look: what follows would not be it.
+            check_app()
+        back_to_the_tabs()
+    adb("shell", "am", "force-stop", APP, check=True)
+    open_app()
+    pictures.see(TEXT["welcomeBack"], "locked")
+    return missing
+
+
+def walk_core_path(station, out):
+    pictures = Pictures(out)
+    try:
+        look_like("light")
+        start_with_no_wallet()
+        address = create_wallet(pictures)
+        pair(station, address, pictures)
+        see_empty_balance(pictures)
+    except Exception as failure:
+        print(f"::error::{pictures.step}: {failure}", flush=True)
+        keep_evidence(out)
+        return 1
+    print("the core path passed")
+    return 0
+
+
+def photograph_screens(station, out):
+    status = 0
+    for look in LOOKS:
+        pictures = Pictures(out / look, whole_screens=True)
+        try:
+            look_like(look)
+            missing = tour(station, pictures)
+        except Exception as failure:
+            missing = [f"{pictures.step}: {failure}"]
+            pictures.take("failed")
+            (out / look / "logcat.txt").write_text(adb("logcat", "-d"))
+        for screen in missing:
+            print(f"::error::{look}: {screen}", flush=True)
+            status = 1
+        print(f"{look}: {pictures.count} screens photographed", flush=True)
+    look_like("light")
+    return status
 
 
 def keep_evidence(out):
@@ -195,7 +423,7 @@ def keep_evidence(out):
     (out / "screen.xml").write_text(read_screen())
     (out / "logcat.txt").write_text(adb("logcat", "-d"))
     try:
-        tap(TEXT["settingsTab"], timeout=10)
+        tap(TEXT["settingsTab"], lowest=True, timeout=10)
         tap(TEXT["diagnostics"], timeout=20)
         (out / "diagnostics.xml").write_text(read_screen())
         (out / "diagnostics.png").write_bytes(adb("exec-out", "screencap", "-p", binary=True))
@@ -208,28 +436,20 @@ def main():
     parser.add_argument("--apk", required=True)
     parser.add_argument("--station", required=True)
     parser.add_argument("--out", required=True, type=pathlib.Path)
+    parser.add_argument("--tour", action="store_true", help="photograph every screen in each look")
     options = parser.parse_args()
     options.out.mkdir(parents=True, exist_ok=True)
     station = Station(options.station, options.out)
-    step = "start the station"
     try:
         station.start()
-        step = "install the app"
         install(options.apk)
-        step = "create a wallet"
-        address = create_wallet()
-        step = "pair"
-        pair(station, address)
-        step = "see an empty balance"
-        see_empty_balance()
-    except Exception as failure:
-        print(f"::error::{step}: {failure}", flush=True)
-        keep_evidence(options.out)
+        walk = photograph_screens if options.tour else walk_core_path
+        return walk(station, options.out)
+    except Failed as failure:
+        print(f"::error::before the app ran: {failure}", flush=True)
         return 1
     finally:
         station.stop()
-    print("the core path passed")
-    return 0
 
 
 if __name__ == "__main__":
