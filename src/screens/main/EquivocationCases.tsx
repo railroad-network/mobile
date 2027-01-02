@@ -33,7 +33,8 @@ export function EquivocationCases({navigation}: MainStackScreenProps<'Equivocati
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader title="Equivocation cases" onBack={() => navigation.goBack()} />
 
       {cases === undefined && isError ? (

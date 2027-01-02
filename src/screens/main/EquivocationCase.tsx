@@ -95,7 +95,8 @@ export function EquivocationCase({route, navigation}: MainStackScreenProps<'Equi
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader title="Equivocation case" onBack={() => navigation.goBack()} />
 
       <View style={stale ? styles.hidden : {gap: theme.spacing.lg}}>

@@ -106,7 +106,10 @@ export function GovProposalDetail({
   };
 
   return (
-    <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+    <ScrollView
+      style={{backgroundColor: theme.colors.bg}}
+      contentContainerStyle={contentPad}
+      keyboardShouldPersistTaps="handled">
       {amends && data !== undefined ? (
         <View style={styles.back}>
           <BackLink onPress={() => navigation.goBack()} />

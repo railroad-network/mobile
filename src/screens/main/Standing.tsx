@@ -64,7 +64,8 @@ export function Standing({navigation}: MainStackScreenProps<'Standing'>) {
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader
         title="Your standing"
         onBack={() => navigation.goBack()}

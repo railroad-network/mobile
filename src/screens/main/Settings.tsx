@@ -162,7 +162,8 @@ export function Settings() {
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <Heading level="headingLarge">Settings</Heading>
 
       {/* Identity card → address QR + copy */}

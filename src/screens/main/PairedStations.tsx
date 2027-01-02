@@ -116,7 +116,10 @@ export function PairedStations({navigation}: MainStackScreenProps<'PairedStation
   };
 
   return (
-    <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+    <ScrollView
+      style={{backgroundColor: theme.colors.bg}}
+      contentContainerStyle={contentPad}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader
         title="Paired stations"
         subtitle={

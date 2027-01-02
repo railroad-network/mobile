@@ -107,7 +107,10 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
 
   if (tx === undefined) {
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+      <ScrollView
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={contentPad}
+        keyboardShouldPersistTaps="handled">
         {back()}
         <Text variant="body" color={theme.colors.textSecondary}>
           This proposal isn’t available.
@@ -162,7 +165,10 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
       oracleTier: step.v.effectiveTier,
     });
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+      <ScrollView
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={contentPad}
+        keyboardShouldPersistTaps="handled">
         <View style={styles.center}>
           <Heading level="headingLarge">
             {isRequest ? 'You agreed to pay' : 'You confirmed receipt'}
@@ -220,7 +226,10 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   if (step.kind === 'rejected') {
     const shown = v === undefined ? undefined : describe(v);
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+      <ScrollView
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={contentPad}
+        keyboardShouldPersistTaps="handled">
         <View style={styles.center}>
           <Heading level="headingLarge">
             {shown?.isRequest ? 'Request declined' : 'Proposal rejected'}
@@ -241,7 +250,10 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   // Step: detail -------------------------------------------------------------
   if (v === undefined) {
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+      <ScrollView
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={contentPad}
+        keyboardShouldPersistTaps="handled">
         {back()}
         {verified.isError ? (
           <UnverifiedRecordBanner error={verified.error} />
@@ -277,7 +289,10 @@ export function ConfirmReceived({route, navigation}: MainStackScreenProps<'Confi
   const badge = tierBadge(v.effectiveTier);
 
   return (
-    <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+    <ScrollView
+      style={{backgroundColor: theme.colors.bg}}
+      contentContainerStyle={contentPad}
+      keyboardShouldPersistTaps="handled">
       {back()}
       <View style={styles.center}>
         <Identicon seed={v.sender} size={56} />

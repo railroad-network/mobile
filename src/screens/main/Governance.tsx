@@ -120,7 +120,8 @@ export function Governance({navigation}: MainStackScreenProps<'Governance'>) {
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader title="Governance" onBack={() => navigation.goBack()} />
 
       <EmergencyBanners onOpen={() => navigation.navigate('Emergencies')} />

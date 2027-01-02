@@ -49,7 +49,8 @@ export function MyListings({navigation}: MainStackScreenProps<'MyListings'>) {
       }}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.textMuted} />
-      }>
+      }
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader title="My listings" onBack={() => navigation.goBack()} />
 
       <Button fullWidth variant="secondary" onPress={() => navigation.navigate('CreateListing')}>

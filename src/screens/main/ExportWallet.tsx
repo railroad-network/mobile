@@ -56,7 +56,10 @@ export function ExportWallet({navigation}: MainStackScreenProps<'ExportWallet'>)
   };
 
   return (
-    <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={pad}>
+    <ScrollView
+      style={{backgroundColor: theme.colors.bg}}
+      contentContainerStyle={pad}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader
         title="Export wallet"
         onBack={() => navigation.goBack()}

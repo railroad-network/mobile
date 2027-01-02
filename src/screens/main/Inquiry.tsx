@@ -90,7 +90,8 @@ export function Inquiry({navigation, route}: MainStackScreenProps<'Inquiry'>) {
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
         <BackLink onPress={() => navigation.goBack()} />
         {data !== undefined && <ThreadHeader theme={theme} thread={data} />}
@@ -586,7 +587,10 @@ function OfferBar({theme, steps}: {theme: Theme; steps: OfferStep[]}) {
       <Text variant="label" color={theme.colors.textSecondary}>
         Offers
       </Text>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled">
         <View style={styles.offerRow}>
           {steps.map((step, i) => {
             const last = i === steps.length - 1;

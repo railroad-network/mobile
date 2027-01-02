@@ -46,7 +46,8 @@ export function Cases({navigation}: MainStackScreenProps<'Cases'>) {
         paddingTop: insets.top + theme.spacing.sm,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <View style={{paddingHorizontal: theme.spacing.lg}}>
         <ScreenHeader title={copy.yourCases} onBack={() => navigation.goBack()} />
       </View>

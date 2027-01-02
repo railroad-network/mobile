@@ -59,7 +59,8 @@ export function Contract({navigation, route}: MainStackScreenProps<'Contract'>) 
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <View style={styles.header}>
         <BackLink onPress={() => navigation.goBack()} />
         {data !== undefined && <ContractHeader theme={theme} contract={data} mineRole={mineRole} />}

@@ -108,7 +108,8 @@ function CrashFallback({report, onReset}: CrashFallbackProps) {
           paddingTop: insets.top + theme.spacing.xl,
           paddingBottom: insets.bottom + theme.spacing.xl,
           gap: theme.spacing.lg,
-        }}>
+        }}
+        keyboardShouldPersistTaps="handled">
         <View style={{gap: theme.spacing.sm}}>
           <Heading level="headingLarge">Something went wrong</Heading>
           <Text variant="body" color={theme.colors.textSecondary}>

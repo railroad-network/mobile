@@ -37,7 +37,8 @@ export function Community({navigation}: MainTabScreenProps<'Community'>) {
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <View style={{gap: theme.spacing.xs}}>
         <Heading level="headingLarge">Community</Heading>
         <Text variant="body" color={theme.colors.textSecondary}>
