@@ -25,6 +25,7 @@ import {StationClientError, type CaseCard} from '../src/network/StationClient';
 import {registerRrnCryptoFfi} from '../src/crypto/ffi';
 import {bytesToHex} from '../src/crypto/hex';
 import {disputeCopy} from '../src/screens/main/disputeCopy';
+import {clearDrafts} from '../src/ledger/drafts';
 
 const answered = (message: string, reason?: string) =>
   asWriteError(
@@ -32,6 +33,9 @@ const answered = (message: string, reason?: string) =>
   );
 
 jest.mock('../src/diagnostics/crashLog', () => ({recordError: jest.fn()}));
+jest.mock('../src/wallet/WalletSession', () => ({
+  useWalletSession: () => ({wallet: {address: 'rrn1self0000000000000000000000000000000'}}),
+}));
 
 const SELF = 'rrn1self0000000000000000000000000000000';
 const OTHER = 'rrn1other000000000000000000000000000000';
@@ -230,6 +234,7 @@ afterEach(() => {
 });
 
 beforeEach(() => {
+  clearDrafts();
   signed.clear();
   mockDispute.data = detail();
   mockDispute.error = null;
@@ -1223,4 +1228,18 @@ test('a station that cannot be reached is not blamed for the signed copy', async
   const r = await renderDetail();
   expect(hasText(r, 'couldn’t reach your station to check this')).toBe(true);
   expect(hasText(r, 'Ask your operator')).toBe(false);
+});
+
+test('a response being written is there when the dispute is opened again', async () => {
+  const response = (r: Renderer) =>
+    r.root.find(
+      n => n.props.accessibilityLabel === disputeCopy.responseLabel && n.props.onChangeText !== undefined,
+    );
+  mockDispute.data = detail();
+  const first = await renderDetail();
+  await act(async () => response(first).props.onChangeText('tracking shows delivered'));
+  act(() => first.unmount());
+
+  const again = await renderDetail();
+  expect(response(again).props.value).toBe('tracking shows delivered');
 });
