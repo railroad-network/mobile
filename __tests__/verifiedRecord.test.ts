@@ -333,6 +333,13 @@ describe('an equivocation record', () => {
     );
   });
 
+  test('of the retired outbox basis is refused', () => {
+    equivBasis = 'outbox_fork';
+    expect(reasonOf(() => openEquivocationRecord(servedCase(stationHex), EQUIV_ID, STATION_KEY))).toBe(
+      'Malformed',
+    );
+  });
+
   test('another variant served under the case id is refused', () => {
     const gov = {
       kind: 'rrn.gov.proposal',
