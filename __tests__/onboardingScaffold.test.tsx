@@ -1,8 +1,9 @@
 import React from 'react';
-import {ScrollView, Text} from 'react-native';
+import {ScrollView, StyleSheet, Text} from 'react-native';
 import ReactTestRenderer, {act} from 'react-test-renderer';
 import {SafeAreaProvider} from 'react-native-safe-area-context';
 
+import {MoreBelowScrollView} from '../src/components';
 import {ThemeProvider} from '../src/theme';
 import {OnboardingScaffold} from '../src/screens/onboarding/OnboardingScaffold';
 
@@ -53,4 +54,31 @@ test('a screen that goes on below the edge says so until the end is reached', as
   expect(saysMore()).toBe(true);
   await scrollTo(400);
   expect(saysMore()).toBe(false);
+});
+
+test('pulling down on a screen that fits does not claim there is more', async () => {
+  const {size, scrollTo, saysMore} = await screen();
+  await size(500, 510);
+  await scrollTo(-60);
+  expect(saysMore()).toBe(false);
+});
+
+test.each([
+  ['without a footer', undefined, 48],
+  ['with a footer, which keeps clear itself', <Text key="f">Continue</Text>, 0],
+])('the scrolling part %s keeps clear of the system buttons', async (_, footer, clear) => {
+  let r!: ReactTestRenderer.ReactTestRenderer;
+  await act(async () => {
+    r = ReactTestRenderer.create(
+      <SafeAreaProvider initialMetrics={metrics}>
+        <ThemeProvider>
+          <OnboardingScaffold footer={footer}>
+            <Text>answers</Text>
+          </OnboardingScaffold>
+        </ThemeProvider>
+      </SafeAreaProvider>,
+    );
+  });
+  const region = r.root.findByType(MoreBelowScrollView);
+  expect(StyleSheet.flatten(region.props.style).paddingBottom ?? 0).toBe(clear);
 });

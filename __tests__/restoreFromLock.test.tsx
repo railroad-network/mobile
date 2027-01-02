@@ -400,6 +400,8 @@ test('replacing with another identity asks who can open its old phone first', as
   await press('Replace it anyway');
   await settle(5000);
   expect(shown()).toContain(recoveryAdviceCopy.question);
+  // "No" goes straight on, so this is the only place it can be said.
+  expect(shown()).toContain(recoveryAdviceCopy.stolen);
   expect(phone.services()).toEqual(before);
 
   expect(offered(recoveryAdviceCopy.notSure)).toBe(true);
