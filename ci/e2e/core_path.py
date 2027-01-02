@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import typing
 import xml.etree.ElementTree as ET
 
 APP = "org.railroadnetwork.mobile"
@@ -33,37 +34,42 @@ LOOKS = {
     "small-screen": (("wm", "size", "720x1280"), ("wm", "density", "320")),
 }
 
-# The Community row for the member's standing is titled with the score itself.
-STANDING = re.compile(rf"{re.escape(TEXT['standingUnknown'])}|.+ · \d+\.\d\d")
+STANDING_ROW = re.compile(rf"{re.escape(TEXT['standingUnknown'])}|.+ · \d+\.\d\d")
 
-# Tab, the row to press on it, what shows the screen is up, the picture's name.
+class Visit(typing.NamedTuple):
+    tab: str
+    row: typing.Union[str, re.Pattern, None]
+    shows: str
+    name: str
+
+
 TOUR = (
-    ("homeTab", None, "balanceHeading", "home"),
-    ("homeTab", "request", "back", "request"),
-    ("sendTab", None, "sendTitle", "send"),
-    ("historyTab", None, "historyTitle", "history"),
-    ("communityTab", None, "browseMarketplace", "community"),
-    ("communityTab", STANDING, "back", "standing"),
-    ("communityTab", "browseMarketplace", "back", "marketplace"),
-    ("communityTab", "sell", "newListing", "new-listing"),
-    ("communityTab", "myListings", "back", "my-listings"),
-    ("communityTab", "inquiries", "back", "inquiries"),
-    ("communityTab", "contracts", "back", "contracts"),
-    ("communityTab", "governance", "back", "governance"),
-    ("communityTab", "equivocationCases", "back", "equivocation-cases"),
-    ("communityTab", "vouch", "back", "vouch"),
-    ("communityTab", "vouchesMade", "back", "vouches-made"),
-    ("communityTab", "vouchesReceived", "back", "vouches-received"),
-    ("settingsTab", None, "changePassphrase", "settings"),
-    ("settingsTab", "yourAddressRow", "back", "your-address"),
-    ("settingsTab", "changePassphrase", "back", "change-passphrase"),
-    ("settingsTab", "socialRecovery", "back", "social-recovery"),
-    ("settingsTab", "shardsYouHold", "back", "shards-you-hold"),
-    ("settingsTab", "stationPairing", "back", "paired-stations"),
-    ("settingsTab", "notifications", "back", "notifications"),
-    ("settingsTab", "exportWallet", "back", "export-wallet"),
-    ("settingsTab", "diagnostics", "back", "diagnostics"),
-    ("settingsTab", "factoryReset", "back", "factory-reset"),
+    Visit("homeTab", None, "balanceHeading", "home"),
+    Visit("homeTab", "request", "back", "request"),
+    Visit("sendTab", None, "sendTitle", "send"),
+    Visit("historyTab", None, "historyTitle", "history"),
+    Visit("communityTab", None, "browseMarketplace", "community"),
+    Visit("communityTab", STANDING_ROW, "back", "standing"),
+    Visit("communityTab", "browseMarketplace", "back", "marketplace"),
+    Visit("communityTab", "sell", "newListing", "new-listing"),
+    Visit("communityTab", "myListings", "back", "my-listings"),
+    Visit("communityTab", "inquiries", "back", "inquiries"),
+    Visit("communityTab", "contracts", "back", "contracts"),
+    Visit("communityTab", "governance", "back", "governance"),
+    Visit("communityTab", "equivocationCases", "back", "equivocation-cases"),
+    Visit("communityTab", "vouch", "back", "vouch"),
+    Visit("communityTab", "vouchesMade", "back", "vouches-made"),
+    Visit("communityTab", "vouchesReceived", "back", "vouches-received"),
+    Visit("settingsTab", None, "changePassphrase", "settings"),
+    Visit("settingsTab", "yourAddressRow", "back", "your-address"),
+    Visit("settingsTab", "changePassphrase", "back", "change-passphrase"),
+    Visit("settingsTab", "socialRecovery", "back", "social-recovery"),
+    Visit("settingsTab", "shardsYouHold", "back", "shards-you-hold"),
+    Visit("settingsTab", "stationPairing", "back", "paired-stations"),
+    Visit("settingsTab", "notifications", "back", "notifications"),
+    Visit("settingsTab", "exportWallet", "back", "export-wallet"),
+    Visit("settingsTab", "diagnostics", "back", "diagnostics"),
+    Visit("settingsTab", "factoryReset", "back", "factory-reset"),
 )
 
 
@@ -100,7 +106,6 @@ def find(nodes, label, prefix=False, lowest=False):
     ]
     if not found:
         return None
-    # A tab's name is often also a button or a heading higher up.
     return max(found, key=lambda node: centre(node)[1]) if lowest else found[0]
 
 
@@ -139,9 +144,21 @@ def swipe(nodes, forward):
     adb("shell", "input", "swipe", x, str(start), x, str(end), "500")
 
 
+class BackAndForth:
+    def __init__(self):
+        self.forward, self.swiped_from = True, None
+
+    def swipe(self, nodes):
+        here = [node.get("bounds") for node in nodes]
+        if here == self.swiped_from:
+            self.forward = not self.forward
+        self.swiped_from = here
+        swipe(nodes, self.forward)
+
+
 def bring_up(label, prefix=False, lowest=False, timeout=120):
     deadline = time.monotonic() + timeout
-    looks, forward, swiped_from = 0, True, None
+    looks, scroller = 0, BackAndForth()
     while time.monotonic() < deadline:
         nodes = nodes_of(read_screen())
         check_app()
@@ -153,12 +170,7 @@ def bring_up(label, prefix=False, lowest=False, timeout=120):
             adb("shell", "input", "tap", *map(str, centre(dialog)))
         looks += 1
         if looks % 3 == 0:
-            # The last swipe moved nothing: that end is reached, so turn back.
-            here = [node.get("bounds") for node in nodes]
-            if here == swiped_from:
-                forward = not forward
-            swiped_from = here
-            swipe(nodes, forward)
+            scroller.swipe(nodes)
         time.sleep(2)
     raise Failed(f"'{getattr(label, 'pattern', label)}' never came")
 
@@ -171,15 +183,21 @@ def press_back():
     adb("shell", "input", "keyevent", "KEYCODE_BACK", check=True)
 
 
+def close_the_keyboard():
+    # A keyboard covers what is pressed next. Back closes it, and only it.
+    for _ in range(6):
+        time.sleep(0.5)
+        if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
+            press_back()
+            return
+
+
 def type_into(label, text, erase=0):
     tap(label)
     if erase:
         adb("shell", "input", "keyevent", "KEYCODE_MOVE_END", *["KEYCODE_DEL"] * erase, check=True)
     adb("shell", "input", "text", text, check=True)
-    # A keyboard covers what is pressed next. Back closes it, and only it.
-    time.sleep(1)
-    if "mInputShown=true" in adb("shell", "dumpsys", "input_method"):
-        press_back()
+    close_the_keyboard()
 
 
 class Pictures:
@@ -249,11 +267,9 @@ class Station:
 
     def start(self):
         self.run("init")
-        # Loopback, unannounced, and on ports nothing else has: other stations
-        # may be running on this machine. The emulator reaches loopback.
         self.port = free_port()
         (self.data / "config.toml").write_text(
-            f'[network]\nlisten = "127.0.0.1:{free_port()}"\n\n'
+            '[network]\nlisten = "127.0.0.1:0"\n\n'
             f'[mobile]\nlisten = "127.0.0.1:{self.port}"\nadvertise = false\n'
         )
         self.process = subprocess.Popen(
@@ -284,7 +300,7 @@ def install(apk):
     adb("shell", "settings", "put", "global", "hide_error_dialogs", "1", check=True)
     for scale in ("window_animation_scale", "transition_animation_scale", "animator_duration_scale"):
         adb("shell", "settings", "put", "global", scale, "0", check=True)
-    # A build signed with another key cannot be installed over this one.
+    # Android refuses to install this APK over one signed with another key.
     adb("uninstall", APP)
     adb("install", apk, check=True)
 
@@ -337,7 +353,6 @@ def pair(station, address, pictures):
     pictures.see(TEXT["checkCode"], "check-code")
     shown = bring_up(TEXT["codePrefix"], prefix=True)
     code = said_after(shown, TEXT["codePrefix"]).replace(" ", "")
-    # The station refuses a code that is not the one it worked out.
     station.run("pair-mobile", address, "--code", code)
     tap(TEXT["codesMatch"])
     pictures.see(TEXT["enter"], "paired")
@@ -402,7 +417,6 @@ def tour(station, pictures):
         except Failed as failure:
             missing.append(f"{name}: {failure}")
             pictures.take(f"{name}-missing")
-            # A crash or a freeze ends this look: what follows would not be it.
             check_app()
         back_to_the_tabs()
     adb("shell", "am", "force-stop", APP, check=True)
@@ -470,7 +484,7 @@ def main():
     parser.add_argument("--apk", required=True)
     parser.add_argument("--station", required=True)
     parser.add_argument("--out", required=True, type=pathlib.Path)
-    parser.add_argument("--tour", action="store_true", help="photograph every screen in each look")
+    parser.add_argument("--tour", action="store_true", help="photograph the screens an empty wallet reaches, in each look")
     parser.add_argument("--keep", action="store_true", help="leave the station up until Ctrl-C")
     options = parser.parse_args()
     options.out.mkdir(parents=True, exist_ok=True)

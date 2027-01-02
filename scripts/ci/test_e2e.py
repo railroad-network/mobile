@@ -40,8 +40,8 @@ class Screens(unittest.TestCase):
 
     def test_the_standing_row_is_found_before_and_after_its_score(self):
         for title in ("Your reputation", "newcomer · 0.00"):
-            self.assertTrue(core_path.matches(title, core_path.STANDING, prefix=False), title)
-        self.assertFalse(core_path.matches("Your standing", core_path.STANDING, prefix=False))
+            self.assertTrue(core_path.matches(title, core_path.STANDING_ROW, prefix=False), title)
+        self.assertFalse(core_path.matches("Your standing", core_path.STANDING_ROW, prefix=False))
 
     def test_every_screen_on_the_tour_is_named_in_the_table(self):
         for tab, row, shows, name in core_path.TOUR:

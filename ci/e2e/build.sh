@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Builds the release APK for one ABI, signed with a throwaway key, as ./e2e.apk.
-# Needs ANDROID_HOME, a JDK, cargo-ndk and the station checkout at ../station.
+# Needs ANDROID_HOME, a JDK, node with the packages installed, rustup, cargo-ndk
+# and the station checkout at ../station.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 abi=${1:?usage: ci/e2e/build.sh x86_64|arm64-v8a}
 : "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"
-# A later build signed with the same key installs over an earlier one.
 keystore=${E2E_KEYSTORE:-$PWD/e2e-throwaway.keystore}
 yarn=(node "$(awk '/^yarnPath:/ {print $2}' .yarnrc.yml)")
 

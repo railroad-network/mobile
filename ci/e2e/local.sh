@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # From a checkout to an emulator with a paired wallet and a balance of 0.00.
-# Needs ANDROID_HOME, a JDK, cargo-ndk, node and the station checkout at
-# ../station, at the commit in .station-version. Builds both, boots the named
-# emulator without a window, walks the path, and leaves phone and station up
-# until Ctrl-C. E2E_STOP=1 ends after the walk; EMULATOR_FLAGS= shows a window.
-# E2E_TOUR=1 photographs every screen in each look instead.
+# Needs ANDROID_HOME, a JDK, node, python3, rustup, cargo-ndk and the station
+# checkout at ../station, at the commit in .station-version. Builds both, boots
+# the named emulator without a window and walks the path; if it passes, phone
+# and station stay up until Ctrl-C. E2E_STOP=1 ends after the walk instead, and
+# EMULATOR_FLAGS= shows a window. E2E_TOUR=1 photographs the screens an empty
+# wallet reaches, in each look, and ends.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
