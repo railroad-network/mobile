@@ -511,6 +511,7 @@ export class StationClient {
    */
   async marketplaceListing(listingId: string): Promise<StationListingDetail> {
     const result = await this.call('marketplace_listing', {listing_id: listingId});
+    requireAskedFor(result.listing_id, listingId, 'listing');
     return result as unknown as StationListingDetail;
   }
 
@@ -577,6 +578,7 @@ export class StationClient {
    */
   async inquiryThread(inquiryId: string): Promise<StationInquiryThread> {
     const result = await this.call('inquiry_thread', {inquiry_id: inquiryId});
+    requireAskedFor(result.inquiry_id, inquiryId, 'inquiry');
     return result as unknown as StationInquiryThread;
   }
 
@@ -656,6 +658,7 @@ export class StationClient {
     const result = await this.call('marketplace_contract_show', {
       contract_id: contractId,
     });
+    requireAskedFor(result.contract_id, contractId, 'contract');
     return result as unknown as StationContractDetail;
   }
 
@@ -833,9 +836,7 @@ export class StationClient {
    */
   async dispute(txId: string): Promise<DisputeDetail> {
     const result = await this.call('dispute', {tx_id: txId});
-    if (result.tx_id !== txId) {
-      throw new StationClientError('malformed', 'dispute reply is for another transaction');
-    }
+    requireAskedFor(result.tx_id, txId, 'dispute');
     return result as unknown as DisputeDetail;
   }
 
@@ -2209,6 +2210,13 @@ function writeU32BE(buf: Uint8Array, offset: number, value: number): void {
 
 function readU32BE(buf: Uint8Array, offset: number): number {
   return new DataView(buf.buffer, buf.byteOffset, buf.byteLength).getUint32(offset, false);
+}
+
+/** The phone signs over what a screen was opened for, not what came back. */
+function requireAskedFor(answered: unknown, asked: string, what: string): void {
+  if (answered !== asked) {
+    throw new StationClientError('malformed', `${what} reply is for another id`);
+  }
 }
 
 /**
