@@ -515,3 +515,43 @@ test('the charter is not asked for again behind a screen that did not ask it to 
   expect(asked).toHaveBeenCalledTimes(1);
   asked.mockRestore();
 });
+
+test('every change is stated before any clause, however long a clause is', async () => {
+  const padded = `a${'\n\n\n.'.repeat(200)}`;
+  use('quorum-and-approval-cut', {
+    changes: [
+      ...clauses(['Anyone may leave'], [padded]),
+      ...number('statute_quorum_pct', 30, 1),
+    ],
+  });
+  await render();
+
+  const order = plain();
+  const firstClause = order.indexOf(padded);
+  expect(firstClause).toBeGreaterThan(0);
+  expect(order.indexOf('Voters who must take part for a rule to pass: 30% → 1%')).toBeLessThan(
+    firstClause,
+  );
+  expect(order.indexOf('Rights every member has: 1 removed, 1 added.')).toBeLessThan(firstClause);
+  expect(order.indexOf('Rights every member has: 1 removed, 1 added.')).toBeGreaterThan(-1);
+});
+
+test('a screen reader hears where the author’s text begins and ends', async () => {
+  use('quorum-and-approval-cut', {changes: clauses([], ['Nothing changes.'])});
+  await render();
+
+  const block = renderer.root.find(
+    n => (n.type as unknown as string) === 'Text' && textOf(n).includes('Nothing changes.'),
+  );
+  expect(block.props.accessibilityLabel.replace(/[⁨⁩]/g, '')).toBe(
+    'The author’s text: Nothing changes. End of the author’s text.',
+  );
+});
+
+test('the author’s description is marked as theirs too', async () => {
+  use('quorum-and-approval-cut');
+  await render();
+
+  const order = plain();
+  expect(order[order.indexOf('Only the spelling.') - 1]).toBe('In the author’s words:');
+});

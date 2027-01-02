@@ -263,6 +263,11 @@ function ProposalBody({
         </Card>
       ) : (
         <Card style={{gap: theme.spacing.sm}}>
+          {amends && (
+            <Text variant="caption" color={theme.colors.textMuted}>
+              In the author’s words:
+            </Text>
+          )}
           <Text variant="body" color={theme.colors.text}>
             {v.body.trim().length > 0 ? v.body.trim() : 'No description.'}
           </Text>

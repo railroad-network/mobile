@@ -134,24 +134,59 @@ function linesOf({field, from, to, effect}: CharterChange): Line[] {
   }
 }
 
+/** Whether a change has clauses to show: the author's text, of any length. */
+const hasClauses = ({from, effect}: CharterChange) =>
+  from.tag !== 'Count' && effect.tag !== 'Reordered';
+
+/** How many entries a change touches, without a word of the author's. */
+function countOf(change: CharterChange): string {
+  const lines = linesOf(change);
+  const said = (say: string) => lines.filter(line => line.say === say).length;
+  const removed = said('Removed:');
+  const added = said('Added:');
+  const repeats = said('Listed once fewer:') + said('Listed once more:');
+  const parts = [
+    removed > 0 && `${removed} removed`,
+    added > 0 && `${added} added`,
+    repeats > 0 && `${repeats} repeated more or less often`,
+  ].filter(Boolean);
+  return `${FIELDS[change.field]?.[0] ?? change.field}: ${parts.join(', ') || 'changed'}.`;
+}
+
+/**
+ * Every change is named first, in lines no clause can lengthen, so that none can
+ * be pushed out of sight. The clauses follow.
+ */
 export function CharterChanges({changes}: {changes: CharterChange[]}) {
   const theme = useTheme();
+  const say = (text: string, key: string | number) => (
+    <Text key={key} variant="body" color={theme.colors.text}>
+      {text}
+    </Text>
+  );
   return (
     <View style={{gap: theme.spacing.sm}}>
-      {changes.map(change => (
-        <View key={change.field}>
-          {linesOf(change).map(({say, clause}, i) => (
+      {changes
+        .filter(change => !hasClauses(change))
+        .flatMap(change => linesOf(change).map((line, i) => say(line.say, `${change.field}${i}`)))}
+      {changes.filter(hasClauses).map(change => say(countOf(change), change.field))}
+      {changes.filter(hasClauses).map(change => (
+        <View key={`${change.field} clauses`}>
+          {linesOf(change).map(({say: words, clause}, i) => (
             <View key={i}>
-              <Text variant="body" color={theme.colors.text}>
-                {say}
-              </Text>
+              {say(words, 'say')}
               {clause !== undefined && (
                 <View
                   style={[
                     styles.clause,
                     {borderLeftColor: theme.colors.borderStrong, paddingLeft: theme.spacing.sm},
                   ]}>
-                  <Text variant="body" color={theme.colors.textSecondary}>
+                  <Text
+                    variant="body"
+                    color={theme.colors.textSecondary}
+                    accessibilityLabel={`The author’s text: ${isolateMemberClause(
+                      clause,
+                    )} End of the author’s text.`}>
                     {isolateMemberClause(clause)}
                   </Text>
                 </View>
