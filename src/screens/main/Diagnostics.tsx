@@ -64,7 +64,8 @@ export function Diagnostics({navigation}: MainStackScreenProps<'Diagnostics'>) {
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader
         title="Diagnostics"
         subtitle="Recent errors captured on this phone. Copy a report and send it to whoever set up your community if something keeps going wrong."

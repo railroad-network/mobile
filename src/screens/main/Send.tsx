@@ -18,7 +18,6 @@
  */
 import {useState} from 'react';
 import {ScrollView, StyleSheet, View} from 'react-native';
-import QRCode from 'react-native-qrcode-svg';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 
 import {
@@ -223,7 +222,10 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   // Step: recipient ----------------------------------------------------------
   if (step === 'recipient') {
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+      <ScrollView
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={contentPad}
+        keyboardShouldPersistTaps="handled">
         <ScreenHeader
           title="Send Commons"
           subtitle="Pay a neighbour. They confirm, then it settles."
@@ -283,7 +285,10 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   // Step: amount + memo ------------------------------------------------------
   if (step === 'amount') {
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+      <ScrollView
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={contentPad}
+        keyboardShouldPersistTaps="handled">
         <ScreenHeader title={`Pay ${recipientLabel}`} onBack={() => setStep('recipient')} />
         <Card style={styles.amountPreview}>
           <Amount centi={amountCenti} size="xl" signed={false} colored={false} />
@@ -329,7 +334,10 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
   // Step: review -------------------------------------------------------------
   if (step === 'review') {
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+      <ScrollView
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={contentPad}
+        keyboardShouldPersistTaps="handled">
         <ScreenHeader title="Review payment" onBack={() => setStep('amount')} />
         <View style={styles.centerX}>
           <Amount centi={-amountCenti} size="xl" />
@@ -393,7 +401,10 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
 
   // Step: success ------------------------------------------------------------
   return (
-    <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+    <ScrollView
+      style={{backgroundColor: theme.colors.bg}}
+      contentContainerStyle={contentPad}
+      keyboardShouldPersistTaps="handled">
       <View style={{alignItems: 'center', gap: theme.spacing.md, marginTop: theme.spacing.lg}}>
         <Heading level="headingLarge">Payment proposed</Heading>
         <Text variant="body" color={theme.colors.textSecondary} style={styles.centered}>
@@ -405,19 +416,8 @@ export function Send({navigation}: MainTabScreenProps<'Send'>) {
             This is the same payment as your earlier try, so it was sent only once.
           </Text>
         )}
-        <Card style={styles.qrCard}>
-          {sentId.length > 0 && (
-            <View style={styles.qrFrame}>
-              <QRCode value={sentId} size={150} color="#000000" backgroundColor="#FFFFFF" />
-            </View>
-          )}
-          <Text variant="caption" color={theme.colors.textMuted} style={styles.centered}>
-            Transaction {shortId(sentId)}
-          </Text>
-        </Card>
         <Text variant="caption" color={theme.colors.textMuted} style={styles.centered}>
-          Show this to {recipientLabel} so they can confirm in person, or wait for it to reach their
-          phone.
+          Transaction {shortId(sentId)}
         </Text>
       </View>
       <Button
@@ -462,6 +462,4 @@ const styles = StyleSheet.create({
   row: {flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12},
   rowValue: {flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1},
   centered: {textAlign: 'center'},
-  qrCard: {alignItems: 'center', gap: 12, paddingVertical: 20},
-  qrFrame: {backgroundColor: '#FFFFFF', borderRadius: 12, padding: 16},
 });

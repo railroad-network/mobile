@@ -73,7 +73,10 @@ export function ChangePassphrase({navigation}: MainStackScreenProps<'ChangePassp
 
   if (done) {
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={pad}>
+      <ScrollView
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={pad}
+        keyboardShouldPersistTaps="handled">
         <Heading level="headingLarge">Passphrase changed</Heading>
         <Text variant="body" color={theme.colors.textSecondary}>
           Your wallet is now sealed with the new passphrase. Use it next time you unlock.
@@ -86,7 +89,10 @@ export function ChangePassphrase({navigation}: MainStackScreenProps<'ChangePassp
   }
 
   return (
-    <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={pad}>
+    <ScrollView
+      style={{backgroundColor: theme.colors.bg}}
+      contentContainerStyle={pad}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader
         title="Change passphrase"
         onBack={() => navigation.goBack()}

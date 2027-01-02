@@ -81,7 +81,8 @@ export function ListingDetail({navigation, route}: MainStackScreenProps<'Listing
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       {/* Back sits tight above the listing's own title (there is no "Listing"
           heading) — the same grouping ScreenHeader gives a back link and title,
           rather than a full section gap between them. */}

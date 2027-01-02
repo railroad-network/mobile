@@ -266,6 +266,16 @@ test('the happy path signs, sends, and shows success — no passphrase re-prompt
   expect(hasText(r, 'Payment proposed')).toBe(true);
 });
 
+test('after paying, no code is shown that no screen can read', async () => {
+  const r = await renderSend();
+  await toReview(r);
+  await press(button(r, 'Sign & propose'));
+
+  expect(hasText(r, 'Transaction')).toBe(true);
+  expect(hasText(r, 'confirm in person')).toBe(false);
+  expect(r.root.findAll(n => n.props.value === 'deadbeefcafef00d')).toHaveLength(0);
+});
+
 test('a busy station is not worded as one that cannot be reached', async () => {
   const busy = 'The station is busy or restarting. Try again in a moment.';
   mockSendProposal.mockResolvedValue(

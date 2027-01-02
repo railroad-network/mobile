@@ -115,7 +115,8 @@ export function History({navigation}: MainTabScreenProps<'History'>) {
         // ScrollView's base style is flexGrow: 1; without this the horizontal
         // chip strip expands to fill the column and squeezes the list.
         style={styles.chipsScroll}
-        contentContainerStyle={[styles.chips, {paddingHorizontal: theme.spacing.lg}]}>
+        contentContainerStyle={[styles.chips, {paddingHorizontal: theme.spacing.lg}]}
+        keyboardShouldPersistTaps="handled">
         {FILTERS.map(f => (
           <FilterChip
             key={f.key}
@@ -160,6 +161,7 @@ export function History({navigation}: MainTabScreenProps<'History'>) {
               />
             )
           }
+          keyboardShouldPersistTaps="handled"
         />
       )}
     </View>

@@ -99,7 +99,10 @@ export function DisputeDetail({route, navigation}: MainStackScreenProps<'Dispute
   };
 
   return (
-    <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+    <ScrollView
+      style={{backgroundColor: theme.colors.bg}}
+      contentContainerStyle={contentPad}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader title={copy.screenTitle} onBack={() => navigation.goBack()} />
 
       {isLoading && data === undefined && (

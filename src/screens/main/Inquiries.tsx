@@ -50,7 +50,8 @@ export function Inquiries({navigation}: MainStackScreenProps<'Inquiries'>) {
       }}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.textMuted} />
-      }>
+      }
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader title="Inquiries" onBack={() => navigation.goBack()} />
 
       {isLoading && (

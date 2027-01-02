@@ -193,7 +193,10 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
   // Step: unlock -------------------------------------------------------------
   if (step === 'unlock') {
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+      <ScrollView
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={contentPad}
+        keyboardShouldPersistTaps="handled">
         <ScreenHeader
           title="Pair with station"
           subtitle="Confirm it’s you to pair with this station."
@@ -267,7 +270,10 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
   if (step === 'confirm') {
     const mobileAddress = wallet?.address ?? '';
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+      <ScrollView
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={contentPad}
+        keyboardShouldPersistTaps="handled">
         <ScreenHeader title="Check the code" />
         <Text variant="body" color={theme.colors.textSecondary}>
           On the station, the operator runs{' '}
@@ -329,7 +335,10 @@ export function Pair({navigation, route}: JoinScreenProps<'Pair'>) {
 
   // Step: paired -------------------------------------------------------------
   return (
-    <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+    <ScrollView
+      style={{backgroundColor: theme.colors.bg}}
+      contentContainerStyle={contentPad}
+      keyboardShouldPersistTaps="handled">
       <View style={{alignItems: 'center', gap: theme.spacing.md, marginTop: theme.spacing.lg}}>
         <Heading level="headingLarge">{onboarding ? 'You’re all set' : 'Paired'}</Heading>
         <Text variant="body" color={theme.colors.textSecondary} style={styles.centered}>

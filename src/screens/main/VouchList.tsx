@@ -116,6 +116,7 @@ export function VouchList({route, navigation}: MainStackScreenProps<'VouchList'>
             />
           );
         }}
+        keyboardShouldPersistTaps="handled"
       />
     </View>
   );

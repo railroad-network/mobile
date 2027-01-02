@@ -53,7 +53,10 @@ export function SignCharter({navigation}: MainStackScreenProps<'SignCharter'>) {
   };
 
   return (
-    <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+    <ScrollView
+      style={{backgroundColor: theme.colors.bg}}
+      contentContainerStyle={contentPad}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader title="Founding charter" onBack={() => navigation.goBack()} />
 
       {pending.isLoading && (

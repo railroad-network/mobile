@@ -207,6 +207,7 @@ export function Marketplace({navigation}: MainStackScreenProps<'Marketplace'>) {
               onPress={() => navigation.navigate('ListingDetail', {listingId: item.listing_id})}
             />
           )}
+          keyboardShouldPersistTaps="handled"
         />
       )}
     </View>
@@ -242,7 +243,8 @@ function ChipStrip({theme, children}: {theme: Theme; children: React.ReactNode})
       horizontal
       showsHorizontalScrollIndicator={false}
       style={styles.chipsScroll}
-      contentContainerStyle={[styles.chips, {paddingHorizontal: theme.spacing.lg}]}>
+      contentContainerStyle={[styles.chips, {paddingHorizontal: theme.spacing.lg}]}
+      keyboardShouldPersistTaps="handled">
       {children}
     </ScrollView>
   );

@@ -49,7 +49,8 @@ export function Contracts({navigation}: MainStackScreenProps<'Contracts'>) {
       }}
       refreshControl={
         <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={theme.colors.textMuted} />
-      }>
+      }
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader title="Contracts" onBack={() => navigation.goBack()} />
 
       {isLoading && (

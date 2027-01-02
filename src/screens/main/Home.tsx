@@ -248,7 +248,8 @@ export function Home({navigation}: MainTabScreenProps<'Home'>) {
             onRefresh={onRefresh}
             tintColor={theme.colors.textMuted}
           />
-        }>
+        }
+        keyboardShouldPersistTaps="handled">
         <EmergencyBanners
           style={{paddingHorizontal: theme.spacing.lg}}
           onOpen={() => navigation.navigate('Emergencies')}

@@ -60,7 +60,8 @@ export function Emergencies({navigation}: MainStackScreenProps<'Emergencies'>) {
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader title="Emergencies" onBack={() => navigation.goBack()} />
 
       {error !== null && <EmergencyReadProblem error={error} />}

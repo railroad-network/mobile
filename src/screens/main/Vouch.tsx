@@ -140,7 +140,10 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   // Step: subject ------------------------------------------------------------
   if (step === 'subject') {
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+      <ScrollView
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={contentPad}
+        keyboardShouldPersistTaps="handled">
         <ScreenHeader
           title="Vouch for someone"
           subtitle={
@@ -253,7 +256,10 @@ export function Vouch({navigation}: MainStackScreenProps<'Vouch'>) {
   // Step: review -------------------------------------------------------------
   if (step === 'review') {
     return (
-      <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+      <ScrollView
+        style={{backgroundColor: theme.colors.bg}}
+        contentContainerStyle={contentPad}
+        keyboardShouldPersistTaps="handled">
         <ScreenHeader title="Review vouch" onBack={() => setStep('details')} />
         <Card style={{gap: theme.spacing.md}}>
           <Row theme={theme} label="For">
@@ -375,7 +381,10 @@ function VouchSuccess({
   const markScale = progress.interpolate({inputRange: [0, 1], outputRange: [0.9, 1]});
 
   return (
-    <ScrollView style={{backgroundColor: theme.colors.bg}} contentContainerStyle={contentPad}>
+    <ScrollView
+      style={{backgroundColor: theme.colors.bg}}
+      contentContainerStyle={contentPad}
+      keyboardShouldPersistTaps="handled">
       <View style={{alignItems: 'center', gap: theme.spacing.md, marginTop: theme.spacing.lg}}>
         <Animated.View style={{opacity: progress, transform: [{scale: markScale}]}}>
           <StarMark size={56} color={theme.colors.primary} />

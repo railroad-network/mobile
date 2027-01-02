@@ -175,7 +175,8 @@ export function TransactionDetail({route, navigation}: MainStackScreenProps<'Tra
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader
         title="Transaction"
         onBack={() => navigation.goBack()}

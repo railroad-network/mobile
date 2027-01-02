@@ -32,7 +32,8 @@ export function Receive({navigation}: MainStackScreenProps<'Receive'>) {
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader
         title="Request payment"
         subtitle="Have someone scan this to pay you, or share your address."

@@ -61,7 +61,8 @@ export function FactoryReset({route, navigation}: MainStackScreenProps<'FactoryR
         paddingHorizontal: theme.spacing.lg,
         paddingBottom: insets.bottom + theme.spacing.xl,
         gap: theme.spacing.lg,
-      }}>
+      }}
+      keyboardShouldPersistTaps="handled">
       <ScreenHeader
         title="Factory reset"
         onBack={() => navigation.goBack()}
