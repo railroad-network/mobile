@@ -352,6 +352,18 @@ describe('StationClient', () => {
     expect(seen).toEqual(['{}', '{"skip":50}']);
   });
 
+  test('a dispute reply about another transaction is refused', async () => {
+    const store = await pairedStore();
+    const fetchImpl = (async (_url: string, init: {body: Uint8Array}) =>
+      okResponse(
+        stationReply(init.body, () => ({result: JSON.stringify({tx_id: 'bb'.repeat(32)})})),
+      )) as unknown as typeof fetch;
+
+    const client = clientWith(store, fetchImpl);
+    await expect(client.dispute('aa'.repeat(32))).rejects.toMatchObject({kind: 'malformed'});
+    await expect(client.dispute('bb'.repeat(32))).resolves.toMatchObject({tx_id: 'bb'.repeat(32)});
+  });
+
   test('a vouch reply carries the effect the station gives', async () => {
     const store = await pairedStore();
     const fetchImpl = (async (_url: string, init: {body: Uint8Array}) =>

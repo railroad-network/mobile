@@ -208,6 +208,32 @@ test('no dispute is offered over a record the phone could not check', async () =
 });
 
 
+test('a direction the app does not know does not make this member the signer', async () => {
+  mockActivity.data = [tx({direction: 'sent' as Transaction['direction'], state: 'confirmed'})];
+  mockVerified = {data: signed({sender: ADDR, receiver: SELF, amountCenti: -1500}), isError: false, error: null};
+  const r = await renderDetail();
+  expect(verified(r)).toBe(0);
+});
+
+test('what the signed payment says replaces what the row says about it', async () => {
+  mockActivity.data = [
+    tx({memo: 'A gift', listingTitle: 'Edited title', nonce: 99, oracleTier: 2, timestamp: 1_000_000_000}),
+  ];
+  mockVerified = {
+    data: signed({memo: 'May rent', nonce: 7, effectiveTier: 1, proposedAt: 1_700_000_000}),
+    isError: false,
+    error: null,
+  };
+  const r = await renderDetail();
+  expect(hasText(r, 'May rent')).toBe(true);
+  expect(hasText(r, 'Listing, from your station')).toBe(true);
+  expect(hasText(r, 'A gift')).toBe(false);
+  expect(hasText(r, '99')).toBe(false);
+  expect(hasText(r, '2023')).toBe(true);
+  expect(hasText(r, '2001')).toBe(false);
+  expect(hasText(r, 'Tier 2')).toBe(false);
+});
+
 test('"View on station log" shows a placeholder', async () => {
   const r = await renderDetail();
   await press(button(r, 'View on station log'));

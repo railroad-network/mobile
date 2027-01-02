@@ -1207,3 +1207,20 @@ test('a signed payment between other people is reported, not shown as the one di
   expect(hasText(r, disputeCopy.subject)).toBe(false);
   expect(pressableByLabel(r, 'File response').onPress).toBeUndefined();
 });
+
+test('a raiser with too few jurors is still told so while the payment is unchecked', async () => {
+  mockDispute.data = detail({sender: SELF, receiver: OTHER, raiser: SELF, eligible_pool_size: 1});
+  mockVerified = {isError: true, error: new RecordUnverifiedError('BadSignature')};
+  const r = await renderDetail();
+  expect(hasText(r, disputeCopy.tooFew.heading)).toBe(true);
+  expect(hasText(r, 'The jury is drawn once')).toBe(false);
+  expect(pressableByLabel(r, disputeCopy.tooFew.button).onPress).toBeUndefined();
+});
+
+test('a station that cannot be reached is not blamed for the signed copy', async () => {
+  mockDispute.data = detail();
+  mockVerified = {isError: true, error: new StationClientError('unreachable', 'no route')};
+  const r = await renderDetail();
+  expect(hasText(r, 'couldn’t reach your station to check this')).toBe(true);
+  expect(hasText(r, 'Ask your operator')).toBe(false);
+});
