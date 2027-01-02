@@ -71,15 +71,15 @@ export async function unannounceInquiries(
 ): Promise<void> {
   const marked = Object.entries(await allInquiryMarks(store)).filter(([station]) => of(station));
   for (const [station, marks] of marked) {
-    const said = Object.keys(marks).filter(id => marks[id].announced || marks[id].closingWarned);
-    for (const id of said) {
+    // Every one of them: a newer mark does not say what an older one put up.
+    for (const id of Object.keys(marks)) {
       await notifier?.withdraw(inquiryNotificationId(id));
     }
     await updateInquiryMarks(station, store, current => {
-      said.forEach(id => {
-        delete current[id]?.announced;
-        delete current[id]?.closingWarned;
-      });
+      for (const mark of Object.values(current)) {
+        delete mark.announced;
+        delete mark.closingWarned;
+      }
     });
   }
 }
