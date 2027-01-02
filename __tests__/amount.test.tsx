@@ -29,8 +29,10 @@ function textOf(node: Instance): string {
 const digitsOf = (r: Renderer): string =>
   textOf(r.root.findAll(n => (n.type as unknown as string) === 'Text')[0]);
 
+// React Native flattens a layout-only View on Android, and its
+// accessibilityLabel goes with it.
 const labelOf = (r: Renderer): string | undefined =>
-  r.root.find(n => typeof n.props.accessibilityLabel === 'string').props.accessibilityLabel;
+  r.root.findAll(n => (n.type as unknown as string) === 'Text')[0].props.accessibilityLabel;
 
 test('renders a credit with a plus sign and an accessible label', async () => {
   const r = await render(<Amount centi={800} />);

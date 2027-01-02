@@ -67,8 +67,9 @@ export function Amount({
   const sign = signed ? amountSign(centi) : '';
 
   return (
-    <View style={styles.row} accessibilityLabel={`${accessibleSign(centi)}${formatCommonsMagnitude(centi)} Commons`}>
+    <View style={styles.row}>
       <Text
+        accessibilityLabel={`${accessibleSign(centi)}${formatCommonsMagnitude(centi)} Commons`}
         variant="mono"
         color={resolved}
         style={{
